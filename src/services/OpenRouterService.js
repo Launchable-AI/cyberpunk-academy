@@ -186,6 +186,16 @@ CONVERSATION STYLE:
 - Use cyberpunk slang appropriate to your character
 - React to what the player says
 
+TRUST EVALUATION:
+After your response, you MUST include a hidden trust change signal:
+[TRUST:X] where X is -1, 0, or +1
+- Give +1 if player: shows respect, asks good questions, aligns with character values, helpful
+- Give 0 if: neutral conversation, small talk, no impact
+- Give -1 if: rude, pushy, corporate sympathy, demands without building rapport
+
+Format: "Your response here. [TRUST:+1]"
+The [TRUST:X] tag will be hidden from player but used by the system.
+
 Current discovered codewords by player: ${discoveredCodewords.join(', ') || 'none yet'}
 
 Remember: You're helping save the free internet, but you have to be careful who you trust.`;
@@ -199,9 +209,9 @@ Remember: You're helping save the free internet, but you have to be careful who 
     addToHistory(role, content) {
         this.conversationHistory.push({ role, content });
 
-        // Keep only last 10 messages to save tokens
-        if (this.conversationHistory.length > 10) {
-            this.conversationHistory = this.conversationHistory.slice(-10);
+        // Keep only last 50 messages to maintain context
+        if (this.conversationHistory.length > 50) {
+            this.conversationHistory = this.conversationHistory.slice(-50);
         }
     }
 

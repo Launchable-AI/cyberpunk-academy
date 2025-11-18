@@ -26,9 +26,9 @@ const tilesetInfo = {
     'seamless-asphalt-v1': { gridSize: { columns: 1, rows: 1 }, terrainTypes: ['road'], type: 'seamless' },
 
     // Object sprites - each cell is a complete object
-    'market-stalls-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['market-stall'], type: 'objects', objectSize: { width: 2, height: 2 } },
-    'neon-signs-v1': { gridSize: { columns: 4, rows: 2 }, terrainTypes: ['neon-sign'], type: 'objects', objectSize: { width: 2, height: 2 } },
-    'street-objects-v1': { gridSize: { columns: 4, rows: 1 }, terrainTypes: ['street-object'], type: 'objects', objectSize: { width: 2, height: 2 } }
+    'market-stalls-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['market-stall'], type: 'objects', objectSize: { width: 5, height: 5 } },
+    'neon-signs-v1': { gridSize: { columns: 4, rows: 2 }, terrainTypes: ['neon-sign'], type: 'objects', objectSize: { width: 3, height: 3 } },
+    'street-objects-v1': { gridSize: { columns: 4, rows: 1 }, terrainTypes: ['street-object'], type: 'objects', objectSize: { width: 3, height: 3 } }
 };
 
 function generateTileMetadata(info) {

@@ -43,9 +43,10 @@ export default class AssetManager {
             },
             portraits: {
                 zara: { key: 'portrait-zara', path: 'assets/portraits/zara-portrait.png' },
-                marcus: { key: 'portrait-marcus', path: 'assets/portraits/marcus-portrait.png' },
-                kai: { key: 'portrait-kai', path: 'assets/portraits/kai-portrait.png' },
-                echo: { key: 'portrait-echo', path: 'assets/portraits/echo-portrait.png' }
+                marcus: { key: 'portrait-marcus', path: 'assets/portraits/corporate-portrait.png' },
+                kai: { key: 'portrait-kai', path: 'assets/portraits/vendor-portrait.png' },
+                echo: { key: 'portrait-echo', path: 'assets/portraits/echo-portrait.png' },
+                hero: { key: 'portrait-hero', path: 'assets/portraits/hero-portrait.png' }
             }
         };
     }

@@ -12,6 +12,7 @@ import HUD from '../ui/HUD.js';
 import QuestUI from '../ui/QuestUI.js';
 import AdminPanel from '../ui/AdminPanel.js';
 import CyberpunkNotification from '../ui/CyberpunkNotification.js';
+import TrustIndicator from '../ui/TrustIndicator.js';
 import { TileExtractor } from '../systems/TileExtractor.js';
 import { TilesetRegistry } from '../systems/TilesetRegistry.js';
 import { ChunkManager } from '../systems/ChunkManager.js';
@@ -34,6 +35,7 @@ export default class GameScene extends Phaser.Scene {
         this.questUI = null;
         this.adminPanel = null;
         this.notifications = null;
+        this.trustIndicator = null;
         this.nearbyNPC = null;
 
         // Procedural map generation
@@ -122,6 +124,8 @@ export default class GameScene extends Phaser.Scene {
         this.hud = new HUD(this);
         this.questUI = new QuestUI(this, this.questManager);
         this.adminPanel = new AdminPanel(this, this.conversationManager, this.questManager);
+        this.trustIndicator = new TrustIndicator(this);
+        this.trustIndicator.create();
 
         // Setup controls
         this.setupControls();
@@ -490,6 +494,8 @@ export default class GameScene extends Phaser.Scene {
             }
         } else if (this.nearbyNPC) {
             // Start new conversation
+            // Stop player animation when entering conversation
+            this.player.anims.stop();
             this.conversationManager.startConversation(this.nearbyNPC);
         }
     }

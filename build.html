@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Build Hub - Hacker Academy</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #0a0a0a;
+            color: #00ffff;
+            overflow: hidden;
+        }
+
+        #app {
+            display: grid;
+            grid-template-columns: 200px 1fr;
+            grid-template-rows: 60px 1fr;
+            height: 100vh;
+        }
+
+        /* Header */
+        #header {
+            grid-column: 1 / -1;
+            background: #1a1a1a;
+            border-bottom: 2px solid #00ffff;
+            padding: 15px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        #header h1 {
+            font-size: 24px;
+            color: #00ffff;
+            text-shadow: 0 0 10px #00ffff;
+        }
+
+        #header-buttons button {
+            background: #ff00ff;
+            margin-left: 10px;
+        }
+
+        /* Sidebar Navigation */
+        #sidebar {
+            background: #1a1a1a;
+            border-right: 2px solid #00ffff;
+            padding: 20px 0;
+        }
+
+        .nav-item {
+            padding: 15px 20px;
+            cursor: pointer;
+            border-left: 3px solid transparent;
+            transition: all 0.2s;
+            color: #00ffff;
+        }
+
+        .nav-item:hover {
+            background: #222;
+            border-left-color: #ffff00;
+        }
+
+        .nav-item.active {
+            background: #2a2a2a;
+            border-left-color: #00ff00;
+            color: #00ff00;
+        }
+
+        .nav-icon {
+            margin-right: 10px;
+        }
+
+        /* Content Area */
+        #content {
+            background: #000;
+            overflow: hidden;
+        }
+
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
+        /* Welcome Screen */
+        #welcome {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            padding: 40px;
+            text-align: center;
+        }
+
+        #welcome h2 {
+            font-size: 48px;
+            color: #00ffff;
+            text-shadow: 0 0 30px #00ffff;
+            margin-bottom: 20px;
+        }
+
+        #welcome p {
+            font-size: 18px;
+            color: #888;
+            margin-bottom: 40px;
+            max-width: 600px;
+        }
+
+        .tool-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 250px);
+            gap: 30px;
+        }
+
+        .tool-card {
+            background: #1a1a1a;
+            border: 2px solid #00ffff;
+            padding: 30px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .tool-card:hover {
+            border-color: #00ff00;
+            box-shadow: 0 0 30px rgba(0, 255, 0, 0.3);
+            transform: translateY(-5px);
+        }
+
+        .tool-card h3 {
+            font-size: 24px;
+            color: #ff00ff;
+            margin-bottom: 15px;
+        }
+
+        .tool-card p {
+            font-size: 14px;
+            color: #888;
+            line-height: 1.6;
+        }
+
+        .tool-icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+        }
+
+        button {
+            background: #00ffff;
+            color: #000;
+            border: none;
+            padding: 10px 20px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background: #00ff00;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- Header -->
+        <div id="header">
+            <h1>⚡ HACKER ACADEMY BUILD HUB</h1>
+            <div id="header-buttons">
+                <button onclick="openGame()">Launch Game</button>
+            </div>
+        </div>
+
+        <!-- Sidebar -->
+        <div id="sidebar">
+            <div class="nav-item active" onclick="showWelcome()">
+                <span class="nav-icon">🏠</span> Home
+            </div>
+            <div class="nav-item" onclick="loadTool('map-editor')">
+                <span class="nav-icon">🗺️</span> Map Editor
+            </div>
+            <div class="nav-item" onclick="loadTool('character-creator')">
+                <span class="nav-icon">🎨</span> Characters
+            </div>
+            <div class="nav-item" onclick="loadTool('story-editor')">
+                <span class="nav-icon">📖</span> Story Editor
+            </div>
+            <div class="nav-item" onclick="loadTool('map-selector')">
+                <span class="nav-icon">📚</span> Map Library
+            </div>
+            <div class="nav-item" onclick="loadTool('asset-browser')">
+                <span class="nav-icon">🖼️</span> Assets
+            </div>
+        </div>
+
+        <!-- Content Area -->
+        <div id="content">
+            <!-- Welcome Screen -->
+            <div id="welcome">
+                <h2>🎮 BUILD YOUR GAME</h2>
+                <p>Create maps, characters, and stories for Hacker Academy. Select a tool from the sidebar or quick-launch below.</p>
+
+                <div class="tool-grid">
+                    <div class="tool-card" onclick="loadTool('map-editor')">
+                        <div class="tool-icon">🗺️</div>
+                        <h3>Map Editor</h3>
+                        <p>Design cyberpunk city maps with AI assistance. Place tiles, add characters, create complete districts.</p>
+                    </div>
+
+                    <div class="tool-card" onclick="loadTool('character-creator')">
+                        <div class="tool-icon">🎨</div>
+                        <h3>Character Creator</h3>
+                        <p>Generate animated character sprites from text descriptions. AI-powered creation pipeline.</p>
+                    </div>
+
+                    <div class="tool-card" onclick="loadTool('story-editor')">
+                        <div class="tool-icon">📖</div>
+                        <h3>Story Editor</h3>
+                        <p>Edit NPC prompts, quest logic, and dialogue systems. Manage narrative content.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- iframe will be inserted here for tools -->
+        </div>
+    </div>
+
+    <script>
+        let currentTool = null;
+
+        function showWelcome() {
+            // Remove iframe if exists
+            const iframe = document.querySelector('iframe');
+            if (iframe) {
+                iframe.remove();
+            }
+
+            // Show welcome screen
+            document.getElementById('welcome').style.display = 'flex';
+
+            // Update nav
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('active');
+            });
+            document.querySelectorAll('.nav-item')[0].classList.add('active');
+
+            currentTool = null;
+        }
+
+        function loadTool(toolName) {
+            const urls = {
+                'map-editor': 'map-editor.html',
+                'character-creator': 'character-creator.html',
+                'story-editor': 'story-editor.html',
+                'map-selector': 'map-selector.html',
+                'asset-browser': 'asset-browser.html'
+            };
+
+            const url = urls[toolName];
+            if (!url) {
+                console.error('Unknown tool:', toolName);
+                return;
+            }
+
+            // Hide welcome
+            document.getElementById('welcome').style.display = 'none';
+
+            // Remove old iframe
+            const oldIframe = document.querySelector('iframe');
+            if (oldIframe) {
+                oldIframe.remove();
+            }
+
+            // Create new iframe
+            const iframe = document.createElement('iframe');
+            iframe.src = url;
+            document.getElementById('content').appendChild(iframe);
+
+            // Update nav
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('active');
+            });
+
+            const navItems = document.querySelectorAll('.nav-item');
+            const toolMap = {
+                'map-editor': 1,
+                'character-creator': 2,
+                'story-editor': 3,
+                'map-selector': 4,
+                'asset-browser': 5
+            };
+
+            if (toolMap[toolName] !== undefined) {
+                navItems[toolMap[toolName]].classList.add('active');
+            }
+
+            currentTool = toolName;
+            console.log('Loaded tool:', toolName);
+        }
+
+        function openGame() {
+            window.open('index.html', '_blank');
+        }
+
+        // Check URL hash for direct tool loading
+        window.addEventListener('load', () => {
+            const hash = window.location.hash.substring(1);
+            if (hash) {
+                loadTool(hash);
+            }
+        });
+    </script>
+</body>
+</html>

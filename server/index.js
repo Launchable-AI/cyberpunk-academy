@@ -142,6 +142,30 @@ app.post('/api/chat', async (req, res) => {
 });
 
 /**
+ * Smart map generation with reasoning (multi-stage)
+ */
+app.post('/api/smart-map-generate', async (req, res) => {
+    const { prompt, dimensions } = req.body;
+
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    if (!apiKey) {
+        return res.status(500).json({ error: 'API key not configured' });
+    }
+
+    try {
+        const { SmartMapGenerator } = await import('./smart-map-generator.js');
+        const generator = new SmartMapGenerator(apiKey);
+
+        const map = await generator.generateMap(prompt, dimensions);
+
+        return res.json(map);
+    } catch (error) {
+        console.error('Smart map generation error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
  * Map generation endpoint - returns structured JSON (no streaming)
  */
 app.post('/api/map-generate', async (req, res) => {
@@ -185,6 +209,53 @@ app.post('/api/map-generate', async (req, res) => {
     } catch (error) {
         console.error('Map generation error:', error);
         return res.status(500).json({ error: 'Internal server error', details: error.message });
+    }
+});
+
+/**
+ * Character variant generation endpoint (Stages 1-3)
+ */
+app.post('/api/character-variants', async (req, res) => {
+    const { prompt } = req.body;
+
+    if (!prompt) {
+        return res.status(400).json({ error: 'Prompt required' });
+    }
+
+    try {
+        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
+        const creator = new CharacterCreator();
+
+        const result = await creator.createVariants(prompt, 4);
+
+        return res.json(result);
+    } catch (error) {
+        console.error('Character variant generation error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Character pose generation endpoint (Stage 4)
+ */
+app.post('/api/character-poses', async (req, res) => {
+    const { variantUrl, variantIndex, sessionId } = req.body;
+
+    if (!variantUrl) {
+        return res.status(400).json({ error: 'Variant URL required' });
+    }
+
+    try {
+        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
+        const creator = new CharacterCreator();
+        // TODO: Restore session from sessionId if needed
+
+        const result = await creator.continueWithVariant(variantUrl, variantIndex);
+
+        return res.json(result);
+    } catch (error) {
+        console.error('Character pose generation error:', error);
+        return res.status(500).json({ error: error.message });
     }
 });
 

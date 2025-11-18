@@ -88,6 +88,12 @@ export default class ConversationManager {
             return;
         }
 
+        // Show trust indicator
+        if (this.scene.trustIndicator) {
+            const trustLevel = this.questManager.getCharacterFlag(npc.npcType, 'trustLevel') || 0;
+            this.scene.trustIndicator.show(this.currentCharacterData.name, trustLevel);
+        }
+
         // NPC speaks first (greeting)
         const greeting = this.currentCharacterData.greetings[
             Math.floor(Math.random() * this.currentCharacterData.greetings.length)
@@ -239,7 +245,7 @@ export default class ConversationManager {
 
             // Build quest context for LLM
             const questContext = {
-                trustLevel: this.questManager.getCharacterFlag(this.currentNPC.npcType, 'trustLevel'),
+                trustLevel: this.questManager.getCharacterFlag(this.currentNPC.npcType, 'trustLevel') || 0,
                 discoveredCodewords: this.questManager.getDiscoveredCodewords(),
                 hasAllCodewords: this.questManager.hasAllCodewords()
             };
@@ -255,22 +261,30 @@ export default class ConversationManager {
                 testMode
             );
 
+            // Parse and apply trust changes
+            const { cleanResponse, trustDelta } = this.parseTrustChange(response);
+
             // Check if NPC locked player out
-            if (response.toUpperCase().includes('LOCKED') ||
-                response.toLowerCase().includes("i'm done") ||
-                response.toLowerCase().includes("get away from me")) {
+            if (cleanResponse.toUpperCase().includes('LOCKED') ||
+                cleanResponse.toLowerCase().includes("i'm done") ||
+                cleanResponse.toLowerCase().includes("get away from me")) {
 
                 this.questManager.setCharacterFlag(this.currentNPC.npcType, 'locked', true);
-                this.questManager.setCharacterFlag(this.currentNPC.npcType, 'lockReason', response);
+                this.questManager.setCharacterFlag(this.currentNPC.npcType, 'lockReason', cleanResponse);
                 console.log('🚫 NPC locked player out!');
                 this.scene.hud.setStatus('NPC LOCKED OUT', '#ff0000');
 
                 // End conversation after showing this message
-                return;
+                return cleanResponse;
+            }
+
+            // Apply trust change
+            if (trustDelta !== 0) {
+                this.applyTrustChange(trustDelta);
             }
 
             // Check if response contains a codeword reveal
-            this.checkForCodewordReveal(response, characterData.codeword);
+            this.checkForCodewordReveal(cleanResponse, characterData.codeword);
 
             // Check if player said the secret phrase (for Dr. Echo)
             if (characterData.id === 'echo-netrunner') {
@@ -280,16 +294,56 @@ export default class ConversationManager {
                 }
             }
 
-            // Add to OpenRouter's internal history
+            // Add to OpenRouter's internal history (with clean response)
             this.openRouter.addToHistory('user', userInput);
-            this.openRouter.addToHistory('assistant', response);
+            this.openRouter.addToHistory('assistant', cleanResponse);
 
-            return response;
+            return cleanResponse;
 
         } catch (error) {
             console.error('AI response error:', error);
             return "Connection unstable... *static*... [AI OFFLINE]";
         }
+    }
+
+    /**
+     * Parse trust change signal from AI response
+     * Returns { cleanResponse, trustDelta }
+     */
+    parseTrustChange(response) {
+        const trustRegex = /\[TRUST:([-+]?\d+)\]/i;
+        const match = response.match(trustRegex);
+
+        if (match) {
+            const trustDelta = parseInt(match[1]);
+            const cleanResponse = response.replace(trustRegex, '').trim();
+            console.log(`📊 Trust delta: ${trustDelta > 0 ? '+' : ''}${trustDelta}`);
+            return { cleanResponse, trustDelta };
+        }
+
+        return { cleanResponse: response, trustDelta: 0 };
+    }
+
+    /**
+     * Apply trust change to current NPC
+     */
+    applyTrustChange(delta) {
+        const currentTrust = this.questManager.getCharacterFlag(this.currentNPC.npcType, 'trustLevel') || 0;
+        const newTrust = Math.max(0, Math.min(currentTrust + delta, 3));
+
+        this.questManager.setCharacterFlag(this.currentNPC.npcType, 'trustLevel', newTrust);
+
+        console.log(`💖 Trust updated: ${currentTrust} → ${newTrust}`);
+
+        // Update trust indicator if it exists
+        if (this.scene.trustIndicator) {
+            this.scene.trustIndicator.setTrustLevel(newTrust);
+        }
+
+        // Show notification
+        const deltaText = delta > 0 ? `+${delta}` : delta;
+        const color = delta > 0 ? '#00ff00' : delta < 0 ? '#ff0000' : '#ffff00';
+        this.scene.hud.setStatus(`Trust ${deltaText}`, color);
     }
 
     /**
@@ -342,6 +396,11 @@ export default class ConversationManager {
         if (this.currentNPC) {
             const history = this.conversationHistory.getHistory(this.currentNPC.npcType);
             console.log(`💬 Conversation with ${this.currentNPC.npcName}: ${history.length} turns`);
+        }
+
+        // Hide trust indicator
+        if (this.scene.trustIndicator) {
+            this.scene.trustIndicator.hide();
         }
 
         this.currentNPC = null;

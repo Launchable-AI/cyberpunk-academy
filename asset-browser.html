@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Asset Browser - Hacker Academy</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #0a0a0a;
+            color: #00ffff;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 32px;
+            color: #00ffff;
+            text-shadow: 0 0 20px #00ffff;
+            margin-bottom: 40px;
+        }
+
+        .asset-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .asset-card {
+            background: #1a1a1a;
+            border: 2px solid #333;
+            padding: 15px;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+
+        .asset-card:hover {
+            border-color: #00ffff;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+        }
+
+        .asset-preview {
+            width: 100%;
+            height: 150px;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 10px;
+            image-rendering: pixelated;
+        }
+
+        .asset-preview img {
+            max-width: 100%;
+            max-height: 100%;
+        }
+
+        .asset-name {
+            color: #ffff00;
+            font-size: 14px;
+            margin-bottom: 5px;
+        }
+
+        .asset-type {
+            color: #888;
+            font-size: 11px;
+        }
+
+        .filter-bar {
+            background: #1a1a1a;
+            border: 2px solid #00ffff;
+            padding: 15px;
+            margin-bottom: 20px;
+            max-width: 1400px;
+            margin: 0 auto 20px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        select {
+            background: #000;
+            color: #00ffff;
+            border: 1px solid #00ffff;
+            padding: 8px;
+            font-family: 'Courier New', monospace;
+        }
+    </style>
+</head>
+<body>
+    <h1>🖼️ ASSET BROWSER</h1>
+
+    <div class="filter-bar">
+        <label style="color: #ffff00;">Filter:</label>
+        <select onchange="filterAssets(this.value)">
+            <option value="all">All Assets</option>
+            <option value="characters">Characters</option>
+            <option value="tilesets">Tilesets</option>
+            <option value="objects">Objects</option>
+            <option value="portraits">Portraits</option>
+        </select>
+
+        <button onclick="refreshAssets()">Refresh</button>
+    </div>
+
+    <div class="asset-grid" id="asset-grid">
+        <!-- Assets will be loaded here -->
+        <div class="asset-card">
+            <div class="asset-preview">
+                <div style="color: #888;">Asset Browser</div>
+            </div>
+            <div class="asset-name">Coming Soon</div>
+            <div class="asset-type">Browse all game assets</div>
+        </div>
+    </div>
+
+    <script>
+        function filterAssets(type) {
+            console.log('Filter:', type);
+            // TODO: Implement filtering
+        }
+
+        function refreshAssets() {
+            console.log('Refreshing assets...');
+            // TODO: Load assets from directories
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Story Editor - Hacker Academy</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #0a0a0a;
+            color: #00ffff;
+        }
+
+        #app {
+            display: grid;
+            grid-template-columns: 250px 1fr;
+            grid-template-rows: 60px 1fr;
+            height: 100vh;
+            gap: 10px;
+            padding: 10px;
+        }
+
+        #header {
+            grid-column: 1 / -1;
+            background: #1a1a1a;
+            border: 2px solid #00ffff;
+            padding: 15px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        h1 {
+            font-size: 24px;
+            color: #00ffff;
+            text-shadow: 0 0 10px #00ffff;
+        }
+
+        #nav {
+            background: #1a1a1a;
+            border: 2px solid #00ffff;
+            padding: 15px;
+            overflow-y: auto;
+        }
+
+        #nav h3 {
+            color: #ff00ff;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+
+        .nav-group {
+            margin-bottom: 20px;
+        }
+
+        .nav-button {
+            display: block;
+            width: 100%;
+            background: #222;
+            color: #00ffff;
+            border: 1px solid #333;
+            padding: 10px;
+            margin-bottom: 5px;
+            cursor: pointer;
+            text-align: left;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+
+        .nav-button:hover {
+            background: #333;
+            border-color: #00ffff;
+        }
+
+        .nav-button.active {
+            background: #00ffff;
+            color: #000;
+            border-color: #00ffff;
+        }
+
+        #editor {
+            background: #1a1a1a;
+            border: 2px solid #00ffff;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .editor-section {
+            display: none;
+        }
+
+        .editor-section.active {
+            display: block;
+        }
+
+        h2 {
+            color: #ff00ff;
+            margin-bottom: 20px;
+            font-size: 20px;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 300px;
+            background: #000;
+            color: #00ffff;
+            border: 1px solid #00ffff;
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            resize: vertical;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #ffff00;
+            font-size: 14px;
+        }
+
+        input[type="text"], input[type="number"] {
+            width: 100%;
+            padding: 10px;
+            background: #000;
+            color: #00ffff;
+            border: 1px solid #00ffff;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+
+        button {
+            background: #00ffff;
+            color: #000;
+            border: none;
+            padding: 10px 20px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-right: 10px;
+        }
+
+        button:hover {
+            background: #00ff00;
+        }
+
+        button.secondary {
+            background: #ff00ff;
+        }
+
+        button.danger {
+            background: #ff0000;
+        }
+
+        .info-box {
+            background: #222;
+            border-left: 3px solid #00ffff;
+            padding: 15px;
+            margin-bottom: 20px;
+            font-size: 12px;
+            color: #888;
+        }
+
+        .button-group {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid #333;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- Header -->
+        <div id="header">
+            <h1>📖 STORY EDITOR</h1>
+            <div id="header-buttons">
+                <button onclick="saveAll()">Save All Changes</button>
+            </div>
+        </div>
+
+        <!-- Navigation -->
+        <div id="nav">
+            <div class="nav-group">
+                <h3>NPCs</h3>
+                <button class="nav-button active" onclick="loadSection('zara-prompt')">Zara Chen</button>
+                <button class="nav-button" onclick="loadSection('marcus-prompt')">Marcus Gray</button>
+                <button class="nav-button" onclick="loadSection('kai-prompt')">Kai Rodriguez</button>
+                <button class="nav-button" onclick="loadSection('echo-prompt')">Dr. Echo</button>
+            </div>
+
+            <div class="nav-group">
+                <h3>Quests</h3>
+                <button class="nav-button" onclick="loadSection('quest-1')">Level 1: Neon Liberty</button>
+                <button class="nav-button" onclick="loadSection('quest-config')">Quest Configuration</button>
+            </div>
+
+            <div class="nav-group">
+                <h3>System</h3>
+                <button class="nav-button" onclick="loadSection('dialogue-config')">Dialogue Settings</button>
+                <button class="nav-button" onclick="loadSection('game-config')">Game Configuration</button>
+            </div>
+        </div>
+
+        <!-- Editor Content -->
+        <div id="editor">
+            <!-- Zara Chen Prompt -->
+            <div class="editor-section active" id="zara-prompt">
+                <h2>Zara Chen - System Prompt</h2>
+                <div class="info-box">
+                    Character: Rogue Hacker | Code Fragment: "NEON" | Trust Level: 0-3
+                </div>
+
+                <div class="form-group">
+                    <label>Character Name:</label>
+                    <input type="text" value="Zara Chen" id="zara-name">
+                </div>
+
+                <div class="form-group">
+                    <label>System Prompt:</label>
+                    <textarea id="zara-system-prompt">You are Zara Chen, a rogue hacker and former MegaCorp security analyst.
+
+PERSONALITY:
+- Paranoid and defensive
+- Sharp and intelligent
+- Distrustful of strangers
+- Passionate about free information
+
+BACKSTORY:
+- Former MegaCorp employee
+- Discovered corporate surveillance
+- Now fights for digital freedom
+- Operates from hidden locations
+
+SECRET INFORMATION:
+- Code fragment: "NEON"
+- Will only reveal if trust level >= 2
+- Requires player to ask about "code", "access", or "protocol"
+
+CONVERSATION GUIDELINES:
+- Start suspicious and guarded
+- Ask why player is talking to you
+- Test their intentions
+- Gradually warm up if they show genuine interest in fighting MegaCorp
+- Drop hints about the code fragment at trust level 1
+- Reveal "NEON" only at trust level 2+</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>Code Fragment:</label>
+                    <input type="text" value="NEON" id="zara-code">
+                </div>
+
+                <div class="button-group">
+                    <button onclick="saveZara()">Save Changes</button>
+                    <button class="secondary" onclick="testPrompt('zara')">Test Prompt</button>
+                    <button class="danger" onclick="resetZara()">Reset to Default</button>
+                </div>
+            </div>
+
+            <!-- Marcus Gray Prompt -->
+            <div class="editor-section" id="marcus-prompt">
+                <h2>Marcus Gray - System Prompt</h2>
+                <div class="info-box">
+                    Character: Corporate Executive | Code Fragment: "LIBERTY"
+                </div>
+                <p style="color: #888;">Editor content for Marcus Gray...</p>
+            </div>
+
+            <!-- Kai Prompt -->
+            <div class="editor-section" id="kai-prompt">
+                <h2>Kai Rodriguez - System Prompt</h2>
+                <div class="info-box">
+                    Character: Street Vendor | Code Fragment: "PROTOCOL"
+                </div>
+                <p style="color: #888;">Editor content for Kai Rodriguez...</p>
+            </div>
+
+            <!-- Dr. Echo Prompt -->
+            <div class="editor-section" id="echo-prompt">
+                <h2>Dr. Echo - System Prompt</h2>
+                <div class="info-box">
+                    Character: Netrunner | Quest Giver
+                </div>
+                <p style="color: #888;">Editor content for Dr. Echo...</p>
+            </div>
+
+            <!-- Quest 1 -->
+            <div class="editor-section" id="quest-1">
+                <h2>Level 1: The Neon Liberty Protocol</h2>
+
+                <div class="form-group">
+                    <label>Quest Name:</label>
+                    <input type="text" value="The Neon Liberty Protocol">
+                </div>
+
+                <div class="form-group">
+                    <label>Quest Description:</label>
+                    <textarea>Collect three code fragments from NPCs around the city to unlock the Neon Liberty Protocol and save the free internet.</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>Code Fragments (JSON):</label>
+                    <textarea>{
+  "Zara Chen": "NEON",
+  "Marcus Gray": "LIBERTY",
+  "Kai Rodriguez": "PROTOCOL"
+}</textarea>
+                </div>
+
+                <div class="button-group">
+                    <button onclick="saveQuest()">Save Quest</button>
+                    <button class="secondary" onclick="testQuest()">Test Quest</button>
+                </div>
+            </div>
+
+            <!-- Quest Config -->
+            <div class="editor-section" id="quest-config">
+                <h2>Quest System Configuration</h2>
+                <p style="color: #888;">Quest configuration options...</p>
+            </div>
+
+            <!-- Dialogue Config -->
+            <div class="editor-section" id="dialogue-config">
+                <h2>Dialogue System Settings</h2>
+
+                <div class="form-group">
+                    <label>Default Model:</label>
+                    <input type="text" value="x-ai/grok-4-fast">
+                </div>
+
+                <div class="form-group">
+                    <label>Max Response Tokens:</label>
+                    <input type="number" value="200">
+                </div>
+
+                <div class="form-group">
+                    <label>Temperature:</label>
+                    <input type="number" step="0.1" value="0.85">
+                </div>
+
+                <div class="button-group">
+                    <button onclick="saveDialogueConfig()">Save Settings</button>
+                </div>
+            </div>
+
+            <!-- Game Config -->
+            <div class="editor-section" id="game-config">
+                <h2>Game Configuration</h2>
+
+                <div class="form-group">
+                    <label>Player Speed:</label>
+                    <input type="number" value="150">
+                </div>
+
+                <div class="form-group">
+                    <label>Sprint Multiplier:</label>
+                    <input type="number" step="0.1" value="3.0">
+                </div>
+
+                <div class="form-group">
+                    <label>Camera Zoom:</label>
+                    <input type="number" step="0.1" value="2.5">
+                </div>
+
+                <div class="button-group">
+                    <button onclick="saveGameConfig()">Save Configuration</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function loadSection(sectionId) {
+            // Hide all sections
+            document.querySelectorAll('.editor-section').forEach(section => {
+                section.classList.remove('active');
+            });
+
+            // Show selected section
+            document.getElementById(sectionId).classList.add('active');
+
+            // Update nav
+            document.querySelectorAll('.nav-button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+        }
+
+        function saveZara() {
+            const data = {
+                name: document.getElementById('zara-name').value,
+                systemPrompt: document.getElementById('zara-system-prompt').value,
+                codeFragment: document.getElementById('zara-code').value
+            };
+
+            console.log('Saving Zara config:', data);
+            alert('✓ Zara configuration saved!\n\n(Integration with game files coming soon)');
+        }
+
+        function saveAll() {
+            alert('✓ All changes saved!\n\n(File integration coming soon)');
+        }
+
+        function testPrompt(character) {
+            alert(`Testing ${character} prompt...\n\n(LLM test integration coming soon)`);
+        }
+
+        function resetZara() {
+            if (!confirm('Reset Zara to default configuration?')) return;
+            // TODO: Load default values
+            alert('✓ Reset to defaults');
+        }
+
+        function saveQuest() {
+            alert('✓ Quest saved!');
+        }
+
+        function testQuest() {
+            alert('Testing quest flow...\n\n(Coming soon)');
+        }
+
+        function saveDialogueConfig() {
+            alert('✓ Dialogue settings saved!');
+        }
+
+        function saveGameConfig() {
+            alert('✓ Game configuration saved!');
+        }
+    </script>
+</body>
+</html>
