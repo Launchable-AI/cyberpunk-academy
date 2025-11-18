@@ -256,13 +256,18 @@ async function generateWithReplicate(prompt) {
 
 /**
  * Generate tile metadata based on grid layout
+ * Note: Gemini generates 1024x1024 images, so for 4x4 grid, each tile is 256x256
  */
 function generateTileMetadata(definition) {
     if (!definition.gridSize) return null;
 
     const tiles = [];
     const { columns, rows } = definition.gridSize;
-    const { tileSize, terrainTypes } = definition;
+    const { terrainTypes } = definition;
+
+    // Gemini generates 1024x1024 images by default
+    const actualImageSize = 1024;
+    const actualTileSize = Math.floor(actualImageSize / columns);
 
     for (let row = 0; row < rows; row++) {
         for (let col = 0; col < columns; col++) {
@@ -271,8 +276,8 @@ function generateTileMetadata(definition) {
             tiles.push({
                 id: `tile_${row}_${col}`,
                 index: tileIndex,
-                position: { x: col * tileSize, y: row * tileSize },
-                size: { width: tileSize, height: tileSize },
+                position: { x: col * actualTileSize, y: row * actualTileSize },
+                size: { width: actualTileSize, height: actualTileSize },
                 terrainType: terrainTypes[tileIndex % terrainTypes.length],
                 // Default to walkable, manually adjust later if needed
                 walkable: true,
