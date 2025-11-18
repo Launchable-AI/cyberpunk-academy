@@ -199,6 +199,23 @@ export class CharacterPersistence {
     }
 
     /**
+     * Delete character completely
+     */
+    deleteCharacter(characterId) {
+        const characterDir = path.join(this.charactersDir, characterId);
+
+        if (!fs.existsSync(characterDir)) {
+            return false;
+        }
+
+        // Recursively delete directory
+        fs.rmSync(characterDir, { recursive: true, force: true });
+
+        console.log(`✓ Deleted character: ${characterId}`);
+        return true;
+    }
+
+    /**
      * Get character directory
      */
     getCharacterDir(characterId) {

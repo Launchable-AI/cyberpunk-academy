@@ -275,15 +275,53 @@
                     </div>
                     <div>
                         <img id="pose-right" style="width: 100%; border: 2px solid #00ffff;">
-                        <div style="text-align: center; color: #00ffff; margin-top: 5px;">Right (Side)</div>
+                        <div style="text-align: center; color: #00ffff; margin-top: 5px;">Right</div>
                     </div>
                     <div>
                         <img id="pose-left" style="width: 100%; border: 2px solid #00ffff;">
-                        <div style="text-align: center; color: #00ffff; margin-top: 5px;">Left (Mirrored)</div>
+                        <div style="text-align: center; color: #00ffff; margin-top: 5px;">Left</div>
                     </div>
                     <div>
                         <img id="pose-up" style="width: 100%; border: 2px solid #00ffff;">
                         <div style="text-align: center; color: #00ffff; margin-top: 5px;">Up (Back)</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Video Generation -->
+            <div id="video-controls" style="display: none; margin-top: 40px;">
+                <h3 style="color: #ff00ff; margin-bottom: 20px;">Manual Video Generation</h3>
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px;">
+                    <!-- Down Direction -->
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00;">Down (Front Walk)</h4>
+                        <button onclick="generateVideo('down')" id="btn-video-down" style="width: 100%; margin: 10px 0;">Generate Video (~90s)</button>
+                        <div id="status-down" style="color: #888; font-size: 12px;">Not started</div>
+                        <video id="video-down" controls style="width: 100%; margin-top: 10px; display: none;"></video>
+                    </div>
+
+                    <!-- Right Direction -->
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00;">Right Walk</h4>
+                        <button onclick="generateVideo('right')" id="btn-video-right" style="width: 100%; margin: 10px 0;">Generate Video (~90s)</button>
+                        <div id="status-right" style="color: #888; font-size: 12px;">Not started</div>
+                        <video id="video-right" controls style="width: 100%; margin-top: 10px; display: none;"></video>
+                    </div>
+
+                    <!-- Left Direction -->
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00;">Left Walk</h4>
+                        <button onclick="generateVideo('left')" id="btn-video-left" style="width: 100%; margin: 10px 0;">Generate Video (~90s)</button>
+                        <div id="status-left" style="color: #888; font-size: 12px;">Not started</div>
+                        <video id="video-left" controls style="width: 100%; margin-top: 10px; display: none;"></video>
+                    </div>
+
+                    <!-- Up Direction -->
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00;">Up (Back Walk)</h4>
+                        <button onclick="generateVideo('up')" id="btn-video-up" style="width: 100%; margin: 10px 0;">Generate Video (~90s)</button>
+                        <div id="status-up" style="color: #888; font-size: 12px;">Not started</div>
+                        <video id="video-up" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
                 </div>
             </div>
@@ -373,9 +411,75 @@
             console.log('Resuming character:', characterId);
 
             const baseUrl = await findApiServer();
-            // TODO: Load character data and resume from correct stage
-            alert(`Resuming ${characterId}...\n\nResume logic coming next!`);
+
+            // Load character metadata
+            const response = await fetch(`${baseUrl}/api/characters`);
+            const data = await response.json();
+            const char = data.characters.find(c => c.id === characterId);
+
+            if (!char) {
+                alert('Character not found');
+                return;
+            }
+
+            console.log('Character data:', char);
+
+            // Resume based on stage
+            switch(char.stage) {
+                case 'variants-saved':
+                    // Show variant selection
+                    resumeVariantSelection(char);
+                    break;
+
+                case 'variant-selected':
+                case 'poses-saved':
+                    // Show poses and video generation
+                    resumePoseStage(char);
+                    break;
+
+                default:
+                    alert(`Character at stage: ${char.stage}\n\nResuming from this stage...`);
+                    // For now, go to pose stage
+                    resumePoseStage(char);
+            }
         };
+
+        function resumeVariantSelection(char) {
+            // Load saved variants
+            const variantUrls = char.assets.variants.map(v =>
+                `assets/characters/${char.id}/${v.localPath}`
+            );
+
+            sessionId = char.id;
+            spritePrompt = char.prompts?.sprite || '';
+            currentCharacterId = char.id;
+
+            // Display variants
+            displayVariants(variantUrls);
+
+            // Go to step 2
+            document.getElementById('step-0').classList.remove('active');
+            document.getElementById('step-2').classList.add('active');
+        }
+
+        function resumePoseStage(char) {
+            currentCharacterId = char.id;
+            spritePrompt = char.prompts?.sprite || '';
+
+            // Load poses
+            const poses = {};
+            for (const [dir, poseData] of Object.entries(char.assets.poses || {})) {
+                poses[dir] = `assets/characters/${char.id}/${poseData.localPath}`;
+            }
+
+            // Go to step 3
+            document.getElementById('step-0').classList.remove('active');
+            document.getElementById('step-3').classList.add('active');
+
+            // Display poses
+            displayPoses(poses);
+            updateProgress(100, 'Resumed - ready for video generation');
+        }
 
         window.deleteCharacter = async function(characterId) {
             if (!confirm('Delete this character? This cannot be undone.')) return;
@@ -545,27 +649,75 @@
             return data.poses;
         }
 
+        let generatedPoses = null;  // Store poses for video generation
+
         function displayPoses(poses) {
             console.log('Displaying directional poses:', poses);
+
+            generatedPoses = poses;  // Store for video generation
 
             // Show pose preview section
             document.getElementById('pose-preview').style.display = 'block';
 
             // Display each directional pose
-            // Note: poses might be file paths or URLs
-            if (poses.down) {
-                document.getElementById('pose-down').src = poses.down;
-            }
-            if (poses.right) {
-                document.getElementById('pose-right').src = poses.right;
-            }
-            if (poses.left) {
-                document.getElementById('pose-left').src = poses.left;
-            }
-            if (poses.up) {
-                document.getElementById('pose-up').src = poses.up;
-            }
+            if (poses.down) document.getElementById('pose-down').src = poses.down;
+            if (poses.right) document.getElementById('pose-right').src = poses.right;
+            if (poses.left) document.getElementById('pose-left').src = poses.left;
+            if (poses.up) document.getElementById('pose-up').src = poses.up;
+
+            // Show video generation controls
+            document.getElementById('video-controls').style.display = 'block';
         }
+
+        window.generateVideo = async function(direction) {
+            if (!generatedPoses || !generatedPoses[direction]) {
+                alert(`Pose for ${direction} not available`);
+                return;
+            }
+
+            const poseUrl = generatedPoses[direction];
+            const btn = document.getElementById(`btn-video-${direction}`);
+            const status = document.getElementById(`status-${direction}`);
+            const video = document.getElementById(`video-${direction}`);
+
+            btn.disabled = true;
+            status.textContent = 'Generating... (~90s)';
+            status.style.color = '#ffff00';
+
+            try {
+                const baseUrl = await findApiServer();
+                const response = await fetch(`${baseUrl}/api/character-video`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        direction: direction,
+                        poseUrl: poseUrl
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Video generation failed: ${response.status}`);
+                }
+
+                const data = await response.json();
+                console.log(`${direction} video generated:`, data.videoUrl);
+
+                // Display video
+                video.src = data.videoUrl;
+                video.style.display = 'block';
+                status.textContent = '✓ Video generated!';
+                status.style.color = '#00ff00';
+                btn.textContent = 'Regenerate';
+                btn.disabled = false;
+
+            } catch (error) {
+                console.error(`Video generation error:`, error);
+                status.textContent = '✗ Failed: ' + error.message;
+                status.style.color = '#ff0000';
+                btn.disabled = false;
+            }
+        };
 
         function setStageActive(stageId) {
             document.getElementById(stageId).classList.add('active');

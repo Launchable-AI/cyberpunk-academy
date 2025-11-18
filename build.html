@@ -186,6 +186,9 @@
             <div class="nav-item" onclick="loadTool('map-editor')">
                 <span class="nav-icon">🗺️</span> Map Editor
             </div>
+            <div class="nav-item" onclick="loadTool('scene-generator')">
+                <span class="nav-icon">🎬</span> Scene Generator
+            </div>
             <div class="nav-item" onclick="loadTool('character-creator')">
                 <span class="nav-icon">🎨</span> Characters
             </div>
@@ -257,6 +260,7 @@
         function loadTool(toolName) {
             const urls = {
                 'map-editor': 'map-editor.html',
+                'scene-generator': 'scene-generator.html',
                 'character-creator': 'character-creator.html',
                 'story-editor': 'story-editor.html',
                 'map-selector': 'map-selector.html',
@@ -291,10 +295,11 @@
             const navItems = document.querySelectorAll('.nav-item');
             const toolMap = {
                 'map-editor': 1,
-                'character-creator': 2,
-                'story-editor': 3,
-                'map-selector': 4,
-                'asset-browser': 5
+                'scene-generator': 2,
+                'character-creator': 3,
+                'story-editor': 4,
+                'map-selector': 5,
+                'asset-browser': 6
             };
 
             if (toolMap[toolName] !== undefined) {

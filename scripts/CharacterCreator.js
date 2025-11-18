@@ -99,6 +99,15 @@ export class CharacterCreator {
         console.log(`\n💾 Saving variants to character ${this.currentCharacterId}...`);
         await this.persistence.saveVariants(this.currentCharacterId, variants, this.downloadImage.bind(this));
 
+        // Also save prompts to metadata
+        const metadata = this.persistence.loadMetadata(this.currentCharacterId);
+        metadata.prompts = {
+            concept: transformed.conceptPrompt,
+            sprite: transformed.spritePrompt,
+            variants: variantPrompts
+        };
+        this.persistence.saveMetadata(this.currentCharacterId, metadata);
+
         return {
             characterId: this.currentCharacterId,
             sessionId: this.sessionId,
@@ -353,14 +362,15 @@ Return ONLY valid JSON array:
 
         const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
 
-        // Only generate 2 new poses - we already have front, and will mirror side for both directions
+        // Generate 3 new directional views (we already have front/down from variant)
         const directionsToGenerate = {
             right: 'Rotate to show character RIGHT SIDE VIEW, profile facing right, body turned 90 degrees',
+            left: 'Rotate to show character LEFT SIDE VIEW, profile facing left, body turned 90 degrees',
             up: 'Rotate to show character BACK VIEW, facing away from camera, rear view, back visible'
         };
 
         const poses = {
-            down: baseImageUrl  // We already have the front-facing view from selected variant
+            down: baseImageUrl  // Front-facing view from selected variant
         };
 
         for (const [dir, instruction] of Object.entries(directionsToGenerate)) {
@@ -417,24 +427,19 @@ Return ONLY valid JSON array:
             }
         }
 
-        // Mirror the right pose for left direction
-        poses.left = poses.right;  // Will be mirrored in final assembly
-        console.log(`   ℹ️  Left pose will be mirrored from right`);
-
         // Save to session if available
         if (this.sessionData) {
             this.sessionData.stages.push({
                 stage: 'poses',
                 poses: poses,
-                mirrored: ['left'],
                 timestamp: new Date().toISOString()
             });
         }
 
-        console.log(`\n✓ Generated 2 new poses + using selected variant`);
+        console.log(`\n✓ Generated 3 new poses + using selected variant`);
         console.log(`   Down (front): ${poses.down ? 'from variant' : 'missing'}`);
         console.log(`   Right (side): ${poses.right ? 'generated' : 'missing'}`);
-        console.log(`   Left (side): will mirror right`);
+        console.log(`   Left (side): ${poses.left ? 'generated' : 'missing'}`);
         console.log(`   Up (back): ${poses.up ? 'generated' : 'missing'}`);
 
         return poses;
@@ -597,6 +602,74 @@ Return ONLY valid JSON array:
             poses: transparentPoses,
             sessionId: this.sessionId || Date.now()
         };
+    }
+
+    /**
+     * Stage 6: Generate walking video for one direction
+     */
+    async generateWalkVideo(characterId, direction, poseUrl) {
+        console.log(`\n🎬 Stage 6: Generating ${direction} walk video`);
+        console.log(`   Using Kling 2.5 with pose: ${poseUrl}`);
+
+        const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+
+        try {
+            const response = await fetch('https://api.replicate.com/v1/models/kwaivgi/kling-v2.5-turbo-pro/predictions', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${apiToken}`,
+                    'Content-Type': 'application/json',
+                    'Prefer': 'wait=300'  // Wait up to 5 minutes for video
+                },
+                body: JSON.stringify({
+                    input: {
+                        start_image: poseUrl,
+                        prompt: `character walking ${direction}, smooth walk cycle animation, steady pace, pixel art game sprite style, top-down perspective, natural walking motion`,
+                        duration: 5,
+                        aspect_ratio: "1:1"
+                    }
+                })
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                console.error(`      Video gen error:`, errorText);
+                throw new Error(`Video generation failed: ${response.status}`);
+            }
+
+            const prediction = await response.json();
+            const videoUrl = prediction.output;
+
+            console.log(`      ✓ Video generated: ${videoUrl}`);
+
+            // Save video
+            if (characterId) {
+                await this.persistence.saveVideo(characterId, direction, videoUrl, this.downloadVideo.bind(this));
+                console.log(`      ✓ Video saved to character ${characterId}`);
+            }
+
+            return {
+                direction,
+                videoUrl,
+                status: prediction.status
+            };
+
+        } catch (error) {
+            console.error(`      ✗ Video generation failed:`, error.message);
+            throw error;
+        }
+    }
+
+    /**
+     * Download video from URL
+     */
+    async downloadVideo(url, filepath) {
+        const response = await fetch(url);
+        if (!response.ok) {
+            throw new Error(`Failed to download video: ${response.statusText}`);
+        }
+        const fileStream = fs.createWriteStream(filepath);
+        await pipeline(response.body, fileStream);
     }
 
     /**

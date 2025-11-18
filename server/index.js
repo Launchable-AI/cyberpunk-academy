@@ -255,6 +255,105 @@ app.get('/api/characters', async (req, res) => {
 });
 
 /**
+ * Generate full scene image
+ */
+app.post('/api/generate-scene', async (req, res) => {
+    const { prompt, width, height } = req.body;
+
+    if (!prompt) {
+        return res.status(400).json({ error: 'Prompt required' });
+    }
+
+    const apiKey = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+    if (!apiKey) {
+        return res.status(500).json({ error: 'Replicate API key not configured' });
+    }
+
+    try {
+        const Replicate = (await import('replicate')).default;
+        const replicate = new Replicate({ auth: apiKey });
+
+        console.log('🎨 Generating scene:', prompt);
+        console.log('   Size:', width, 'x', height);
+
+        // Map dimensions to closest aspect ratio
+        const aspectRatioMap = {
+            '512x512': '1:1',
+            '640x480': '4:3',
+            '800x600': '4:3',
+            '1024x768': '4:3'
+        };
+
+        const sizeKey = `${width}x${height}`;
+        const aspectRatio = aspectRatioMap[sizeKey] || '1:1';
+
+        console.log('   Using aspect ratio:', aspectRatio);
+
+        // Use exact same pattern as CharacterCreator
+        const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${apiKey}`,
+                'Content-Type': 'application/json',
+                'Prefer': 'wait'
+            },
+            body: JSON.stringify({
+                input: {
+                    prompt: `Pixel art, top-down view, video game environment: ${prompt}. Detailed pixel art style, 16-bit aesthetic, clear readable tiles.`,
+                    aspect_ratio: aspectRatio,
+                    output_format: "png",
+                    num_outputs: 1,
+                    go_fast: true
+                }
+            })
+        });
+
+        if (!response.ok) {
+            const error = await response.text();
+            throw new Error(`Scene generation failed: ${response.status} - ${error}`);
+        }
+
+        const prediction = await response.json();
+
+        // num_outputs: 1 might return array or string
+        const imageUrl = Array.isArray(prediction.output)
+            ? prediction.output[0]
+            : prediction.output;
+
+        console.log('✓ Image URL:', imageUrl);
+
+        return res.json({ url: imageUrl, image_url: imageUrl });
+
+    } catch (error) {
+        console.error('Scene generation error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Generate walk video for one direction (Stage 6)
+ */
+app.post('/api/character-video', async (req, res) => {
+    const { characterId, direction, poseUrl } = req.body;
+
+    if (!characterId || !direction || !poseUrl) {
+        return res.status(400).json({ error: 'Missing required parameters' });
+    }
+
+    try {
+        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
+        const creator = new CharacterCreator();
+
+        const result = await creator.generateWalkVideo(characterId, direction, poseUrl);
+
+        return res.json(result);
+    } catch (error) {
+        console.error('Video generation error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
  * Character pose generation endpoint (Stage 4)
  */
 app.post('/api/character-poses', async (req, res) => {
