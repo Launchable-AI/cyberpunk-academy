@@ -226,7 +226,11 @@
         <div class="step" id="step-2">
             <h2>Step 2: Select Your Favorite Variant</h2>
             <div class="variant-grid" id="variant-grid"></div>
-            <button onclick="confirmSelection()" id="confirm-btn" disabled>Continue with Selected</button>
+            <div style="display: flex; gap: 10px; margin-top: 20px;">
+                <button onclick="confirmSelection()" id="confirm-btn" disabled>Continue with Selected</button>
+                <button onclick="regenerateVariants()" class="secondary">Regenerate Variants</button>
+                <button onclick="goBackToPrompt()" class="secondary">Change Prompt</button>
+            </div>
         </div>
 
         <!-- Step 3: Progress -->
@@ -440,6 +444,19 @@
             document.getElementById('progress-fill').style.width = percent + '%';
             document.getElementById('progress-text').textContent = text;
         }
+
+        window.regenerateVariants = async function() {
+            // Keep same prompt, generate new variants
+            await generateVariants();
+        };
+
+        window.goBackToPrompt = function() {
+            // Go back to step 1 to change prompt
+            document.getElementById('step-2').classList.remove('active');
+            document.getElementById('step-1').classList.add('active');
+            selectedVariantIndex = null;
+            selectedVariantUrl = null;
+        };
 
         window.startOver = function() {
             sessionId = null;

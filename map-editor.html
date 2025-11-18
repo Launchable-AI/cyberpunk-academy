@@ -130,13 +130,16 @@
         border: 2px solid #00ffff;
         position: relative;
         overflow: auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
 
       #map-canvas {
         image-rendering: pixelated;
         cursor: crosshair;
         background: #0a0a0a;
-        transform-origin: 0 0;
+        transform-origin: center center;
       }
 
       #zoom-controls {
@@ -419,14 +422,14 @@
           <h3>Map Settings</h3>
           <label>
             Width (tiles):
-            <input type="number" id="map-width" value="64" min="10" max="200" />
+            <input type="number" id="map-width" value="10" min="10" max="200" />
           </label>
           <label style="margin-top: 5px">
             Height (tiles):
             <input
               type="number"
               id="map-height"
-              value="48"
+              value="10"
               min="10"
               max="200"
             />
@@ -479,13 +482,21 @@
         <div id="ai-controls-row">
           <div id="ai-modes">
             <label>
-              <input type="radio" name="ai-mode" value="inpaint" checked />
-              Inpaint
+              <input type="radio" name="ai-mode" value="full" checked />
+              Full Map
             </label>
             <label>
-              <input type="radio" name="ai-mode" value="full" /> Full Map
+              <input type="radio" name="ai-mode" value="inpaint" />
+              Inpaint Region
             </label>
           </div>
+          <button id="select-region-btn" style="margin-top: 10px; display: none;">
+            Select Region
+          </button>
+          <button id="clear-region-btn" style="margin-top: 10px; display: none; background: #ff0000;">
+            Clear Selection
+          </button>
+          <div id="selection-info" style="margin-top: 5px; font-size: 11px; color: #ffff00; display: none;"></div>
           <input
             type="text"
             id="ai-input"
@@ -505,8 +516,8 @@
 
     <script type="module">
       // Map Editor State
-      let mapWidth = 64;
-      let mapHeight = 48;
+      let mapWidth = 10;
+      let mapHeight = 10;
       let tileSize = 16;
       let mapData = [];
       let tileSprites = [];
@@ -514,6 +525,12 @@
       let tilesets = [];
       let allTiles = [];
       let isEraser = false;
+
+      // Region selection for inpainting
+      let selectionMode = false;
+      let selectionStart = null;
+      let selectionEnd = null;
+      let selectedRegion = null; // {x, y, width, height}
       let selectedCharacter = null;
       let characters = [];
       let placedCharacters = [];
@@ -568,7 +585,110 @@
         renderCharacterBank();
         setupCanvas();
         setupZoom();
+        setupModeToggle();
+        setupRegionSelection();
         console.log("✓ Map Editor ready");
+      }
+
+      // Setup mode toggle for showing/hiding region selector
+      function setupModeToggle() {
+        const modeRadios = document.querySelectorAll('input[name="ai-mode"]');
+        const selectBtn = document.getElementById('select-region-btn');
+        const clearBtn = document.getElementById('clear-region-btn');
+        const selectionInfo = document.getElementById('selection-info');
+
+        modeRadios.forEach(radio => {
+          radio.addEventListener('change', (e) => {
+            const isInpaint = e.target.value === 'inpaint';
+            selectBtn.style.display = isInpaint ? 'block' : 'none';
+            clearBtn.style.display = isInpaint && selectedRegion ? 'block' : 'none';
+            if (!isInpaint) {
+              selectedRegion = null;
+              selectionMode = false;
+              selectionInfo.style.display = 'none';
+              renderMap();
+            }
+          });
+        });
+      }
+
+      // Setup region selection tool
+      function setupRegionSelection() {
+        const selectBtn = document.getElementById('select-region-btn');
+        const clearBtn = document.getElementById('clear-region-btn');
+        const selectionInfo = document.getElementById('selection-info');
+
+        selectBtn.addEventListener('click', () => {
+          selectionMode = !selectionMode;
+          selectBtn.textContent = selectionMode ? 'Cancel Selection' : 'Select Region';
+          selectBtn.style.background = selectionMode ? '#ff0000' : '';
+          if (!selectionMode) {
+            selectionStart = null;
+            selectionEnd = null;
+          }
+        });
+
+        clearBtn.addEventListener('click', () => {
+          selectedRegion = null;
+          selectionInfo.style.display = 'none';
+          clearBtn.style.display = 'none';
+          renderMap();
+          console.log('Selection cleared');
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+          if (!selectionMode) return;
+
+          const rect = canvas.getBoundingClientRect();
+          const x = Math.floor((e.clientX - rect.left) / (tileSize * zoomLevel));
+          const y = Math.floor((e.clientY - rect.top) / (tileSize * zoomLevel));
+          selectionStart = { x, y };
+          selectionEnd = null;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+          if (!selectionMode || !selectionStart) return;
+
+          const rect = canvas.getBoundingClientRect();
+          const x = Math.floor((e.clientX - rect.left) / (tileSize * zoomLevel));
+          const y = Math.floor((e.clientY - rect.top) / (tileSize * zoomLevel));
+          selectionEnd = { x, y };
+          renderMap();
+        });
+
+        canvas.addEventListener('mouseup', (e) => {
+          if (!selectionMode || !selectionStart) return;
+
+          const rect = canvas.getBoundingClientRect();
+          const x = Math.floor((e.clientX - rect.left) / (tileSize * zoomLevel));
+          const y = Math.floor((e.clientY - rect.top) / (tileSize * zoomLevel));
+          selectionEnd = { x, y };
+
+          const x1 = Math.min(selectionStart.x, selectionEnd.x);
+          const y1 = Math.min(selectionStart.y, selectionEnd.y);
+          const x2 = Math.max(selectionStart.x, selectionEnd.x);
+          const y2 = Math.max(selectionStart.y, selectionEnd.y);
+
+          selectedRegion = {
+            x: x1,
+            y: y1,
+            width: x2 - x1 + 1,
+            height: y2 - y1 + 1
+          };
+
+          selectionInfo.textContent = `Selected: ${selectedRegion.width}×${selectedRegion.height} at (${selectedRegion.x}, ${selectedRegion.y})`;
+          selectionInfo.style.display = 'block';
+          clearBtn.style.display = 'block';
+
+          selectionMode = false;
+          selectBtn.textContent = 'Select Region';
+          selectBtn.style.background = '';
+          selectionStart = null;
+          selectionEnd = null;
+
+          renderMap();
+          console.log('Selected region:', selectedRegion);
+        });
       }
 
       async function loadCharacters() {
@@ -1040,6 +1160,45 @@
           ctx.lineTo(mapWidth * tileSize, y * tileSize);
           ctx.stroke();
         }
+
+        // Draw selection overlay (confirmed region)
+        if (selectedRegion) {
+          ctx.strokeStyle = "#00ff00";
+          ctx.lineWidth = 3;
+          ctx.setLineDash([5, 5]);
+          ctx.strokeRect(
+            selectedRegion.x * tileSize,
+            selectedRegion.y * tileSize,
+            selectedRegion.width * tileSize,
+            selectedRegion.height * tileSize
+          );
+          ctx.fillStyle = "rgba(0, 255, 0, 0.1)";
+          ctx.fillRect(
+            selectedRegion.x * tileSize,
+            selectedRegion.y * tileSize,
+            selectedRegion.width * tileSize,
+            selectedRegion.height * tileSize
+          );
+          ctx.setLineDash([]);
+        }
+
+        // Draw active selection (while dragging)
+        if (selectionMode && selectionStart && selectionEnd) {
+          const x1 = Math.min(selectionStart.x, selectionEnd.x);
+          const y1 = Math.min(selectionStart.y, selectionEnd.y);
+          const x2 = Math.max(selectionStart.x, selectionEnd.x);
+          const y2 = Math.max(selectionStart.y, selectionEnd.y);
+          const width = x2 - x1 + 1;
+          const height = y2 - y1 + 1;
+
+          ctx.strokeStyle = "#ffff00";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]);
+          ctx.strokeRect(x1 * tileSize, y1 * tileSize, width * tileSize, height * tileSize);
+          ctx.fillStyle = "rgba(255, 255, 0, 0.1)";
+          ctx.fillRect(x1 * tileSize, y1 * tileSize, width * tileSize, height * tileSize);
+          ctx.setLineDash([]);
+        }
       }
 
       function updateStats() {
@@ -1078,7 +1237,7 @@
           newHeight < 10 ||
           newHeight > 200
         ) {
-          alert("Map size must be between 10 and 200 tiles");
+          showNotification("Map size must be between 10 and 200 tiles", "warning");
           return;
         }
 
@@ -1232,7 +1391,7 @@
       window.generateWithAI = async function () {
         const command = document.getElementById("ai-input").value.trim();
         if (!command) {
-          alert("Please enter a command");
+          showNotification("Please enter a command", "warning");
           return;
         }
 
@@ -1240,6 +1399,12 @@
           'input[name="ai-mode"]:checked',
         ).value;
         const isFullMap = mode === "full";
+
+        // Check if region selected for inpaint mode
+        if (!isFullMap && !selectedRegion) {
+          showNotification("Please select a region first using 'Select Region' button", "warning");
+          return;
+        }
 
         document.getElementById("loading").classList.add("active");
 
@@ -1250,7 +1415,10 @@
               ? await findApiServer()
               : "";
 
-          const apiUrl = baseUrl + "/api/map-generate";
+          // Use smart endpoint for full maps, regular for inpainting
+          const apiUrl = isFullMap
+            ? baseUrl + "/api/smart-map-generate"
+            : baseUrl + "/api/map-generate";
 
           const tilesetGuide = `
 TILESET GUIDE:
@@ -1271,6 +1439,8 @@ COHERENCE RULES:
 - Mix tilesets for variety (streets + buildings + alleys + markets)
 `;
 
+          const region = selectedRegion || { x: 0, y: 0, width: mapWidth, height: mapHeight };
+
           const prompt = isFullMap
             ? `You are creating a COMPLETE cyberpunk city map (${mapWidth}x${mapHeight} tiles).
 
@@ -1285,14 +1455,20 @@ Create a full, coherent map with:
 - Special zones: markets, alleys, industrial (15%)
 - Use ALL available tilesets for variety
 
-Return JSON with 200-800 tiles for a complete map.`
-            : `You are adding to an existing map (${mapWidth}x${mapHeight} tiles).
+Return JSON with tiles using coordinates from (0,0) to (${mapWidth-1},${mapHeight-1}).`
+            : `You are filling a SPECIFIC REGION of an existing map.
 
 ${tilesetGuide}
 
+REGION TO FILL:
+- Position: (${region.x}, ${region.y})
+- Size: ${region.width}×${region.height} tiles
+- You MUST ONLY use coordinates from (${region.x}, ${region.y}) to (${region.x + region.width - 1}, ${region.y + region.height - 1})
+
 User wants: "${command}"
 
-Add specific elements coherently. Be precise with positioning.`;
+Create tiles ONLY within the specified region. Use appropriate tile types that fit "${command}".
+Return JSON with x,y coordinates ONLY in the region range.`;
 
           const response = await fetch(apiUrl, {
             method: "POST",
@@ -1367,10 +1543,22 @@ IMPORTANT:
 
       function applyAIGeneration(result) {
         console.log("Applying AI generation:", result.description);
+        console.log("Tiles to apply:", result.tiles.length);
+
+        let appliedCount = 0;
+        let notFoundTypes = new Set();
 
         result.tiles.forEach(({ x, y, type }) => {
           if (x >= 0 && x < mapWidth && y >= 0 && y < mapHeight) {
-            const tile = allTiles.find((t) => t.terrainType === type);
+            // Handle both formats: "stall-base" and "market-stalls/stall-base"
+            let tile = allTiles.find((t) => t.terrainType === type);
+
+            // If not found, try stripping tileset prefix
+            if (!tile && type.includes('/')) {
+              const typeWithoutPrefix = type.split('/')[1];
+              tile = allTiles.find((t) => t.terrainType === typeWithoutPrefix);
+            }
+
             if (tile) {
               mapData[y][x] = {
                 tilesetId: tile.tilesetId,
@@ -1379,9 +1567,17 @@ IMPORTANT:
                 position: tile.position,
                 size: tile.size,
               };
+              appliedCount++;
+            } else {
+              notFoundTypes.add(type);
             }
           }
         });
+
+        console.log(`✓ Applied ${appliedCount}/${result.tiles.length} tiles`);
+        if (notFoundTypes.size > 0) {
+          console.warn("Could not find tiles for types:", Array.from(notFoundTypes));
+        }
 
         renderMap();
         updateStats();

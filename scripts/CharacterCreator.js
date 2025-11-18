@@ -164,19 +164,21 @@ Return ONLY valid JSON:
                 try {
                     console.log(`      Starting variant ${i + 1}...`);
 
-                    const output = await this.replicate.run("black-forest-labs/flux-schnell", {
+                    // Use FLUX 1.1 Pro - wait for completion, get URL
+                    const output = await this.replicate.run("black-forest-labs/flux-1.1-pro", {
                         input: {
                             prompt,
-                            num_outputs: 1,
                             aspect_ratio: "1:1",
                             output_format: "png",
-                            seed: 1000 + i
+                            seed: 1000 + i,
+                            safety_tolerance: 2,
+                            prompt_upsampling: true
                         }
                     });
 
-                    const url = output[0] || output;
-                    console.log(`      ✓ Variant ${i + 1} complete`);
-                    return url;
+                    // Output is a string URL when complete
+                    console.log(`      ✓ Variant ${i + 1}: ${typeof output === 'string' ? output.substring(0, 60) + '...' : output}`);
+                    return output;
 
                 } catch (error) {
                     console.error(`      ✗ Variant ${i + 1} failed:`, error.message);
