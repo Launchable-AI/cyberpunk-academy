@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scene Generator - Hacker Academy</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: "Courier New", monospace;
+      background: #0a0a0a;
+      color: #00ffff;
+      overflow: hidden;
+    }
+
+    #app {
+      display: grid;
+      grid-template-columns: 300px 1fr 300px;
+      grid-template-rows: 60px 1fr;
+      height: 100vh;
+      gap: 10px;
+      padding: 10px;
+    }
+
+    #header {
+      grid-column: 1 / -1;
+      background: #1a1a1a;
+      padding: 15px 20px;
+      border: 2px solid #00ffff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    #header h1 {
+      font-size: 24px;
+      color: #00ffff;
+      text-shadow: 0 0 10px #00ffff;
+    }
+
+    .panel {
+      background: #1a1a1a;
+      border: 2px solid #00ffff;
+      padding: 15px;
+      overflow-y: auto;
+    }
+
+    .panel h2 {
+      font-size: 18px;
+      margin-bottom: 15px;
+      color: #ff00ff;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 5px;
+      color: #ffff00;
+      font-size: 12px;
+    }
+
+    input[type="text"],
+    textarea {
+      width: 100%;
+      padding: 10px;
+      background: #000;
+      color: #00ffff;
+      border: 2px solid #00ffff;
+      font-family: "Courier New", monospace;
+      font-size: 14px;
+      margin-bottom: 15px;
+    }
+
+    textarea {
+      min-height: 100px;
+      resize: vertical;
+    }
+
+    select {
+      width: 100%;
+      padding: 10px;
+      background: #000;
+      color: #00ffff;
+      border: 2px solid #00ffff;
+      font-family: "Courier New", monospace;
+      margin-bottom: 15px;
+    }
+
+    button {
+      width: 100%;
+      padding: 12px;
+      background: #00ffff;
+      color: #000;
+      border: none;
+      font-family: "Courier New", monospace;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-bottom: 10px;
+      transition: all 0.2s;
+    }
+
+    button:hover {
+      background: #00ff00;
+      transform: scale(1.02);
+    }
+
+    button:disabled {
+      background: #333;
+      color: #666;
+      cursor: not-allowed;
+    }
+
+    button.secondary {
+      background: #ff00ff;
+    }
+
+    button.secondary:hover {
+      background: #ff00ff;
+      filter: brightness(1.2);
+    }
+
+    #canvas-area {
+      background: #000;
+      border: 2px solid #00ffff;
+      position: relative;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #scene-canvas {
+      image-rendering: pixelated;
+      cursor: crosshair;
+      position: relative;
+    }
+
+    #grid-overlay {
+      position: absolute;
+      pointer-events: none;
+      image-rendering: pixelated;
+    }
+
+    .info-box {
+      background: #001a33;
+      border: 1px solid #00ffff;
+      padding: 10px;
+      margin-bottom: 15px;
+      font-size: 11px;
+    }
+
+    .walkable-legend {
+      display: flex;
+      gap: 15px;
+      margin-top: 10px;
+      font-size: 11px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-color {
+      width: 20px;
+      height: 20px;
+      border: 1px solid #fff;
+    }
+
+    #loading {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0, 0, 0, 0.95);
+      border: 3px solid #00ffff;
+      padding: 40px 60px;
+      z-index: 9999;
+      display: none;
+      text-align: center;
+    }
+
+    #loading.active {
+      display: block;
+    }
+
+    .spinner {
+      width: 50px;
+      height: 50px;
+      border: 4px solid #333;
+      border-top: 4px solid #00ffff;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 20px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <div id="header">
+      <h1>🎨 SCENE GENERATOR</h1>
+      <div>
+        <button onclick="window.location.href='build.html'" style="width: auto; padding: 10px 20px;">← Back to Builder</button>
+      </div>
+    </div>
+
+    <!-- Generation Controls -->
+    <div class="panel">
+      <h2>Generate Scene</h2>
+
+      <div class="info-box">
+        <strong>1-Shot Environment Generation</strong><br>
+        Generate a complete scene as a single image, then mark walkable areas.
+      </div>
+
+      <label>Scene Description:</label>
+      <textarea id="scene-prompt" placeholder="e.g., dark cyberpunk alley with neon signs, rain puddles, and trash cans"></textarea>
+
+      <label>Scene Size:</label>
+      <select id="scene-size">
+        <option value="512x512">512×512 (Small)</option>
+        <option value="640x480" selected>640×480 (Medium)</option>
+        <option value="800x600">800×600 (Large)</option>
+        <option value="1024x768">1024×768 (XL)</option>
+      </select>
+
+      <label>Grid Size (pixels per tile):</label>
+      <select id="grid-size">
+        <option value="16">16px (Fine)</option>
+        <option value="32" selected>32px (Normal)</option>
+        <option value="48">48px (Large)</option>
+        <option value="64">64px (XL)</option>
+      </select>
+
+      <button onclick="generateScene()">Generate Scene</button>
+
+      <div style="margin-top: 20px;">
+        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Walkability Editor</h3>
+        <button onclick="setMode('walkable')" class="secondary">Mark Walkable</button>
+        <button onclick="setMode('blocked')" class="secondary">Mark Blocked</button>
+        <button onclick="setMode('view')" class="secondary">View Only</button>
+
+        <div class="walkable-legend">
+          <div class="legend-item">
+            <div class="legend-color" style="background: rgba(0, 255, 0, 0.3);"></div>
+            <span>Walkable</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-color" style="background: rgba(255, 0, 0, 0.3);"></div>
+            <span>Blocked</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Canvas Area -->
+    <div id="canvas-area">
+      <canvas id="scene-canvas"></canvas>
+      <canvas id="grid-overlay"></canvas>
+    </div>
+
+    <!-- Export Panel -->
+    <div class="panel">
+      <h2>Export</h2>
+
+      <div class="info-box">
+        <div><strong>Current Scene:</strong></div>
+        <div id="scene-info">No scene generated</div>
+      </div>
+
+      <button onclick="saveToLibrary()">Save to Library</button>
+      <button onclick="showLibrary()">Scene Library</button>
+      <button onclick="exportScene()">Export JSON</button>
+      <button onclick="importScene()">Import JSON</button>
+
+      <div style="margin-top: 20px;">
+        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Stats</h3>
+        <div style="font-size: 11px;">
+          <div>Grid: <span id="grid-dimensions">-</span></div>
+          <div>Walkable: <span id="walkable-count">-</span></div>
+          <div>Blocked: <span id="blocked-count">-</span></div>
+        </div>
+      </div>
+
+      <div style="margin-top: 20px;">
+        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Quick Actions</h3>
+        <button onclick="markAllWalkable()">Mark All Walkable</button>
+        <button onclick="markAllBlocked()">Mark All Blocked</button>
+        <button onclick="clearWalkability()">Clear Walkability</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Indicator -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <div>Generating scene...</div>
+  </div>
+
+  <script type="module">
+    // State
+    let sceneImage = null;
+    let sceneImageData = null;
+    let walkabilityGrid = [];
+    let gridCols = 0;
+    let gridRows = 0;
+    let tileSize = 32;
+    let editMode = 'view'; // 'walkable', 'blocked', 'view'
+    let isDrawing = false;
+
+    const sceneCanvas = document.getElementById('scene-canvas');
+    const gridOverlay = document.getElementById('grid-overlay');
+    const sceneCtx = sceneCanvas.getContext('2d');
+    const gridCtx = gridOverlay.getContext('2d');
+
+    // Generate scene with image API
+    window.generateScene = async function() {
+      const prompt = document.getElementById('scene-prompt').value.trim();
+      if (!prompt) {
+        alert('Please enter a scene description');
+        return;
+      }
+
+      const sizeStr = document.getElementById('scene-size').value;
+      const [width, height] = sizeStr.split('x').map(Number);
+      tileSize = parseInt(document.getElementById('grid-size').value);
+
+      document.getElementById('loading').classList.add('active');
+
+      try {
+        // Call image generation API
+        const response = await fetch('http://localhost:3001/api/generate-scene', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: `Pixel art top-down view: ${prompt}. Cyberpunk aesthetic, 16-bit style, clear details.`,
+            width,
+            height
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error(`API error: ${response.status}`);
+        }
+
+        const data = await response.json();
+        const imageUrl = data.url || data.image_url;
+
+        console.log('✓ Received from API:', data);
+        console.log('✓ Image URL:', imageUrl);
+        console.log('✓ URL type:', typeof imageUrl);
+
+        // Load image
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          console.log('✓ Image loaded successfully!');
+          sceneImage = img;
+          sceneImageData = {
+            url: imageUrl,
+            width: img.width,
+            height: img.height,
+            prompt: prompt
+          };
+
+          // Setup canvas
+          sceneCanvas.width = img.width;
+          sceneCanvas.height = img.height;
+          gridOverlay.width = img.width;
+          gridOverlay.height = img.height;
+
+          // Position overlays
+          gridOverlay.style.left = sceneCanvas.offsetLeft + 'px';
+          gridOverlay.style.top = sceneCanvas.offsetTop + 'px';
+
+          // Calculate grid
+          gridCols = Math.floor(img.width / tileSize);
+          gridRows = Math.floor(img.height / tileSize);
+
+          // Initialize walkability grid (all blocked by default)
+          walkabilityGrid = Array(gridRows).fill().map(() => Array(gridCols).fill(false));
+
+          renderScene();
+          updateStats();
+          updateSceneInfo();
+
+          document.getElementById('loading').classList.remove('active');
+        };
+
+        img.onerror = (e) => {
+          console.error('❌ Image load error:', e);
+          console.error('❌ Failed URL:', imageUrl);
+          document.getElementById('loading').classList.remove('active');
+          alert('Failed to load image. Check console for URL. It might be a CORS issue or the URL format is wrong.');
+        };
+
+        img.src = imageUrl;
+
+      } catch (error) {
+        console.error('Scene generation failed:', error);
+        alert('Scene generation failed: ' + error.message);
+        document.getElementById('loading').classList.remove('active');
+      }
+    };
+
+    // Render scene and walkability overlay
+    function renderScene() {
+      if (!sceneImage) return;
+
+      // Draw scene image
+      sceneCtx.clearRect(0, 0, sceneCanvas.width, sceneCanvas.height);
+      sceneCtx.drawImage(sceneImage, 0, 0);
+
+      // Draw grid overlay
+      gridCtx.clearRect(0, 0, gridOverlay.width, gridOverlay.height);
+
+      // Draw walkability
+      for (let y = 0; y < gridRows; y++) {
+        for (let x = 0; x < gridCols; x++) {
+          const isWalkable = walkabilityGrid[y][x];
+          if (isWalkable) {
+            gridCtx.fillStyle = 'rgba(0, 255, 0, 0.3)';
+            gridCtx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+          } else {
+            gridCtx.fillStyle = 'rgba(255, 0, 0, 0.2)';
+            gridCtx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+          }
+        }
+      }
+
+      // Draw grid lines
+      gridCtx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+      gridCtx.lineWidth = 1;
+      for (let x = 0; x <= gridCols; x++) {
+        gridCtx.beginPath();
+        gridCtx.moveTo(x * tileSize, 0);
+        gridCtx.lineTo(x * tileSize, gridRows * tileSize);
+        gridCtx.stroke();
+      }
+      for (let y = 0; y <= gridRows; y++) {
+        gridCtx.beginPath();
+        gridCtx.moveTo(0, y * tileSize);
+        gridCtx.lineTo(gridCols * tileSize, y * tileSize);
+        gridCtx.stroke();
+      }
+    }
+
+    // Set edit mode
+    window.setMode = function(mode) {
+      editMode = mode;
+      console.log('Edit mode:', mode);
+    };
+
+    // Mouse handlers for marking walkability
+    gridOverlay.addEventListener('mousedown', (e) => {
+      if (editMode === 'view') return;
+      isDrawing = true;
+      markTile(e);
+    });
+
+    gridOverlay.addEventListener('mousemove', (e) => {
+      if (!isDrawing || editMode === 'view') return;
+      markTile(e);
+    });
+
+    gridOverlay.addEventListener('mouseup', () => {
+      isDrawing = false;
+    });
+
+    gridOverlay.addEventListener('mouseleave', () => {
+      isDrawing = false;
+    });
+
+    function markTile(e) {
+      const rect = gridOverlay.getBoundingClientRect();
+      const x = Math.floor((e.clientX - rect.left) / tileSize);
+      const y = Math.floor((e.clientY - rect.top) / tileSize);
+
+      if (x >= 0 && x < gridCols && y >= 0 && y < gridRows) {
+        walkabilityGrid[y][x] = editMode === 'walkable';
+        renderScene();
+        updateStats();
+      }
+    }
+
+    // Bulk operations
+    window.markAllWalkable = function() {
+      if (!confirm('Mark entire grid as walkable?')) return;
+      walkabilityGrid = walkabilityGrid.map(row => row.map(() => true));
+      renderScene();
+      updateStats();
+    };
+
+    window.markAllBlocked = function() {
+      if (!confirm('Mark entire grid as blocked?')) return;
+      walkabilityGrid = walkabilityGrid.map(row => row.map(() => false));
+      renderScene();
+      updateStats();
+    };
+
+    window.clearWalkability = function() {
+      if (!confirm('Clear all walkability data?')) return;
+      walkabilityGrid = Array(gridRows).fill().map(() => Array(gridCols).fill(false));
+      renderScene();
+      updateStats();
+    };
+
+    // Export scene + walkability
+    window.exportScene = function() {
+      if (!sceneImage) {
+        alert('No scene to export');
+        return;
+      }
+
+      const exportData = {
+        scene: sceneImageData,
+        walkability: walkabilityGrid,
+        grid: {
+          cols: gridCols,
+          rows: gridRows,
+          tileSize: tileSize
+        },
+        exportedAt: new Date().toISOString()
+      };
+
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `scene_${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+
+      console.log('✓ Scene exported');
+    };
+
+    // Import scene
+    window.importScene = function() {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'application/json';
+      input.onchange = async (e) => {
+        const file = e.target.files[0];
+        const reader = new FileReader();
+        reader.onload = async (event) => {
+          try {
+            const data = JSON.parse(event.target.result);
+
+            // Load image
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+              sceneImage = img;
+              sceneImageData = data.scene;
+              walkabilityGrid = data.walkability;
+              gridCols = data.grid.cols;
+              gridRows = data.grid.rows;
+              tileSize = data.grid.tileSize;
+
+              sceneCanvas.width = img.width;
+              sceneCanvas.height = img.height;
+              gridOverlay.width = img.width;
+              gridOverlay.height = img.height;
+
+              renderScene();
+              updateStats();
+              updateSceneInfo();
+            };
+            img.src = data.scene.url;
+
+          } catch (error) {
+            alert('Failed to import scene: ' + error.message);
+          }
+        };
+        reader.readAsText(file);
+      };
+      input.click();
+    };
+
+    // Update stats
+    function updateStats() {
+      document.getElementById('grid-dimensions').textContent = `${gridCols}×${gridRows}`;
+
+      let walkableCount = 0;
+      let blockedCount = 0;
+
+      walkabilityGrid.forEach(row => {
+        row.forEach(cell => {
+          if (cell) walkableCount++;
+          else blockedCount++;
+        });
+      });
+
+      document.getElementById('walkable-count').textContent = walkableCount;
+      document.getElementById('blocked-count').textContent = blockedCount;
+    }
+
+    function updateSceneInfo() {
+      if (!sceneImageData) {
+        document.getElementById('scene-info').textContent = 'No scene generated';
+        return;
+      }
+
+      document.getElementById('scene-info').innerHTML = `
+        <div style="margin-top: 5px;">
+          <strong>Size:</strong> ${sceneImageData.width}×${sceneImageData.height}<br>
+          <strong>Prompt:</strong> ${sceneImageData.prompt}
+        </div>
+      `;
+    }
+
+    // ============================================
+    // Scene Library Management
+    // ============================================
+
+    window.saveToLibrary = function() {
+      if (!sceneImage) {
+        alert('No scene to save');
+        return;
+      }
+
+      const name = prompt('Enter scene name:');
+      if (!name) return;
+
+      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+
+      const sceneData = {
+        id: Date.now().toString(),
+        name: name,
+        data: {
+          scene: sceneImageData,
+          walkability: walkabilityGrid,
+          grid: {
+            cols: gridCols,
+            rows: gridRows,
+            tileSize: tileSize
+          }
+        },
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+
+      scenes.push(sceneData);
+      localStorage.setItem('hacker-academy-scenes', JSON.stringify(scenes));
+
+      alert(`✓ Saved "${name}" to library!`);
+      console.log('✓ Scene saved to library');
+    };
+
+    window.showLibrary = function() {
+      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+
+      if (scenes.length === 0) {
+        alert('No scenes in library');
+        return;
+      }
+
+      // Create library modal
+      const modal = document.createElement('div');
+      modal.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.95);
+        z-index: 10000;
+        overflow: auto;
+        padding: 40px;
+      `;
+
+      const content = document.createElement('div');
+      content.style.cssText = `
+        max-width: 1200px;
+        margin: 0 auto;
+      `;
+
+      content.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+          <h2 style="color: #00ffff; font-size: 32px;">Scene Library</h2>
+          <button onclick="this.closest('[style*=fixed]').remove()" style="width: auto; padding: 10px 30px;">Close</button>
+        </div>
+        <div id="scene-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px;"></div>
+      `;
+
+      const grid = content.querySelector('#scene-grid');
+
+      scenes.forEach((scene, index) => {
+        const card = document.createElement('div');
+        card.style.cssText = `
+          background: #1a1a1a;
+          border: 2px solid #00ffff;
+          padding: 20px;
+          cursor: pointer;
+          transition: all 0.2s;
+        `;
+
+        card.innerHTML = `
+          <h3 style="color: #ff00ff; margin-bottom: 10px;">${scene.name}</h3>
+          <div style="font-size: 11px; color: #888; margin-bottom: 15px;">
+            <div>Size: ${scene.data.grid.cols}×${scene.data.grid.rows}</div>
+            <div>Created: ${new Date(scene.createdAt).toLocaleDateString()}</div>
+          </div>
+          <div style="display: flex; gap: 10px; margin-top: 15px;">
+            <button onclick="loadSceneFromLibrary('${scene.id}'); this.closest('[style*=fixed]').remove();" style="flex: 1; padding: 10px; font-size: 12px;">Load</button>
+            <button onclick="deleteScene('${scene.id}'); this.closest('[style*=fixed]').remove(); showLibrary();" style="flex: 1; padding: 10px; font-size: 12px; background: #ff0000;">Delete</button>
+          </div>
+        `;
+
+        card.addEventListener('mouseenter', () => {
+          card.style.borderColor = '#00ff00';
+          card.style.boxShadow = '0 0 20px rgba(0, 255, 0, 0.3)';
+        });
+
+        card.addEventListener('mouseleave', () => {
+          card.style.borderColor = '#00ffff';
+          card.style.boxShadow = 'none';
+        });
+
+        grid.appendChild(card);
+      });
+
+      modal.appendChild(content);
+      document.body.appendChild(modal);
+    };
+
+    window.loadSceneFromLibrary = function(sceneId) {
+      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+      const scene = scenes.find(s => s.id === sceneId);
+
+      if (!scene) {
+        alert('Scene not found');
+        return;
+      }
+
+      // Load scene data
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        sceneImage = img;
+        sceneImageData = scene.data.scene;
+        walkabilityGrid = scene.data.walkability;
+        gridCols = scene.data.grid.cols;
+        gridRows = scene.data.grid.rows;
+        tileSize = scene.data.grid.tileSize;
+
+        sceneCanvas.width = img.width;
+        sceneCanvas.height = img.height;
+        gridOverlay.width = img.width;
+        gridOverlay.height = img.height;
+
+        renderScene();
+        updateStats();
+        updateSceneInfo();
+
+        console.log('✓ Loaded scene from library:', scene.name);
+      };
+      img.src = scene.data.scene.url;
+    };
+
+    window.deleteScene = function(sceneId) {
+      if (!confirm('Delete this scene?')) return;
+
+      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+      const filtered = scenes.filter(s => s.id !== sceneId);
+      localStorage.setItem('hacker-academy-scenes', JSON.stringify(filtered));
+
+      console.log('✓ Scene deleted');
+      return true; // For event propagation
+    };
+
+    console.log('✓ Scene Generator ready');
+  </script>
+
+  <!-- Loading Indicator -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <div>Generating scene...</div>
+  </div>
+</body>
+</html>

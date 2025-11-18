@@ -255,6 +255,29 @@ app.get('/api/characters', async (req, res) => {
 });
 
 /**
+ * Delete character
+ */
+app.delete('/api/characters/:characterId', async (req, res) => {
+    const { characterId } = req.params;
+
+    try {
+        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
+        const persistence = new CharacterPersistence();
+
+        const success = persistence.deleteCharacter(characterId);
+
+        if (success) {
+            return res.json({ success: true });
+        } else {
+            return res.status(404).json({ error: 'Not found' });
+        }
+    } catch (error) {
+        console.error('Delete character error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
  * Generate full scene image
  */
 app.post('/api/generate-scene', async (req, res) => {
@@ -299,7 +322,7 @@ app.post('/api/generate-scene', async (req, res) => {
             },
             body: JSON.stringify({
                 input: {
-                    prompt: `Pixel art, top-down view, video game environment: ${prompt}. Detailed pixel art style, 16-bit aesthetic, clear readable tiles.`,
+                    prompt: `Pixel art, top-down view, video game environment: ${prompt}. Detailed pixel art style, 16-bit aesthetic, clear readable tiles. EMPTY SCENE with NO characters, NO people, NO NPCs - only environment, buildings, objects, and terrain. Background art only.`,
                     aspect_ratio: aspectRatio,
                     output_format: "png",
                     num_outputs: 1,

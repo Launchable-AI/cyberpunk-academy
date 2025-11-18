@@ -342,6 +342,18 @@
         <div id="loading-text">Processing...</div>
     </div>
 
+    <!-- Cyberpunk Confirm Dialog -->
+    <div id="confirm-dialog" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 10000; align-items: center; justify-content: center;">
+        <div style="background: #1a1a1a; border: 3px solid #ff0000; padding: 30px; max-width: 500px; box-shadow: 0 0 40px rgba(255,0,0,0.5);">
+            <h3 id="confirm-title" style="color: #ff0000; margin-bottom: 20px; font-size: 20px; text-shadow: 0 0 10px #ff0000;"></h3>
+            <p id="confirm-message" style="color: #00ffff; margin-bottom: 30px; font-size: 14px;"></p>
+            <div style="display: flex; gap: 15px; justify-content: flex-end;">
+                <button onclick="closeConfirm()" style="background: #666;">Cancel</button>
+                <button onclick="confirmAction()" class="danger">Confirm</button>
+            </div>
+        </div>
+    </div>
+
     <script type="module">
         let sessionId = null;
         let selectedVariantIndex = null;
@@ -481,12 +493,51 @@
             updateProgress(100, 'Resumed - ready for video generation');
         }
 
-        window.deleteCharacter = async function(characterId) {
-            if (!confirm('Delete this character? This cannot be undone.')) return;
+        let confirmCallback = null;
 
-            // TODO: Delete character files and metadata
-            console.log('Deleting:', characterId);
-            await loadCharacterLibrary();
+        function showConfirm(title, message, callback) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            document.getElementById('confirm-dialog').style.display = 'flex';
+            confirmCallback = callback;
+        }
+
+        window.closeConfirm = function() {
+            document.getElementById('confirm-dialog').style.display = 'none';
+            confirmCallback = null;
+        };
+
+        window.confirmAction = function() {
+            if (confirmCallback) {
+                confirmCallback();
+            }
+            closeConfirm();
+        };
+
+        window.deleteCharacter = function(characterId) {
+            showConfirm(
+                '⚠️ DELETE CHARACTER',
+                'Permanently delete all character data? This cannot be undone.',
+                async () => {
+                    try {
+                        const baseUrl = await findApiServer();
+                        const response = await fetch(`${baseUrl}/api/characters/${characterId}`, {
+                            method: 'DELETE'
+                        });
+
+                        if (!response.ok) {
+                            throw new Error(`Delete failed: ${response.status}`);
+                        }
+
+                        console.log('✓ Character deleted');
+                        await loadCharacterLibrary();
+
+                    } catch (error) {
+                        console.error('Delete error:', error);
+                        alert('Failed to delete: ' + error.message);
+                    }
+                }
+            );
         };
 
         // Find API server port dynamically
