@@ -244,11 +244,15 @@ export default class ConversationManager {
                 hasAllCodewords: this.questManager.hasAllCodewords()
             };
 
+            // Check if test mode is enabled
+            const testMode = this.scene.adminPanel?.isLongResponseMode() || false;
+
             const response = await this.openRouter.getNPCResponse(
                 characterData,
                 userInput,
                 history,
-                questContext
+                questContext,
+                testMode
             );
 
             // Check if NPC locked player out

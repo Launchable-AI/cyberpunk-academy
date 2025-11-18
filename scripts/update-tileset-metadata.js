@@ -20,7 +20,7 @@ const tilesetInfo = {
     'cyberpunk-buildings-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['building', 'window', 'roof', 'vent'] },
     'neon-alley-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['alley-ground', 'puddle', 'brick-wall', 'grate'] },
     'tech-interior-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['metal-floor', 'server-base', 'conduit', 'circuit'] },
-    'market-stalls-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['stall-base', 'vendor-table', 'cart', 'counter'] },
+    'market-stalls-v1': { gridSize: { columns: 5, rows: 5 }, terrainTypes: ['stall-base', 'vendor-table', 'cart', 'counter', 'display'] },
     'industrial-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['metal-plate', 'oil-stain', 'hazard-stripe', 'industrial-grate'] },
     'rooftop-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['tar-roof', 'ac-unit', 'vent', 'dish'] },
     'neon-signs-v1': { gridSize: { columns: 4, rows: 2 }, terrainTypes: ['neon-sign'] },

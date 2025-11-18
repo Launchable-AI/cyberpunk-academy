@@ -42,6 +42,12 @@ export default class DialogueBox {
         this.bgBox.setOrigin(0, 0);
         this.bgBox.setDepth(1001);
         this.bgBox.setVisible(false);
+        this.bgBox.setInteractive(); // Make interactive for mouse wheel
+
+        // Mouse wheel scrolling
+        this.bgBox.on('wheel', (pointer, deltaX, deltaY) => {
+            this.scroll(deltaY > 0 ? 1 : -1);
+        });
 
         // Portrait background
         this.portraitBg = this.scene.add.rectangle(boxX + 10, boxY + 10, 110, 110, 0x001a1a);
@@ -335,39 +341,46 @@ export default class DialogueBox {
      * Draw cyberpunk-themed loading spinner
      */
     drawCyberpunkSpinner() {
+        if (!this.loadingSpinner) return;
+
         this.loadingSpinner.clear();
 
         const x = this.loadingSpinnerX;
         const y = this.loadingSpinnerY;
         const radius = 20;
 
-        // Outer ring
-        this.loadingSpinner.lineStyle(3, 0x00ffff, 0.8);
+        // Make spinner follow world
+        this.loadingSpinner.setScrollFactor(1);
+        this.loadingSpinner.setDepth(1004);
+
+        // Outer ring (cyan)
+        this.loadingSpinner.lineStyle(4, 0x00ffff, 1);
         this.loadingSpinner.beginPath();
         this.loadingSpinner.arc(x, y, radius,
             Phaser.Math.DegToRad(this.loadingAngle),
             Phaser.Math.DegToRad(this.loadingAngle + 270));
         this.loadingSpinner.strokePath();
 
-        // Inner ring (counter-rotating)
-        this.loadingSpinner.lineStyle(2, 0xff00ff, 0.6);
+        // Inner ring (magenta, counter-rotating)
+        this.loadingSpinner.lineStyle(3, 0xff00ff, 1);
         this.loadingSpinner.beginPath();
-        this.loadingSpinner.arc(x, y, radius - 8,
+        this.loadingSpinner.arc(x, y, radius - 10,
             Phaser.Math.DegToRad(-this.loadingAngle * 1.5),
             Phaser.Math.DegToRad(-this.loadingAngle * 1.5 + 180));
         this.loadingSpinner.strokePath();
 
-        // Center dot
+        // Center dot (cyan pulse)
+        const pulseSize = 3 + Math.sin(this.loadingAngle * 0.1) * 1.5;
         this.loadingSpinner.fillStyle(0x00ffff, 1);
-        this.loadingSpinner.fillCircle(x, y, 3);
+        this.loadingSpinner.fillCircle(x, y, pulseSize);
 
-        // Data "particles"
+        // Data "particles" (green)
         for (let i = 0; i < 3; i++) {
             const angle = this.loadingAngle + (i * 120);
-            const particleX = x + Math.cos(Phaser.Math.DegToRad(angle)) * (radius + 5);
-            const particleY = y + Math.sin(Phaser.Math.DegToRad(angle)) * (radius + 5);
-            this.loadingSpinner.fillStyle(0x00ff00, 0.8);
-            this.loadingSpinner.fillCircle(particleX, particleY, 2);
+            const particleX = x + Math.cos(Phaser.Math.DegToRad(angle)) * (radius + 8);
+            const particleY = y + Math.sin(Phaser.Math.DegToRad(angle)) * (radius + 8);
+            this.loadingSpinner.fillStyle(0x00ff00, 1);
+            this.loadingSpinner.fillCircle(particleX, particleY, 3);
         }
     }
 

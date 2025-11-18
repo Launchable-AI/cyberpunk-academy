@@ -14,9 +14,15 @@ export default class OpenRouterService {
     /**
      * Get NPC response using LLM with mystery quest context
      */
-    async getNPCResponse(characterData, userMessage, conversationHistory = [], questContext = {}) {
+    async getNPCResponse(characterData, userMessage, conversationHistory = [], questContext = {}, testMode = false) {
         // Create rich system prompt with character context
-        const systemPrompt = this.createMysteryPrompt(characterData, questContext);
+        let systemPrompt = this.createMysteryPrompt(characterData, questContext);
+
+        // Test mode: force long response
+        if (testMode) {
+            systemPrompt += `\n\n🧪 TEST MODE: Respond with a VERY LONG, detailed answer (5-8 sentences minimum). Be verbose and elaborate on every point. This tests streaming performance.`;
+            console.log('🧪 Test mode enabled - requesting long response');
+        }
 
         // Build messages array
         const messages = [

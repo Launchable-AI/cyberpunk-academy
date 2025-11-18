@@ -136,6 +136,33 @@
             image-rendering: pixelated;
             cursor: crosshair;
             background: #0a0a0a;
+            transform-origin: 0 0;
+        }
+
+        #zoom-controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px;
+            border: 1px solid #00ffff;
+            display: flex;
+            gap: 5px;
+            align-items: center;
+        }
+
+        #zoom-controls button {
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            font-size: 18px;
+        }
+
+        #zoom-level {
+            color: #00ffff;
+            min-width: 50px;
+            text-align: center;
+            font-size: 14px;
         }
 
         #canvas-info {
@@ -229,29 +256,41 @@
             background: #1a1a1a;
             border: 2px solid #ff00ff;
             padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
         }
 
         #ai-panel h2 {
             font-size: 16px;
             color: #ff00ff;
-            margin-bottom: 10px;
+            margin: 0;
+        }
+
+        #ai-controls {
+            display: flex;
+            gap: 10px;
+            align-items: stretch;
         }
 
         #ai-input {
-            width: 100%;
+            flex: 1;
             padding: 10px;
             background: #000;
             color: #00ffff;
             border: 1px solid #00ffff;
             font-family: 'Courier New', monospace;
             font-size: 14px;
-            margin-bottom: 10px;
+        }
+
+        #ai-controls button {
+            flex-shrink: 0;
+            white-space: nowrap;
         }
 
         #ai-examples {
             font-size: 11px;
             color: #888;
-            margin-top: 5px;
         }
 
         /* Buttons */
@@ -351,6 +390,11 @@
         <!-- Canvas -->
         <div id="canvas-area">
             <canvas id="map-canvas"></canvas>
+            <div id="zoom-controls">
+                <button onclick="zoomOut()">−</button>
+                <div id="zoom-level">100%</div>
+                <button onclick="zoomIn()">+</button>
+            </div>
             <div id="canvas-info">
                 <div>Grid: <span id="grid-size">64x48</span></div>
                 <div>Tile Size: 16px</div>
@@ -378,7 +422,17 @@
 
             <div class="tool-section">
                 <h3>Brush</h3>
-                <button onclick="selectEraser()" class="secondary" style="width: 100%;">Eraser Mode</button>
+                <label>
+                    Size:
+                    <select id="brush-size" onchange="updateBrushSize()">
+                        <option value="1">1×1</option>
+                        <option value="2">2×2</option>
+                        <option value="3">3×3</option>
+                        <option value="4">4×4</option>
+                        <option value="5">5×5</option>
+                    </select>
+                </label>
+                <button onclick="selectEraser()" class="secondary" style="width: 100%; margin-top: 10px;">Eraser Mode</button>
             </div>
 
             <div class="tool-section">
@@ -400,15 +454,25 @@
         <!-- AI Command Panel -->
         <div id="ai-panel">
             <h2>🤖 AI Map Generation</h2>
-            <input
-                type="text"
-                id="ai-input"
-                placeholder='Type a command: "add a street", "create a 5x5 building", etc.'
-                onkeydown="if(event.key==='Enter') generateWithAI()"
-            />
-            <button onclick="generateWithAI()">Generate with AI</button>
+            <div>
+                <label style="margin-right: 15px;">
+                    <input type="radio" name="ai-mode" value="inpaint" checked> Inpainting
+                </label>
+                <label>
+                    <input type="radio" name="ai-mode" value="full"> Full Map
+                </label>
+            </div>
+            <div id="ai-controls">
+                <input
+                    type="text"
+                    id="ai-input"
+                    placeholder='Type a command...'
+                    onkeydown="if(event.key==='Enter') generateWithAI()"
+                />
+                <button onclick="generateWithAI()">Generate</button>
+            </div>
             <div id="ai-examples">
-                Examples: "add a horizontal street at row 20" | "create buildings in a 3x3 grid" | "make a road network"
+                Inpainting: "add street at row 20" | Full Map: "create downtown district"
             </div>
         </div>
     </div>
@@ -433,9 +497,40 @@
         let selectedCharacter = null;
         let characters = [];
         let placedCharacters = [];
+        let zoomLevel = 1.0;
+        let placementSize = 1; // How many tiles to place (1x1, 2x2, 3x3, etc.)
 
         const canvas = document.getElementById('map-canvas');
         const ctx = canvas.getContext('2d');
+        const canvasContainer = document.getElementById('canvas-area');
+
+        // Zoom functions
+        window.zoomIn = function() {
+            zoomLevel = Math.min(zoomLevel + 0.25, 4.0);
+            applyZoom();
+        };
+
+        window.zoomOut = function() {
+            zoomLevel = Math.max(zoomLevel - 0.25, 0.25);
+            applyZoom();
+        };
+
+        function applyZoom() {
+            canvas.style.transform = `scale(${zoomLevel})`;
+            document.getElementById('zoom-level').textContent = Math.round(zoomLevel * 100) + '%';
+        }
+
+        // Mouse wheel zoom
+        function setupZoom() {
+            canvasContainer.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                if (e.deltaY < 0) {
+                    zoomIn();
+                } else {
+                    zoomOut();
+                }
+            });
+        }
 
         // Initialize
         async function init() {
@@ -445,6 +540,7 @@
             renderTilePalette();
             renderCharacterBank();
             setupCanvas();
+            setupZoom();
             console.log('✓ Map Editor ready');
         }
 
@@ -708,9 +804,21 @@
 
                 if (x >= 0 && x < mapWidth && y >= 0 && y < mapHeight) {
                     if (isEraser) {
-                        mapData[y][x] = null;
-                        // Remove character at this position
-                        placedCharacters = placedCharacters.filter(c => c.x !== x || c.y !== y);
+                        // Erase NxN area
+                        for (let dy = 0; dy < placementSize; dy++) {
+                            for (let dx = 0; dx < placementSize; dx++) {
+                                const tx = x + dx;
+                                const ty = y + dy;
+                                if (tx < mapWidth && ty < mapHeight) {
+                                    mapData[ty][tx] = null;
+                                }
+                            }
+                        }
+                        // Remove characters in area
+                        placedCharacters = placedCharacters.filter(c =>
+                            c.x < x || c.x >= x + placementSize ||
+                            c.y < y || c.y >= y + placementSize
+                        );
                     } else if (selectedCharacter) {
                         // Place character
                         placedCharacters.push({
@@ -721,13 +829,22 @@
                             image: selectedCharacter.image
                         });
                     } else if (selectedTile) {
-                        mapData[y][x] = {
-                            tilesetId: selectedTile.tilesetId,
-                            tileId: selectedTile.id,
-                            terrainType: selectedTile.terrainType,
-                            position: selectedTile.position,
-                            size: selectedTile.size
-                        };
+                        // Place NxN tiles
+                        for (let dy = 0; dy < placementSize; dy++) {
+                            for (let dx = 0; dx < placementSize; dx++) {
+                                const tx = x + dx;
+                                const ty = y + dy;
+                                if (tx < mapWidth && ty < mapHeight) {
+                                    mapData[ty][tx] = {
+                                        tilesetId: selectedTile.tilesetId,
+                                        tileId: selectedTile.id,
+                                        terrainType: selectedTile.terrainType,
+                                        position: selectedTile.position,
+                                        size: selectedTile.size
+                                    };
+                                }
+                            }
+                        }
                     }
                     renderMap();
                     updateStats();
@@ -978,6 +1095,9 @@
                 return;
             }
 
+            const mode = document.querySelector('input[name="ai-mode"]:checked').value;
+            const isFullMap = mode === 'full';
+
             document.getElementById('loading').classList.add('active');
 
             try {
@@ -988,30 +1108,61 @@
 
                 const apiUrl = baseUrl + '/api/map-generate';
 
+                const tilesetGuide = `
+TILESET GUIDE:
+1. cyberpunk-streets: road, sidewalk, grate, neon-accent (main streets, 3-5 wide)
+2. cyberpunk-buildings: building, window, roof, vent (rectangular blocks 3x3+)
+3. neon-alley: alley-ground, puddle, brick-wall, grate (narrow alleys 2-3 wide)
+4. tech-interior: metal-floor, server-base, conduit, circuit (tech rooms, interiors)
+5. market-stalls: stall-base, vendor-table, cart, counter (market areas, 2x2 stalls)
+6. industrial: metal-plate, oil-stain, hazard-stripe, industrial-grate (warehouses)
+7. rooftop: tar-roof, ac-unit, vent, dish (rooftops matching buildings)
+
+COHERENCE RULES:
+- Roads: 3-5 tiles wide, connected network
+- Buildings: Rectangular 3x3 minimum, separated by roads/alleys
+- Sidewalks: 1-2 tiles bordering roads
+- Alleys: 2-3 tiles wide between buildings
+- Markets: Open areas with 2x2 stalls in rows
+- Mix tilesets for variety (streets + buildings + alleys + markets)
+`;
+
+                const prompt = isFullMap
+                    ? `You are creating a COMPLETE cyberpunk city map (${mapWidth}x${mapHeight} tiles).
+
+${tilesetGuide}
+
+User wants: "${command}"
+
+Create a full, coherent map with:
+- Road network (30% of tiles)
+- Buildings of various sizes (40%)
+- Sidewalks connecting areas (15%)
+- Special zones: markets, alleys, industrial (15%)
+- Use ALL available tilesets for variety
+
+Return JSON with 200-800 tiles for a complete map.`
+                    : `You are adding to an existing map (${mapWidth}x${mapHeight} tiles).
+
+${tilesetGuide}
+
+User wants: "${command}"
+
+Add specific elements coherently. Be precise with positioning.`;
+
                 const response = await fetch(apiUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         messages: [{
                             role: 'user',
-                            content: `You are a map generation assistant. The user has a ${mapWidth}x${mapHeight} tile grid.
-
-Available tile types: road, sidewalk, building, grate, neon-accent, window, roof, vent
-
-User command: "${command}"
+                            content: `${prompt}
 
 IMPORTANT:
-- Return ONLY valid JSON, no markdown, no code blocks, no other text
-- Keep tile count reasonable (max 500 tiles)
-- Use exact format below
-
-{
-  "tiles": [
-    {"x": 0, "y": 0, "type": "road"},
-    {"x": 1, "y": 0, "type": "road"}
-  ],
-  "description": "Brief description"
-}`
+- Return ONLY valid JSON, no markdown, no code blocks
+- Format: {"tiles": [{"x": 0, "y": 0, "type": "road"}], "description": "text"}
+- Use varied tile types from ALL tilesets
+- Keep tiles within bounds (0-${mapWidth-1}, 0-${mapHeight-1})`
                         }]
                     })
                 });

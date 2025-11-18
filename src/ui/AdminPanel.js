@@ -58,7 +58,7 @@ export default class AdminPanel {
         this.closeBtn.on('pointerdown', () => this.hide());
 
         // AI Mode toggle (integrated into admin panel)
-        this.aiToggleBtn = this.scene.add.rectangle(0, 0, 200, 35, 0x003300);
+        this.aiToggleBtn = this.scene.add.rectangle(0, 0, 190, 30, 0x003300);
         this.aiToggleBtn.setStrokeStyle(2, 0x00ff00);
         this.aiToggleBtn.setOrigin(0, 0);
         this.aiToggleBtn.setScrollFactor(1);
@@ -73,13 +73,37 @@ export default class AdminPanel {
         });
 
         this.aiToggleBtnText = this.scene.add.text(0, 0, 'AI MODE: ON', {
-            font: 'bold 12px monospace',
+            font: 'bold 11px monospace',
             fill: '#00ff00'
         });
         this.aiToggleBtnText.setOrigin(0.5);
         this.aiToggleBtnText.setScrollFactor(1);
         this.aiToggleBtnText.setDepth(3002);
         this.aiToggleBtnText.setVisible(false);
+
+        // Long response test mode toggle
+        this.longResponseMode = false;
+        this.testModeBtn = this.scene.add.rectangle(0, 0, 190, 30, 0x333300);
+        this.testModeBtn.setStrokeStyle(2, 0xffff00);
+        this.testModeBtn.setOrigin(0, 0);
+        this.testModeBtn.setScrollFactor(1);
+        this.testModeBtn.setDepth(3001);
+        this.testModeBtn.setVisible(false);
+        this.testModeBtn.setInteractive({ useHandCursor: true });
+        this.testModeBtn.on('pointerdown', () => {
+            this.longResponseMode = !this.longResponseMode;
+            this.updateTestModeDisplay();
+            console.log('🧪 Long response test mode:', this.longResponseMode);
+        });
+
+        this.testModeBtnText = this.scene.add.text(0, 0, 'TEST: OFF', {
+            font: 'bold 11px monospace',
+            fill: '#888888'
+        });
+        this.testModeBtnText.setOrigin(0.5);
+        this.testModeBtnText.setScrollFactor(1);
+        this.testModeBtnText.setDepth(3002);
+        this.testModeBtnText.setVisible(false);
 
         // Toggle buttons for HUD and Quest UI
         this.toggleHUDBtn = this.scene.add.text(0, 0, '[H] Toggle HUD', {
@@ -163,6 +187,8 @@ export default class AdminPanel {
             this.closeBtn,
             this.aiToggleBtn,
             this.aiToggleBtnText,
+            this.testModeBtn,
+            this.testModeBtnText,
             this.content,
             this.toggleHUDBtn,
             this.scrollUpIndicator,
@@ -266,18 +292,23 @@ export default class AdminPanel {
 
         // AI toggle button (top, below title)
         this.aiToggleBtn.setPosition(x + 10, y + 35);
-        this.aiToggleBtnText.setPosition(x + 110, y + 52.5);
+        this.aiToggleBtnText.setPosition(x + 105, y + 50);
         this.updateAIToggleDisplay();
 
-        // Content area (below AI toggle)
-        this.content.setPosition(x + 10, y + 85);
+        // Test mode button (right of AI toggle)
+        this.testModeBtn.setPosition(x + 210, y + 35);
+        this.testModeBtnText.setPosition(x + 305, y + 50);
+        this.updateTestModeDisplay();
+
+        // Content area (below toggles)
+        this.content.setPosition(x + 10, y + 75);
         this.content.setWordWrapWidth(width - 20);
 
         // Update content mask
-        const contentHeight = height - 180; // Space for header and footer
+        const contentHeight = height - 170; // Space for header and footer
         this.contentMask.clear();
         this.contentMask.fillStyle(0xffffff);
-        this.contentMask.fillRect(x + 10, y + 85, width - 20, contentHeight);
+        this.contentMask.fillRect(x + 10, y + 75, width - 20, contentHeight);
         this.content.setMask(this.contentGeomMask);
 
         this.toggleHUDBtn.setPosition(x + 10, y + height - 60);
@@ -306,19 +337,37 @@ export default class AdminPanel {
 
     scrollContent(delta) {
         const contentHeight = this.content.height;
-        const visibleHeight = this.panel.height - 180;
+        const visibleHeight = this.panel.height - 170;
         const maxScroll = Math.max(0, contentHeight - visibleHeight);
 
         this.scrollOffset += delta;
         this.scrollOffset = Math.max(0, Math.min(maxScroll, this.scrollOffset));
 
         // Update content position
-        const baseY = this.panel.y + 85;
+        const baseY = this.panel.y + 75;
         this.content.setY(baseY - this.scrollOffset);
 
         // Update scroll indicators
         this.scrollUpIndicator.setVisible(this.scrollOffset > 0);
         this.scrollDownIndicator.setVisible(this.scrollOffset < maxScroll);
+    }
+
+    updateTestModeDisplay() {
+        if (this.longResponseMode) {
+            this.testModeBtn.setFillStyle(0x333300);
+            this.testModeBtn.setStrokeStyle(2, 0xffff00);
+            this.testModeBtnText.setText('TEST: ON');
+            this.testModeBtnText.setFill('#ffff00');
+        } else {
+            this.testModeBtn.setFillStyle(0x222222);
+            this.testModeBtn.setStrokeStyle(2, 0x666666);
+            this.testModeBtnText.setText('TEST: OFF');
+            this.testModeBtnText.setFill('#888888');
+        }
+    }
+
+    isLongResponseMode() {
+        return this.longResponseMode;
     }
 
     updateAIToggleDisplay() {
