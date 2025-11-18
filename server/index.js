@@ -152,6 +152,8 @@ app.post('/api/smart-map-generate', async (req, res) => {
         return res.status(500).json({ error: 'API key not configured' });
     }
 
+    console.log('🔑 Using API key:', apiKey.substring(0, 20) + '...');
+
     try {
         const { SmartMapGenerator } = await import('./smart-map-generator.js');
         const generator = new SmartMapGenerator(apiKey);

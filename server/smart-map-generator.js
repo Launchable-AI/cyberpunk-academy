@@ -122,6 +122,7 @@ export class SmartMapGenerator {
                 model: this.model,
                 input: [{
                     type: 'message',
+                    role: 'user',
                     content: [{
                         type: 'input_text',
                         text: `You are a master cyberpunk city planner creating a COMPLETE ${dimensions.width}×${dimensions.height} tile map (${dimensions.width * dimensions.height} total tiles).
@@ -162,8 +163,7 @@ Return ONLY valid JSON with 15-25 zones:
                     }]
                 }],
                 reasoning: {
-                    effort: 'high',
-                    type: 'enabled'
+                    effort: 'high'
                 }
             })
         });
@@ -250,7 +250,7 @@ Return ONLY valid JSON with 15-25 zones:
                     role: 'user',
                     content: [{
                         type: 'input_text',
-                        text: `You are creating a COMPLETE ${dimensions.width}×${dimensions.height} tile map (${dimensions.width * dimensions.height} = ${dimensions.width * dimensions.height} total tiles).
+                        text: `You are creating a COMPLETE ${dimensions.width}×${dimensions.height} tile map (${dimensions.width * dimensions.height} total tiles).
 
 CRITICAL: You must generate tiles for the ENTIRE map. This means approximately ${dimensions.width * dimensions.height} tiles total.
 
@@ -319,8 +319,7 @@ CRITICAL: Generate the FULL tile array. For ${dimensions.width}×${dimensions.he
                     }]
                 }],
                 reasoning: {
-                    effort: 'high',
-                    type: 'enabled'
+                    effort: 'high'
                 }
             })
         });

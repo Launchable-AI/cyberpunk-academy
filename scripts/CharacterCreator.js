@@ -51,28 +51,31 @@ export class CharacterCreator {
         console.log(`   Concept: "${transformed.conceptPrompt.substring(0, 80)}..."`);
         console.log(`   Sprite: "${transformed.spritePrompt.substring(0, 80)}..."`);
 
-        this.sessionData.stages.push({
-            stage: 'transform',
-            input: userPrompt,
-            output: transformed,
-            timestamp: new Date().toISOString()
-        });
+        if (this.sessionData) {
+            this.sessionData.stages.push({
+                stage: 'transform',
+                input: userPrompt,
+                output: transformed,
+                timestamp: new Date().toISOString()
+            });
+        }
 
         // Stage 3: Generate variants
         console.log(`\n🖼️  Stage 3: Generating ${count} Variants`);
         const variants = await this.generateImageVariants(transformed.spritePrompt, count);
 
-        this.sessionData.stages.push({
-            stage: 'variants',
-            count: variants.length,
-            variants: variants.map(v => ({ url: v })),
-            timestamp: new Date().toISOString()
-        });
+        if (this.sessionData) {
+            this.sessionData.stages.push({
+                stage: 'variants',
+                count: variants.length,
+                variants: variants.map(v => ({ url: v })),
+                timestamp: new Date().toISOString()
+            });
+        }
 
         console.log(`\n✓ Generated ${variants.length} variants`);
         variants.forEach((url, i) => {
-            const urlStr = typeof url === 'string' ? url : JSON.stringify(url);
-            console.log(`   Variant ${i + 1}: ${urlStr.substring(0, 60)}...`);
+            console.log(`   Variant ${i + 1} FULL URL: ${url}`);
         });
 
         return {
@@ -135,9 +138,10 @@ CRITICAL restrictions - sprite must be CLEAN:
 
 Example sprite prompt format:
 "pixel art sprite of [character], FRONT VIEW facing camera, top-down perspective,
-character in symmetrical A-pose (arms slightly out to sides), looking up at viewer,
-face and full body clearly visible, NO floating objects or held items,
-16-bit retro game style, simple standing pose, clean pixels, limited colors,
+character in T-pose or A-pose, arms DOWN at sides slightly spread out, hands relaxed and empty,
+NO items in hands, NO devices being held, arms must be DOWN not UP,
+looking up at viewer, face and full body clearly visible,
+16-bit retro game style, simple neutral standing pose, clean pixels, limited colors,
 ONLY solid white background, cyberpunk aesthetic body design only, 48x48 resolution"
 
 Return ONLY valid JSON:
@@ -311,10 +315,18 @@ Return ONLY valid JSON:
                 }
 
                 const prediction = await response.json();
+
+                console.log(`      Prediction status: ${prediction.status}`);
+                console.log(`      Prediction output: ${prediction.output}`);
+
                 const url = prediction.output;
 
+                if (!url) {
+                    throw new Error(`No output URL for ${dir} pose. Status: ${prediction.status}`);
+                }
+
                 poses[dir] = url;
-                console.log(`      ✓ ${dir} pose: ${url?.substring(0, 60)}...`);
+                console.log(`      ✓ ${dir} pose FULL URL: ${url}`);
 
                 // Rate limiting
                 await new Promise(resolve => setTimeout(resolve, 2000));
@@ -329,12 +341,15 @@ Return ONLY valid JSON:
         poses.left = poses.right;  // Will be mirrored in final assembly
         console.log(`   ℹ️  Left pose will be mirrored from right`);
 
-        this.sessionData.stages.push({
-            stage: 'poses',
-            poses: poses,
-            mirrored: ['left'],
-            timestamp: new Date().toISOString()
-        });
+        // Save to session if available
+        if (this.sessionData) {
+            this.sessionData.stages.push({
+                stage: 'poses',
+                poses: poses,
+                mirrored: ['left'],
+                timestamp: new Date().toISOString()
+            });
+        }
 
         console.log(`\n✓ Generated 2 new poses + using selected variant`);
         console.log(`   Down (front): ${poses.down ? 'from variant' : 'missing'}`);
@@ -379,11 +394,13 @@ Return ONLY valid JSON:
             }
         }
 
-        this.sessionData.stages.push({
-            stage: 'background-removal',
-            cleanPoses: cleanPoses,
-            timestamp: new Date().toISOString()
-        });
+        if (this.sessionData) {
+            this.sessionData.stages.push({
+                stage: 'background-removal',
+                cleanPoses: cleanPoses,
+                timestamp: new Date().toISOString()
+            });
+        }
 
         console.log(`\n✓ Processed ${Object.keys(cleanPoses).length} poses with clean backgrounds`);
 

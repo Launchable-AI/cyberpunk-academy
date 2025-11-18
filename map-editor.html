@@ -1469,12 +1469,13 @@ User wants: "${command}"
 Create tiles ONLY within the specified region. Use appropriate tile types that fit "${command}".
 Return JSON with x,y coordinates ONLY in the region range.`;
 
-          const response = await fetch(apiUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              messages: [
-                {
+          const requestBody = isFullMap
+            ? {
+                prompt: command,
+                dimensions: { width: mapWidth, height: mapHeight }
+              }
+            : {
+                messages: [{
                   role: "user",
                   content: `${prompt}
 
@@ -1482,10 +1483,14 @@ IMPORTANT:
 - Return ONLY valid JSON, no markdown, no code blocks
 - Format: {"tiles": [{"x": 0, "y": 0, "type": "road"}], "description": "text"}
 - Use varied tile types from ALL tilesets
-- Keep tiles within bounds (0-${mapWidth - 1}, 0-${mapHeight - 1})`,
-                },
-              ],
-            }),
+- Keep tiles within bounds (0-${mapWidth - 1}, 0-${mapHeight - 1})`
+                }]
+              };
+
+          const response = await fetch(apiUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(requestBody),
           });
 
           if (!response.ok) {
@@ -1496,17 +1501,23 @@ IMPORTANT:
 
           // Get structured JSON response (no streaming)
           const data = await response.json();
-          const content = data.choices[0].message.content;
+
+          // Smart endpoint returns map directly, regular endpoint returns in choices format
+          const content = isFullMap ? data : data.choices[0].message.content;
 
           console.log("AI Response:", content);
 
           // Try to parse JSON from response
           let result;
-          try {
-            // First try direct parse
-            result = JSON.parse(content);
-          } catch (e) {
-            // If that fails, extract JSON from markdown code blocks
+          if (isFullMap && typeof content === "object") {
+            // Smart endpoint returns object directly
+            result = content;
+          } else {
+            try {
+              // First try direct parse
+              result = JSON.parse(content);
+            } catch (e) {
+              // If that fails, extract JSON from markdown code blocks
             const jsonMatch =
               content.match(/```json\s*([\s\S]*?)\s*```/) ||
               content.match(/```\s*([\s\S]*?)\s*```/) ||
@@ -1520,8 +1531,9 @@ IMPORTANT:
               );
             }
 
-            const jsonStr = jsonMatch[1] || jsonMatch[0];
-            result = JSON.parse(jsonStr);
+              const jsonStr = jsonMatch[1] || jsonMatch[0];
+              result = JSON.parse(jsonStr);
+            }
           }
 
           if (!result.tiles || !Array.isArray(result.tiles)) {
