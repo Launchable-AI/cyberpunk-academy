@@ -61,9 +61,12 @@ export class CharacterCreator {
             });
         }
 
-        // Stage 3: Generate variants
-        console.log(`\n🖼️  Stage 3: Generating ${count} Variants`);
-        const variants = await this.generateImageVariants(transformed.spritePrompt, count);
+        // Stage 3: Create variant prompts, then generate
+        console.log(`\n🖼️  Stage 3: Creating ${count} Variant Prompts`);
+        const variantPrompts = await this.createVariantPrompts(transformed.spritePrompt, count);
+
+        console.log(`\n🖼️  Generating ${count} Variants from different prompts`);
+        const variants = await this.generateImageVariants(variantPrompts);
 
         if (this.sessionData) {
             this.sessionData.stages.push({
@@ -179,63 +182,123 @@ Return ONLY valid JSON:
     }
 
     /**
-     * Stage 3: Generate 4 variants in a SINGLE SYNC API call
+     * Create 4 different variant prompts for variety
      */
-    async generateImageVariants(prompt, count) {
-        console.log(`   Generating ${count} variants with sync API call...`);
+    async createVariantPrompts(basePrompt, count) {
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${this.openrouterKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: 'anthropic/claude-3-haiku',  // Fast and cheap for variations
+                messages: [{
+                    role: 'user',
+                    content: `Create ${count} different variations of this sprite prompt for visual variety:
 
-        const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+Base prompt: "${basePrompt}"
+
+Generate ${count} variants with different:
+- Hair color/style
+- Outfit color scheme
+- Small design details
+- Cyberpunk aesthetic variations
+
+Keep SAME structure: high angle, arms down, white background, pixel art style.
+Only vary the visual design elements.
+
+Return ONLY valid JSON array:
+["variant 1 full prompt", "variant 2 full prompt", "variant 3 full prompt", "variant 4 full prompt"]`
+                }],
+                temperature: 0.8
+            })
+        });
+
+        if (!response.ok) {
+            console.warn('   Variant prompt creation failed, using base prompt for all');
+            return Array(count).fill(basePrompt);
+        }
+
+        const data = await response.json();
+        const content = data.choices[0].message.content;
 
         try {
-            // Use models API endpoint for FLUX Schnell
-            const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions', {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${apiToken}`,
-                    'Content-Type': 'application/json',
-                    'Prefer': 'wait'  // Sync mode - wait for completion
-                },
-                body: JSON.stringify({
-                    input: {
-                        prompt,
-                        aspect_ratio: "1:1",
-                        output_format: "png",
-                        num_outputs: count,
-                        go_fast: true,
-                        seed: 1000
-                    }
-                })
+            const jsonMatch = content.match(/\[[\s\S]*\]/);
+            const prompts = JSON.parse(jsonMatch[0]);
+
+            prompts.forEach((p, i) => {
+                console.log(`      Variant ${i + 1} prompt: ${p.substring(0, 80)}...`);
             });
 
-            if (!response.ok) {
-                const error = await response.text();
-                throw new Error(`API error ${response.status}: ${error}`);
-            }
-
-            const prediction = await response.json();
-
-            console.log(`      Status:`, prediction.status);
-            console.log(`      Output:`, prediction.output);
-
-            // Extract URLs from output array
-            const urls = prediction.output || [];
-
-            if (!Array.isArray(urls)) {
-                console.error(`      Output is not an array:`, urls);
-                return [];
-            }
-
-            console.log(`      ✓ Generated ${urls.length} variants`);
-            urls.forEach((url, i) => {
-                console.log(`         Variant ${i + 1}: ${url.substring(0, 60)}...`);
-            });
-
-            return urls;
-
-        } catch (error) {
-            console.error(`      ✗ Variant generation failed:`, error.message);
-            return [];
+            return prompts;
+        } catch (e) {
+            console.warn('   Could not parse variant prompts, using base');
+            return Array(count).fill(basePrompt);
         }
+    }
+
+    /**
+     * Stage 3: Generate variants from different prompts
+     */
+    async generateImageVariants(prompts) {
+        const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+        const variantPromises = [];
+
+        // Generate each variant with its unique prompt (parallel)
+        prompts.forEach((prompt, i) => {
+            const promise = (async () => {
+                try {
+                    console.log(`      Generating variant ${i + 1}...`);
+
+                    const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions', {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${apiToken}`,
+                            'Content-Type': 'application/json',
+                            'Prefer': 'wait'
+                        },
+                        body: JSON.stringify({
+                            input: {
+                                prompt: prompt,
+                                aspect_ratio: "1:1",
+                                output_format: "png",
+                                num_outputs: 1,
+                                go_fast: true
+                            }
+                        })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`Variant ${i + 1} failed: ${response.status}`);
+                    }
+
+                    const prediction = await response.json();
+
+                    // num_outputs: 1 might return array or string
+                    const url = Array.isArray(prediction.output)
+                        ? prediction.output[0]
+                        : prediction.output;
+
+                    console.log(`         ✓ Variant ${i + 1} complete: ${url}`);
+                    return url;
+
+                } catch (error) {
+                    console.error(`         ✗ Variant ${i + 1} error:`, error.message);
+                    return null;
+                }
+            })();
+
+            variantPromises.push(promise);
+        });
+
+        // Wait for all to complete
+        const results = await Promise.all(variantPromises);
+        const urls = results.filter(url => url !== null);
+
+        console.log(`      ✓ Generated ${urls.length} unique variants`);
+
+        return urls;
     }
 
     /**
@@ -308,8 +371,9 @@ Return ONLY valid JSON:
                 });
 
                 if (!response.ok) {
-                    const error = await response.text();
-                    throw new Error(`${dir} pose failed: ${response.status}`);
+                    const errorText = await response.text();
+                    console.error(`      API Error ${response.status}:`, errorText);
+                    throw new Error(`${dir} pose failed: ${response.status} - ${errorText}`);
                 }
 
                 const prediction = await response.json();
@@ -483,8 +547,9 @@ Return ONLY valid JSON:
      */
     async continueWithVariant(selectedVariantUrl, selectedIndex, spritePrompt) {
         console.log(`\n🎯 Continuing with variant ${selectedIndex + 1}`);
-        console.log(`   URL: ${selectedVariantUrl.substring(0, 60)}...`);
-        console.log(`   Sprite prompt: ${spritePrompt.substring(0, 80)}...`);
+        console.log(`   URL type:`, typeof selectedVariantUrl);
+        console.log(`   URL:`, selectedVariantUrl);
+        console.log(`   Sprite prompt:`, spritePrompt?.substring(0, 80) || spritePrompt);
 
         // Stage 4: Generate directional poses
         const poses = await this.generatePoses(selectedVariantUrl, spritePrompt);
