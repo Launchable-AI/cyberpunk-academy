@@ -125,7 +125,7 @@ export default class TextInput {
         const lastLine = visibleLines[visibleLines.length - 1] || '';
         const lastLineWidth = this.inputText.context.measureText(lastLine).width;
 
-        const cursorX = this.inputText.x + lastLineWidth + 2;
+        const cursorX = this.inputText.x + lastLineWidth - 3;
         const lineHeight = 19;
         const visibleLineCount = Math.min(visibleLines.length, maxVisibleLines);
         const cursorY = this.inputText.y + ((visibleLineCount - 1) * lineHeight);

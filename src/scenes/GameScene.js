@@ -11,6 +11,7 @@ import QuestManager from '../systems/QuestManager.js';
 import HUD from '../ui/HUD.js';
 import QuestUI from '../ui/QuestUI.js';
 import AdminPanel from '../ui/AdminPanel.js';
+import CyberpunkNotification from '../ui/CyberpunkNotification.js';
 import { TileExtractor } from '../systems/TileExtractor.js';
 import { TilesetRegistry } from '../systems/TilesetRegistry.js';
 import { ChunkManager } from '../systems/ChunkManager.js';
@@ -32,6 +33,7 @@ export default class GameScene extends Phaser.Scene {
         this.hud = null;
         this.questUI = null;
         this.adminPanel = null;
+        this.notifications = null;
         this.nearbyNPC = null;
 
         // Procedural map generation
@@ -42,6 +44,9 @@ export default class GameScene extends Phaser.Scene {
     }
 
     preload() {
+        // Create notification system first
+        this.notifications = new CyberpunkNotification(this);
+
         // Create asset manager and load all assets
         this.assetManager = new AssetManager(this);
         this.assetManager.loadAssets();
@@ -81,7 +86,10 @@ export default class GameScene extends Phaser.Scene {
             );
         });
 
-        console.log('Loading procedural tilesets...');
+        // Show stylish loading notification
+        if (this.notifications) {
+            this.loadingNotification = this.notifications.showLoading('Loading procedural tilesets...');
+        }
     }
 
     async create() {
@@ -110,7 +118,7 @@ export default class GameScene extends Phaser.Scene {
             this.questManager
         );
 
-        // Create HUD, Quest UI, and Admin Panel
+        // Create UI panels (notifications already created in preload)
         this.hud = new HUD(this);
         this.questUI = new QuestUI(this, this.questManager);
         this.adminPanel = new AdminPanel(this, this.conversationManager, this.questManager);
@@ -178,7 +186,11 @@ export default class GameScene extends Phaser.Scene {
     }
 
     async initProceduralMap() {
-        console.log('Initializing procedural map system...');
+        // Update loading message
+        if (this.loadingNotification) {
+            this.notifications.dismissNotification(this.loadingNotification);
+        }
+        this.loadingNotification = this.notifications.showLoading('Generating world chunks...');
 
         // Create tile extractor
         this.tileExtractor = new TileExtractor(this);
@@ -221,8 +233,11 @@ export default class GameScene extends Phaser.Scene {
         const worldPixelSize = worldChunks * 32 * 16; // chunks * chunkSize * tileSize
         this.physics.world.setBounds(0, 0, worldPixelSize, worldPixelSize);
 
-        console.log('✓ Procedural map system initialized');
-        console.log(`  World size: ${worldPixelSize}x${worldPixelSize} pixels`);
+        // Dismiss loading, show success
+        if (this.loadingNotification) {
+            this.notifications.dismissNotification(this.loadingNotification);
+        }
+        this.notifications.show('World generated successfully', 2000, 'success');
     }
 
     createPlayer() {
