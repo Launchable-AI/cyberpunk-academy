@@ -1,0 +1,207 @@
+/**
+ * CharacterPersistence - Save and load character creation progress
+ */
+
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export class CharacterPersistence {
+    constructor() {
+        this.charactersDir = path.join(__dirname, '../public/assets/characters');
+        this.ensureDirectories();
+    }
+
+    ensureDirectories() {
+        if (!fs.existsSync(this.charactersDir)) {
+            fs.mkdirSync(this.charactersDir, { recursive: true });
+        }
+    }
+
+    /**
+     * Create new character entry
+     */
+    createCharacter(userPrompt) {
+        const characterId = `char_${Date.now()}`;
+        const characterDir = path.join(this.charactersDir, characterId);
+
+        // Create directory structure
+        fs.mkdirSync(characterDir, { recursive: true });
+        fs.mkdirSync(path.join(characterDir, 'variants'), { recursive: true });
+        fs.mkdirSync(path.join(characterDir, 'poses'), { recursive: true });
+        fs.mkdirSync(path.join(characterDir, 'videos'), { recursive: true });
+        fs.mkdirSync(path.join(characterDir, 'frames'), { recursive: true });
+
+        const metadata = {
+            id: characterId,
+            userPrompt,
+            stage: 'created',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            assets: {
+                variants: [],
+                selectedVariant: null,
+                poses: {},
+                videos: {},
+                frames: {}
+            }
+        };
+
+        this.saveMetadata(characterId, metadata);
+
+        return { characterId, characterDir, metadata };
+    }
+
+    /**
+     * Save character metadata
+     */
+    saveMetadata(characterId, metadata) {
+        const metaPath = path.join(this.charactersDir, characterId, 'metadata.json');
+        metadata.updatedAt = new Date().toISOString();
+        fs.writeFileSync(metaPath, JSON.stringify(metadata, null, 2));
+    }
+
+    /**
+     * Load character metadata
+     */
+    loadMetadata(characterId) {
+        const metaPath = path.join(this.charactersDir, characterId, 'metadata.json');
+
+        if (!fs.existsSync(metaPath)) {
+            return null;
+        }
+
+        return JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    }
+
+    /**
+     * List all characters
+     */
+    listCharacters() {
+        if (!fs.existsSync(this.charactersDir)) {
+            return [];
+        }
+
+        const dirs = fs.readdirSync(this.charactersDir);
+        const characters = [];
+
+        for (const dir of dirs) {
+            if (dir.startsWith('char_')) {
+                const metadata = this.loadMetadata(dir);
+                if (metadata) {
+                    characters.push({
+                        id: dir,
+                        ...metadata
+                    });
+                }
+            }
+        }
+
+        return characters.sort((a, b) =>
+            new Date(b.updatedAt) - new Date(a.updatedAt)
+        );
+    }
+
+    /**
+     * Save variant images
+     */
+    async saveVariants(characterId, variantUrls, downloadImage) {
+        const metadata = this.loadMetadata(characterId);
+        const variantDir = path.join(this.charactersDir, characterId, 'variants');
+
+        for (let i = 0; i < variantUrls.length; i++) {
+            const url = variantUrls[i];
+            const filename = `variant_${i + 1}.png`;
+            const filepath = path.join(variantDir, filename);
+
+            await downloadImage(url, filepath);
+
+            metadata.assets.variants.push({
+                index: i,
+                url,
+                localPath: `variants/${filename}`
+            });
+        }
+
+        metadata.stage = 'variants-saved';
+        this.saveMetadata(characterId, metadata);
+
+        return metadata;
+    }
+
+    /**
+     * Save selected variant
+     */
+    saveSelectedVariant(characterId, variantIndex) {
+        const metadata = this.loadMetadata(characterId);
+        metadata.assets.selectedVariant = variantIndex;
+        metadata.stage = 'variant-selected';
+        this.saveMetadata(characterId, metadata);
+    }
+
+    /**
+     * Save directional poses
+     */
+    async savePoses(characterId, poses, downloadImage) {
+        const metadata = this.loadMetadata(characterId);
+        const posesDir = path.join(this.charactersDir, characterId, 'poses');
+
+        for (const [dir, imageData] of Object.entries(poses)) {
+            const filename = `${dir}.png`;
+            const filepath = path.join(posesDir, filename);
+
+            // imageData might be URL or base64
+            if (imageData.startsWith('data:image')) {
+                // Base64 - save directly
+                const base64Data = imageData.replace(/^data:image\/\w+;base64,/, '');
+                const buffer = Buffer.from(base64Data, 'base64');
+                fs.writeFileSync(filepath, buffer);
+            } else {
+                // URL - download
+                await downloadImage(imageData, filepath);
+            }
+
+            metadata.assets.poses[dir] = {
+                localPath: `poses/${filename}`,
+                transparent: true
+            };
+        }
+
+        metadata.stage = 'poses-saved';
+        this.saveMetadata(characterId, metadata);
+
+        return metadata;
+    }
+
+    /**
+     * Save video for a direction
+     */
+    async saveVideo(characterId, direction, videoUrl, downloadVideo) {
+        const metadata = this.loadMetadata(characterId);
+        const videosDir = path.join(this.charactersDir, characterId, 'videos');
+
+        const filename = `walk_${direction}.mp4`;
+        const filepath = path.join(videosDir, filename);
+
+        await downloadVideo(videoUrl, filepath);
+
+        metadata.assets.videos[direction] = {
+            localPath: `videos/${filename}`,
+            url: videoUrl
+        };
+
+        this.saveMetadata(characterId, metadata);
+
+        return filepath;
+    }
+
+    /**
+     * Get character directory
+     */
+    getCharacterDir(characterId) {
+        return path.join(this.charactersDir, characterId);
+    }
+}

@@ -210,8 +210,20 @@
     <div id="container">
         <h1>🎨 CHARACTER CREATOR</h1>
 
+        <!-- Step 0: Library -->
+        <div class="step active" id="step-0">
+            <h2>Character Library</h2>
+            <div style="margin-bottom: 20px;">
+                <button onclick="createNewCharacter()">+ Create New Character</button>
+            </div>
+            <div id="character-library" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px;"></div>
+            <div id="no-characters" style="display: none; text-align: center; padding: 40px; color: #888;">
+                <p>No characters yet. Click "Create New Character" to get started!</p>
+            </div>
+        </div>
+
         <!-- Step 1: Input -->
-        <div class="step active" id="step-1">
+        <div class="step" id="step-1">
             <h2>Step 1: Describe Your Character</h2>
             <div class="input-group">
                 <label>Character Description:</label>
@@ -296,7 +308,82 @@
         let sessionId = null;
         let selectedVariantIndex = null;
         let selectedVariantUrl = null;
-        let spritePrompt = null;  // Store for pose generation
+        let spritePrompt = null;
+        let currentCharacterId = null;
+
+        // Load character library on startup
+        async function init() {
+            await loadCharacterLibrary();
+        }
+
+        async function loadCharacterLibrary() {
+            const baseUrl = await findApiServer();
+            const response = await fetch(`${baseUrl}/api/characters`);
+
+            if (!response.ok) {
+                console.error('Failed to load character library');
+                document.getElementById('no-characters').style.display = 'block';
+                return;
+            }
+
+            const data = await response.json();
+            const characters = data.characters || [];
+
+            if (characters.length === 0) {
+                document.getElementById('no-characters').style.display = 'block';
+                return;
+            }
+
+            displayCharacterLibrary(characters);
+        }
+
+        function displayCharacterLibrary(characters) {
+            const library = document.getElementById('character-library');
+            library.innerHTML = '';
+
+            characters.forEach(char => {
+                const card = document.createElement('div');
+                card.style.cssText = 'background: #1a1a1a; border: 2px solid #333; padding: 15px; cursor: pointer;';
+
+                const preview = char.assets.selectedVariant !== null
+                    ? `<img src="assets/characters/${char.id}/variants/variant_${char.assets.selectedVariant + 1}.png" style="width: 100%; margin-bottom: 10px;">`
+                    : '';
+
+                card.innerHTML = `
+                    ${preview}
+                    <div style="color: #ffff00; margin-bottom: 5px;">${char.userPrompt}</div>
+                    <div style="color: #888; font-size: 12px; margin-bottom: 10px;">Stage: ${char.stage}</div>
+                    <div style="color: #666; font-size: 11px; margin-bottom: 10px;">${new Date(char.updatedAt).toLocaleString()}</div>
+                    <button onclick="resumeCharacter('${char.id}')" style="width: 100%; margin-bottom: 5px;">Resume</button>
+                    <button onclick="deleteCharacter('${char.id}')" class="danger" style="width: 100%;">Delete</button>
+                `;
+
+                library.appendChild(card);
+            });
+        }
+
+        window.createNewCharacter = function() {
+            currentCharacterId = null;
+            document.getElementById('step-0').classList.remove('active');
+            document.getElementById('step-1').classList.add('active');
+        };
+
+        window.resumeCharacter = async function(characterId) {
+            currentCharacterId = characterId;
+            console.log('Resuming character:', characterId);
+
+            const baseUrl = await findApiServer();
+            // TODO: Load character data and resume from correct stage
+            alert(`Resuming ${characterId}...\n\nResume logic coming next!`);
+        };
+
+        window.deleteCharacter = async function(characterId) {
+            if (!confirm('Delete this character? This cannot be undone.')) return;
+
+            // TODO: Delete character files and metadata
+            console.log('Deleting:', characterId);
+            await loadCharacterLibrary();
+        };
 
         // Find API server port dynamically
         async function findApiServer() {
@@ -512,11 +599,15 @@
             sessionId = null;
             selectedVariantIndex = null;
             selectedVariantUrl = null;
+            currentCharacterId = null;
 
             document.querySelectorAll('.step').forEach(step => step.classList.remove('active'));
-            document.getElementById('step-1').classList.add('active');
-            document.getElementById('char-prompt').value = '';
+            document.getElementById('step-0').classList.add('active');
+            loadCharacterLibrary();
         };
+
+        // Initialize on page load
+        init();
     </script>
 </body>
 </html>

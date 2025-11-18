@@ -238,6 +238,23 @@ app.post('/api/character-variants', async (req, res) => {
 });
 
 /**
+ * List all characters
+ */
+app.get('/api/characters', async (req, res) => {
+    try {
+        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
+        const persistence = new CharacterPersistence();
+
+        const characters = persistence.listCharacters();
+
+        return res.json({ characters });
+    } catch (error) {
+        console.error('List characters error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
  * Character pose generation endpoint (Stage 4)
  */
 app.post('/api/character-poses', async (req, res) => {

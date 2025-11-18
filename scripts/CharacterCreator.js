@@ -11,6 +11,7 @@ import https from 'https';
 import { fileURLToPath } from 'url';
 import { pipeline } from 'stream/promises';
 import sharp from 'sharp';
+import { CharacterPersistence } from './CharacterPersistence.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,14 +26,26 @@ export class CharacterCreator {
         this.openrouterKey = process.env.OPENROUTER_API_KEY;
         this.sessionId = null;
         this.sessionData = null;
+        this.persistence = new CharacterPersistence();
+        this.currentCharacterId = null;
     }
 
     /**
      * Stage 1-3: Create character variants from prompt
      */
-    async createVariants(userPrompt, count = 4) {
+    async createVariants(userPrompt, count = 4, existingCharacterId = null) {
+        // Create or load character
+        if (existingCharacterId) {
+            this.currentCharacterId = existingCharacterId;
+            console.log(`\n📂 Loading existing character: ${existingCharacterId}`);
+        } else {
+            const char = this.persistence.createCharacter(userPrompt);
+            this.currentCharacterId = char.characterId;
+            console.log(`\n🎨 Created new character: ${this.currentCharacterId}`);
+        }
+
         this.sessionId = Date.now();
-        console.log(`\n🎨 Character Creator Session: ${this.sessionId}`);
+        console.log(`   Session: ${this.sessionId}`);
         console.log(`   Prompt: "${userPrompt}"\n`);
 
         this.sessionData = {
@@ -82,7 +95,12 @@ export class CharacterCreator {
             console.log(`   Variant ${i + 1} FULL URL: ${url}`);
         });
 
+        // Save variants to disk
+        console.log(`\n💾 Saving variants to character ${this.currentCharacterId}...`);
+        await this.persistence.saveVariants(this.currentCharacterId, variants, this.downloadImage.bind(this));
+
         return {
+            characterId: this.currentCharacterId,
             sessionId: this.sessionId,
             userPrompt,
             conceptPrompt: transformed.conceptPrompt,
@@ -545,11 +563,21 @@ Return ONLY valid JSON array:
     /**
      * Continue character creation after variant selection
      */
-    async continueWithVariant(selectedVariantUrl, selectedIndex, spritePrompt) {
+    async continueWithVariant(selectedVariantUrl, selectedIndex, spritePrompt, characterId = null) {
         console.log(`\n🎯 Continuing with variant ${selectedIndex + 1}`);
         console.log(`   URL type:`, typeof selectedVariantUrl);
         console.log(`   URL:`, selectedVariantUrl);
         console.log(`   Sprite prompt:`, spritePrompt?.substring(0, 80) || spritePrompt);
+
+        // Set character ID if provided
+        if (characterId) {
+            this.currentCharacterId = characterId;
+        }
+
+        // Save selected variant
+        if (this.currentCharacterId) {
+            this.persistence.saveSelectedVariant(this.currentCharacterId, selectedIndex);
+        }
 
         // Stage 4: Generate directional poses
         const poses = await this.generatePoses(selectedVariantUrl, spritePrompt);
@@ -558,7 +586,14 @@ Return ONLY valid JSON array:
         console.log('\n🧹 Stage 5: Converting white BG to transparent');
         const transparentPoses = await this.removeWhiteBackground(poses);
 
+        // Save poses to disk
+        if (this.currentCharacterId) {
+            console.log(`\n💾 Saving poses to character ${this.currentCharacterId}...`);
+            await this.persistence.savePoses(this.currentCharacterId, transparentPoses, this.downloadImage.bind(this));
+        }
+
         return {
+            characterId: this.currentCharacterId,
             poses: transparentPoses,
             sessionId: this.sessionId || Date.now()
         };

@@ -394,7 +394,14 @@
 
       <!-- Tileset Palette -->
       <div id="tileset-panel">
-        <h2>Tile Palette</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+          <h2 style="margin: 0;">Tile Palette</h2>
+          <div style="display: flex; gap: 5px; align-items: center;">
+            <button onclick="adjustPaletteSize(-16)" style="padding: 5px 10px; font-size: 16px;">−</button>
+            <span id="palette-size" style="font-size: 11px; min-width: 50px; text-align: center;">48px</span>
+            <button onclick="adjustPaletteSize(16)" style="padding: 5px 10px; font-size: 16px;">+</button>
+          </div>
+        </div>
         <div id="tileset-grid"></div>
       </div>
 
@@ -536,6 +543,7 @@
       let placedCharacters = [];
       let zoomLevel = 1.0;
       let placementSize = 1; // How many tiles to place (1x1, 2x2, 3x3, etc.)
+      let paletteTileSize = 48; // Size of tiles in palette
 
       const canvas = document.getElementById("map-canvas");
       const ctx = canvas.getContext("2d");
@@ -994,8 +1002,8 @@
         // Click to place tiles or characters
         canvas.onclick = (e) => {
           const rect = canvas.getBoundingClientRect();
-          const x = Math.floor((e.clientX - rect.left) / tileSize);
-          const y = Math.floor((e.clientY - rect.top) / tileSize);
+          const x = Math.floor((e.clientX - rect.left) / (tileSize * zoomLevel));
+          const y = Math.floor((e.clientY - rect.top) / (tileSize * zoomLevel));
 
           if (x >= 0 && x < mapWidth && y >= 0 && y < mapHeight) {
             if (isEraser) {
@@ -1072,8 +1080,8 @@
         // Mouse move
         canvas.onmousemove = (e) => {
           const rect = canvas.getBoundingClientRect();
-          const x = Math.floor((e.clientX - rect.left) / tileSize);
-          const y = Math.floor((e.clientY - rect.top) / tileSize);
+          const x = Math.floor((e.clientX - rect.left) / (tileSize * zoomLevel));
+          const y = Math.floor((e.clientY - rect.top) / (tileSize * zoomLevel));
           document.getElementById("mouse-pos").textContent = `(${x}, ${y})`;
         };
       }
@@ -1224,6 +1232,28 @@
         if (!confirm("Clear entire map and characters?")) return;
         placedCharacters = [];
         initializeMap();
+      };
+
+      window.adjustPaletteSize = function(delta) {
+        paletteTileSize = Math.max(32, Math.min(96, paletteTileSize + delta));
+        document.getElementById('palette-size').textContent = paletteTileSize + 'px';
+
+        // Update CSS dynamically
+        const style = document.createElement('style');
+        style.id = 'palette-size-override';
+        style.textContent = `
+          .tile-item {
+            width: ${paletteTileSize}px !important;
+            height: ${paletteTileSize}px !important;
+          }
+          .tileset-content {
+            grid-template-columns: repeat(auto-fill, minmax(${paletteTileSize}px, 1fr)) !important;
+          }
+        `;
+
+        const oldStyle = document.getElementById('palette-size-override');
+        if (oldStyle) oldStyle.remove();
+        document.head.appendChild(style);
       };
 
       window.resizeMap = function () {
