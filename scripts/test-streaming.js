@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Direct OpenRouter streaming test
- * Tests time-to-first-token and streaming performance
+ * OpenRouter Model Comparison Test
+ * Compares streaming performance of different models
  */
 
 import dotenv from 'dotenv';
@@ -14,19 +14,20 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, '../.env.local') });
 
 const API_KEY = process.env.OPENROUTER_API_KEY;
-const MODEL = process.env.OPENROUTER_MODEL || 'x-ai/grok-4-fast';
 
 if (!API_KEY) {
     console.error('❌ OPENROUTER_API_KEY not found in .env.local');
     process.exit(1);
 }
 
-async function testStreaming() {
-    console.log('═══════════════════════════════════════');
-    console.log('OpenRouter Streaming Test');
-    console.log('═══════════════════════════════════════');
-    console.log('Model:', MODEL);
-    console.log('Testing time-to-first-token...\n');
+// Models to test
+const MODELS = [
+    { name: 'Mixtral-8x7b', id: 'mistralai/mixtral-8x7b-instruct' },
+    { name: 'Grok-4-fast', id: 'x-ai/grok-4-fast' }
+];
+
+async function testModel(modelId, modelName) {
+    console.log(`\n[${modelName}] Testing...`);
 
     const startTime = Date.now();
     let firstTokenTime = null;
@@ -41,7 +42,7 @@ async function testStreaming() {
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                model: MODEL,
+                model: modelId,
                 messages: [
                     {
                         role: 'user',
@@ -60,7 +61,6 @@ async function testStreaming() {
             return;
         }
 
-        console.log('Response started. Reading stream...\n');
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -78,17 +78,15 @@ async function testStreaming() {
 
                     if (data === '[DONE]') {
                         const totalTime = Date.now() - startTime;
-                        console.log('\n');
-                        console.log('═══════════════════════════════════════');
-                        console.log('Results:');
-                        console.log('═══════════════════════════════════════');
-                        console.log(`Time to first token: ${firstTokenTime - startTime}ms`);
-                        console.log(`Total time: ${totalTime}ms`);
-                        console.log(`Tokens received: ${tokenCount}`);
-                        console.log(`Full response length: ${fullResponse.length} chars`);
-                        console.log('\nResponse:');
-                        console.log(fullResponse);
-                        return;
+                        console.log('');
+                        return {
+                            model: modelName,
+                            firstToken: firstTokenTime - startTime,
+                            totalTime: totalTime,
+                            tokenCount: tokenCount,
+                            responseLength: fullResponse.length,
+                            response: fullResponse
+                        };
                     }
 
                     try {
@@ -119,5 +117,52 @@ async function testStreaming() {
     }
 }
 
-// Run test
-testStreaming();
+// Run comparison of both models
+async function runComparison() {
+    console.log('Testing both models...\n');
+
+    const results = [];
+
+    for (const model of MODELS) {
+        const result = await testModel(model.id, model.name);
+        if (result) {
+            results.push(result);
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+
+    // Comparison table
+    console.log('\n═══════════════════════════════════════');
+    console.log('   Performance Comparison');
+    console.log('═══════════════════════════════════════\n');
+
+    console.log('┌─────────────────┬──────────────┬─────────────┐');
+    console.log('│ Model           │ First Token  │ Total Time  │');
+    console.log('├─────────────────┼──────────────┼─────────────┤');
+
+    results.forEach(r => {
+        const model = r.model.padEnd(15);
+        const firstToken = `${r.firstToken}ms`.padEnd(12);
+        const totalTime = `${r.totalTime}ms`.padEnd(11);
+        console.log(`│ ${model} │ ${firstToken} │ ${totalTime} │`);
+    });
+
+    console.log('└─────────────────┴──────────────┴─────────────┘\n');
+
+    // Speed comparison
+    const fastest = results.reduce((prev, curr) =>
+        curr.firstToken < prev.firstToken ? curr : prev
+    );
+
+    console.log('Speed Comparison:');
+    results.forEach(r => {
+        const ratio = (r.firstToken / fastest.firstToken).toFixed(2);
+        const badge = r === fastest ? '⚡ FASTEST' : '';
+        console.log(`  ${r.model}: ${ratio}x ${badge}`);
+    });
+
+    console.log(`\n✅ Recommended: ${fastest.model}`);
+    console.log(`   ${fastest.firstToken}ms first token\n`);
+}
+
+runComparison().catch(console.error);

@@ -89,7 +89,7 @@ export default class HUD {
         this.statusText.setDepth(2001);
 
         // Model name
-        this.modelText = this.scene.add.text(panelX + 10, panelY + 115, 'Model: Grok 4', {
+        this.modelText = this.scene.add.text(panelX + 10, panelY + 115, 'Model: Mixtral', {
             font: '9px monospace',
             fill: '#ffffff'
         });

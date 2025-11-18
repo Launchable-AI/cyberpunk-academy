@@ -16,16 +16,19 @@ const tilesetsDir = path.join(__dirname, '..', 'public', 'assets', 'tilesets', '
 
 // Tileset definitions (same as in generate-tilesets.js)
 const tilesetInfo = {
-    'cyberpunk-streets-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['road', 'sidewalk', 'grate', 'neon-accent'] },
-    'cyberpunk-buildings-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['building', 'window', 'roof', 'vent'] },
-    'neon-alley-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['alley-ground', 'puddle', 'brick-wall', 'grate'] },
-    'tech-interior-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['metal-floor', 'server-base', 'conduit', 'circuit'] },
-    'market-stalls-v1': { gridSize: { columns: 5, rows: 5 }, terrainTypes: ['stall-base', 'vendor-table', 'cart', 'counter', 'display'] },
-    'industrial-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['metal-plate', 'oil-stain', 'hazard-stripe', 'industrial-grate'] },
-    'rooftop-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['tar-roof', 'ac-unit', 'vent', 'dish'] },
-    'neon-signs-v1': { gridSize: { columns: 4, rows: 2 }, terrainTypes: ['neon-sign'] },
-    'seamless-asphalt-v1': { gridSize: { columns: 1, rows: 1 }, terrainTypes: ['road'], seamless: true },
-    'street-objects-v1': { gridSize: { columns: 4, rows: 1 }, terrainTypes: ['neon-sign', 'trash-can', 'street-lamp', 'vending-machine'] }
+    // Tiling textures - each cell is a tile to be repeated
+    'cyberpunk-streets-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['road', 'sidewalk', 'grate', 'neon-accent'], type: 'tiles' },
+    'cyberpunk-buildings-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['building', 'window', 'roof', 'vent'], type: 'tiles' },
+    'neon-alley-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['alley-ground', 'puddle', 'brick-wall', 'grate'], type: 'tiles' },
+    'tech-interior-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['metal-floor', 'server-base', 'conduit', 'circuit'], type: 'tiles' },
+    'industrial-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['metal-plate', 'oil-stain', 'hazard-stripe', 'industrial-grate'], type: 'tiles' },
+    'rooftop-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['tar-roof', 'ac-unit', 'vent', 'dish'], type: 'tiles' },
+    'seamless-asphalt-v1': { gridSize: { columns: 1, rows: 1 }, terrainTypes: ['road'], type: 'seamless' },
+
+    // Object sprites - each cell is a complete object
+    'market-stalls-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['market-stall'], type: 'objects', objectSize: { width: 2, height: 2 } },
+    'neon-signs-v1': { gridSize: { columns: 4, rows: 2 }, terrainTypes: ['neon-sign'], type: 'objects', objectSize: { width: 2, height: 2 } },
+    'street-objects-v1': { gridSize: { columns: 4, rows: 1 }, terrainTypes: ['street-object'], type: 'objects', objectSize: { width: 2, height: 2 } }
 };
 
 function generateTileMetadata(info) {
@@ -89,10 +92,18 @@ for (const [id, info] of Object.entries(tilesetInfo)) {
         metadata.tileSize = 16; // Game tile size (tiles will be scaled)
         metadata.actualTileSize = info.gridSize ? Math.floor(1024 / info.gridSize.columns) : 1024;
 
+        // Mark tileset type
+        metadata.tilesetType = info.type || 'tiles'; // 'tiles', 'objects', 'seamless'
+
+        // Add object size for object tilesets
+        if (info.objectSize) {
+            metadata.objectPlacementSize = info.objectSize;
+        }
+
         // Write updated metadata
         fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2));
 
-        console.log(`✓ Updated ${id} (${metadata.tiles?.length || 0} tiles)`);
+        console.log(`✓ Updated ${id} (${metadata.tiles?.length || 0} tiles, type: ${metadata.tilesetType})`);
     } catch (error) {
         console.error(`✗ Error updating ${id}:`, error.message);
     }
