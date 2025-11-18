@@ -28,6 +28,7 @@
     "express": "^5.1.0",
     "get-port": "^7.1.0",
     "replicate": "^1.4.0",
+    "sharp": "^0.34.5",
     "simplex-noise": "^4.0.3"
   }
 }

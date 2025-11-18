@@ -10,6 +10,7 @@ import path from 'path';
 import https from 'https';
 import { fileURLToPath } from 'url';
 import { pipeline } from 'stream/promises';
+import sharp from 'sharp';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -363,17 +364,71 @@ Return ONLY valid JSON:
     async removeWhiteBackground(poses) {
         console.log('   Processing images to remove white background...');
 
-        // For now, return poses as-is
-        // TODO: Implement white-to-transparent conversion using:
-        // - Sharp.js for server-side processing
-        // - Or Canvas API for client-side
-        // - Replace white/near-white pixels with transparent
-        // - Keep character pixels intact
+        const processedPoses = {};
+        const tempDir = path.join(__dirname, '../temp/character-processing');
+        fs.mkdirSync(tempDir, { recursive: true });
 
-        console.log('   ⚠️  White-to-transparent not yet implemented');
-        console.log('   Poses returned with white BG (implement processing next)');
+        for (const [dir, imageUrl] of Object.entries(poses)) {
+            console.log(`      Processing ${dir} pose...`);
 
-        return poses;
+            try {
+                // Download image
+                const inputPath = path.join(tempDir, `${dir}_input.png`);
+                await this.downloadImage(imageUrl, inputPath);
+
+                // Process with Sharp to remove white background
+                const outputPath = path.join(tempDir, `${dir}_transparent.png`);
+
+                await sharp(inputPath)
+                    .ensureAlpha()  // Add alpha channel if not present
+                    .raw()
+                    .toBuffer({ resolveWithObject: true })
+                    .then(({ data, info }) => {
+                        // Process pixels: white → transparent
+                        const pixels = new Uint8Array(data);
+                        const threshold = 240;  // Pixels brighter than this = white
+
+                        for (let i = 0; i < pixels.length; i += 4) {
+                            const r = pixels[i];
+                            const g = pixels[i + 1];
+                            const b = pixels[i + 2];
+
+                            // If pixel is white or near-white, make transparent
+                            if (r > threshold && g > threshold && b > threshold) {
+                                pixels[i + 3] = 0;  // Set alpha to 0 (transparent)
+                            }
+                        }
+
+                        // Save processed image
+                        return sharp(pixels, {
+                            raw: {
+                                width: info.width,
+                                height: info.height,
+                                channels: 4
+                            }
+                        })
+                        .png()
+                        .toFile(outputPath);
+                    });
+
+                console.log(`         ✓ Saved: ${outputPath}`);
+
+                // Convert to base64 data URL for browser display
+                const buffer = fs.readFileSync(outputPath);
+                const base64 = buffer.toString('base64');
+                const dataUrl = `data:image/png;base64,${base64}`;
+
+                processedPoses[dir] = dataUrl;
+
+            } catch (error) {
+                console.error(`         ✗ Failed to process ${dir}:`, error.message);
+                processedPoses[dir] = imageUrl;  // Fallback to original
+            }
+        }
+
+        console.log(`   ✓ Background removal complete`);
+
+        return processedPoses;
     }
 
     /**

@@ -252,6 +252,29 @@
                 <div class="stage-item" id="stage-frames">Extracting frames...</div>
                 <div class="stage-item" id="stage-assemble">Assembling sprite sheet...</div>
             </div>
+
+            <!-- Pose Preview -->
+            <div id="pose-preview" style="display: none; margin-top: 30px;">
+                <h3 style="color: #ff00ff; margin-bottom: 15px;">Directional Poses Generated:</h3>
+                <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px;">
+                    <div>
+                        <img id="pose-down" style="width: 100%; border: 2px solid #00ffff;">
+                        <div style="text-align: center; color: #00ffff; margin-top: 5px;">Down (Front)</div>
+                    </div>
+                    <div>
+                        <img id="pose-right" style="width: 100%; border: 2px solid #00ffff;">
+                        <div style="text-align: center; color: #00ffff; margin-top: 5px;">Right (Side)</div>
+                    </div>
+                    <div>
+                        <img id="pose-left" style="width: 100%; border: 2px solid #00ffff;">
+                        <div style="text-align: center; color: #00ffff; margin-top: 5px;">Left (Mirrored)</div>
+                    </div>
+                    <div>
+                        <img id="pose-up" style="width: 100%; border: 2px solid #00ffff;">
+                        <div style="text-align: center; color: #00ffff; margin-top: 5px;">Up (Back)</div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- Step 4: Complete -->
@@ -427,12 +450,34 @@
 
             // Poses already have backgrounds removed from server
             setStageComplete('stage-bg');
-            updateProgress(70, 'Backgrounds removed!');
+            updateProgress(100, 'Poses complete! Review below.');
 
-            // Show result
-            alert(`✓ Generated 4 directional poses with clean backgrounds!\n\nReady for Stage 6: Video generation`);
+            // Display the directional poses
+            displayPoses(data.poses);
 
             return data.poses;
+        }
+
+        function displayPoses(poses) {
+            console.log('Displaying directional poses:', poses);
+
+            // Show pose preview section
+            document.getElementById('pose-preview').style.display = 'block';
+
+            // Display each directional pose
+            // Note: poses might be file paths or URLs
+            if (poses.down) {
+                document.getElementById('pose-down').src = poses.down;
+            }
+            if (poses.right) {
+                document.getElementById('pose-right').src = poses.right;
+            }
+            if (poses.left) {
+                document.getElementById('pose-left').src = poses.left;
+            }
+            if (poses.up) {
+                document.getElementById('pose-up').src = poses.up;
+            }
         }
 
         function setStageActive(stageId) {
