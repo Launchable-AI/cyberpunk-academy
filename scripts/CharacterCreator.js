@@ -110,19 +110,40 @@ Create:
 2. SPRITE PROMPT: Top-down 2D game sprite description (for actual sprite generation)
 
 Guidelines:
-- Concept: Focus on character design, personality, aesthetic details
-- Sprite: MUST include "facing down" or "facing toward camera" for proper top-down view
-- Sprite: Clear silhouette, simple standing pose, centered composition
-- Sprite: Top-down perspective, suitable for game sprite
-- Both should maintain the core character idea
+- Concept: Detailed character art for design reference
+- Sprite: TOP-DOWN PIXEL ART game sprite - NOT realistic, NOT 3D
+- Sprite: MUST start with "pixel art sprite" or "8-bit character"
+- Sprite: MUST include "FRONT VIEW" and "looking at camera" - character's FACE must be visible
+- Sprite: Keywords: front-facing, face visible, looking up at viewer, pixel art, retro game sprite
+- Sprite: Avoid: back view, rear view, facing away, realistic, 3D, photorealistic
 - Add "cyberpunk" aesthetic if not specified
 
-CRITICAL for sprite prompt: Include "facing down" or "facing toward camera" to ensure proper orientation.
+CRITICAL for sprite orientation:
+- We need FRONT VIEW (face visible)
+- NOT back view (facing away)
+- Character should be looking UP at the camera/viewer
+- This is for top-down game where you see character's face/front
+
+CRITICAL restrictions - sprite must be CLEAN:
+- NO floating objects (screens, holograms, drones, particles)
+- NO held items (weapons, tools, bags)
+- NO asymmetrical accessories (capes, scarves, long hair to one side)
+- ONLY the character body itself
+- Character MUST be symmetrical for rotation
+- Clear view of face and full body
+- ONLY solid white background, nothing else
+
+Example sprite prompt format:
+"pixel art sprite of [character], FRONT VIEW facing camera, top-down perspective,
+character in symmetrical A-pose (arms slightly out to sides), looking up at viewer,
+face and full body clearly visible, NO floating objects or held items,
+16-bit retro game style, simple standing pose, clean pixels, limited colors,
+ONLY solid white background, cyberpunk aesthetic body design only, 48x48 resolution"
 
 Return ONLY valid JSON:
 {
   "concept": "detailed concept art prompt",
-  "sprite": "sprite generation prompt WITH facing direction specified"
+  "sprite": "PIXEL ART sprite prompt starting with 'pixel art sprite' and including 'facing down'"
 }`
                 }],
                 temperature: 0.7
@@ -164,8 +185,8 @@ Return ONLY valid JSON:
         const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
 
         try {
-            // Use HTTP API directly with Prefer: wait for sync response
-            const response = await fetch('https://api.replicate.com/v1/predictions', {
+            // Use models API endpoint for FLUX Schnell
+            const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions', {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${apiToken}`,
@@ -173,7 +194,6 @@ Return ONLY valid JSON:
                     'Prefer': 'wait'  // Sync mode - wait for completion
                 },
                 body: JSON.stringify({
-                    version: '5599ed30703defd1d160a25a63321b4dec97101d98b4674bcc56e41f62f35637',  // flux-schnell
                     input: {
                         prompt,
                         aspect_ratio: "1:1",
@@ -240,38 +260,61 @@ Return ONLY valid JSON:
     }
 
     /**
-     * Stage 4: Generate directional poses via img2img
+     * Stage 4: Generate directional poses using FLUX Kontext (img2img)
+     * Only need to generate 2 new poses (side + back), we already have front
      */
     async generatePoses(baseImageUrl, basePrompt) {
-        console.log('\n🎭 Stage 4: Generating Directional Poses');
+        console.log('\n🎭 Stage 4: Generating Additional Poses with FLUX Kontext');
+        console.log('   Already have: front view (selected variant)');
+        console.log('   Generating: side view + back view');
 
-        const directions = {
-            right: 'character facing right, side profile view, game sprite',
-            left: 'character facing left, side profile view, game sprite',
-            up: 'character back view, facing away from camera, game sprite',
-            down: 'character front view, facing toward camera, game sprite'
+        const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+
+        // Only generate 2 new poses - we already have front, and will mirror side for both directions
+        const directionsToGenerate = {
+            right: 'Rotate to show character RIGHT SIDE VIEW, profile facing right, body turned 90 degrees',
+            up: 'Rotate to show character BACK VIEW, facing away from camera, rear view, back visible'
         };
 
-        const poses = {};
+        const poses = {
+            down: baseImageUrl  // We already have the front-facing view from selected variant
+        };
 
-        for (const [dir, directionPrompt] of Object.entries(directions)) {
+        for (const [dir, instruction] of Object.entries(directionsToGenerate)) {
             console.log(`   Generating ${dir} pose...`);
 
             try {
-                const output = await this.replicate.run("stability-ai/sdxl", {
-                    input: {
-                        image: baseImageUrl,
-                        prompt: `${basePrompt}, ${directionPrompt}, clean design, simple standing pose, centered, square aspect ratio`,
-                        prompt_strength: 0.6,  // Maintain character design
-                        num_inference_steps: 30,
-                        guidance_scale: 7.5,
-                        seed: 1000 + Object.keys(poses).length
-                    }
+                const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-kontext-dev/predictions', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${apiToken}`,
+                        'Content-Type': 'application/json',
+                        'Prefer': 'wait'
+                    },
+                    body: JSON.stringify({
+                        input: {
+                            input_image: baseImageUrl,
+                            prompt: `${instruction}. Maintain pixel art style, keep white background, preserve character design. Top-down game sprite perspective.`,
+                            aspect_ratio: "1:1",
+                            output_format: "png",
+                            guidance: 2.5,
+                            num_inference_steps: 30,
+                            go_fast: true,
+                            seed: 2000 + Object.keys(poses).length
+                        }
+                    })
                 });
 
-                const url = output[0] || output;
+                if (!response.ok) {
+                    const error = await response.text();
+                    throw new Error(`${dir} pose failed: ${response.status}`);
+                }
+
+                const prediction = await response.json();
+                const url = prediction.output;
+
                 poses[dir] = url;
-                console.log(`      ✓ ${dir} pose generated`);
+                console.log(`      ✓ ${dir} pose: ${url?.substring(0, 60)}...`);
 
                 // Rate limiting
                 await new Promise(resolve => setTimeout(resolve, 2000));
@@ -282,13 +325,22 @@ Return ONLY valid JSON:
             }
         }
 
+        // Mirror the right pose for left direction
+        poses.left = poses.right;  // Will be mirrored in final assembly
+        console.log(`   ℹ️  Left pose will be mirrored from right`);
+
         this.sessionData.stages.push({
             stage: 'poses',
             poses: poses,
+            mirrored: ['left'],
             timestamp: new Date().toISOString()
         });
 
-        console.log(`\n✓ Generated ${Object.keys(poses).length} directional poses`);
+        console.log(`\n✓ Generated 2 new poses + using selected variant`);
+        console.log(`   Down (front): ${poses.down ? 'from variant' : 'missing'}`);
+        console.log(`   Right (side): ${poses.right ? 'generated' : 'missing'}`);
+        console.log(`   Left (side): will mirror right`);
+        console.log(`   Up (back): ${poses.up ? 'generated' : 'missing'}`);
 
         return poses;
     }
@@ -341,16 +393,10 @@ Return ONLY valid JSON:
     /**
      * Continue character creation after variant selection
      */
-    async continueWithVariant(selectedVariantUrl, selectedIndex) {
+    async continueWithVariant(selectedVariantUrl, selectedIndex, spritePrompt) {
         console.log(`\n🎯 Continuing with variant ${selectedIndex + 1}`);
         console.log(`   URL: ${selectedVariantUrl.substring(0, 60)}...`);
-
-        // Get the sprite prompt from session
-        const spritePrompt = this.sessionData.stages.find(s => s.stage === 'transform')?.output?.spritePrompt;
-
-        if (!spritePrompt) {
-            throw new Error('Session data missing sprite prompt');
-        }
+        console.log(`   Sprite prompt: ${spritePrompt.substring(0, 80)}...`);
 
         // Stage 4: Generate directional poses
         const poses = await this.generatePoses(selectedVariantUrl, spritePrompt);
@@ -360,7 +406,7 @@ Return ONLY valid JSON:
 
         return {
             poses: cleanPoses,
-            sessionId: this.sessionId
+            sessionId: this.sessionId || Date.now()
         };
     }
 

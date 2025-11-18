@@ -239,18 +239,21 @@ app.post('/api/character-variants', async (req, res) => {
  * Character pose generation endpoint (Stage 4)
  */
 app.post('/api/character-poses', async (req, res) => {
-    const { variantUrl, variantIndex, sessionId } = req.body;
+    const { variantUrl, variantIndex, spritePrompt } = req.body;
 
     if (!variantUrl) {
         return res.status(400).json({ error: 'Variant URL required' });
     }
 
+    if (!spritePrompt) {
+        return res.status(400).json({ error: 'Sprite prompt required' });
+    }
+
     try {
         const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
         const creator = new CharacterCreator();
-        // TODO: Restore session from sessionId if needed
 
-        const result = await creator.continueWithVariant(variantUrl, variantIndex);
+        const result = await creator.continueWithVariant(variantUrl, variantIndex, spritePrompt);
 
         return res.json(result);
     } catch (error) {

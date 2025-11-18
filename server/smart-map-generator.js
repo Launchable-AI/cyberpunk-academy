@@ -15,6 +15,7 @@ export class SmartMapGenerator {
         this.apiKey = apiKey;
         this.model = 'anthropic/claude-sonnet-4.5';
         this.logsDir = path.join(__dirname, '../logs/map-generation');
+        this.logDir = this.logsDir; // Alias for consistency
 
         // Ensure logs directory exists
         if (!fs.existsSync(this.logsDir)) {
@@ -173,6 +174,27 @@ Return ONLY valid JSON with 15-25 zones:
         if (!response.ok) {
             const errorText = await response.text();
             console.error('❌ API Error Response:', errorText);
+
+            // Write error to log file
+            const errorDir = path.join(__dirname, '../logs/error');
+            if (!fs.existsSync(errorDir)) {
+                fs.mkdirSync(errorDir, { recursive: true });
+            }
+            const errorLogPath = path.join(errorDir, `error_planning_${Date.now()}.json`);
+            fs.writeFileSync(errorLogPath, JSON.stringify({
+                timestamp: new Date().toISOString(),
+                stage: 'planning',
+                status: response.status,
+                headers: Object.fromEntries(response.headers.entries()),
+                error: errorText,
+                request: {
+                    model: this.model,
+                    prompt: prompt,
+                    dimensions: dimensions
+                }
+            }, null, 2));
+            console.log(`📝 Error logged to: ${errorLogPath}`);
+
             throw new Error(`Planning API failed: ${response.status} - ${errorText}`);
         }
 
@@ -304,7 +326,30 @@ CRITICAL: Generate the FULL tile array. For ${dimensions.width}×${dimensions.he
         });
 
         if (!response.ok) {
-            throw new Error(`Placement API failed: ${response.status}`);
+            const errorText = await response.text();
+            console.error('❌ Placement API Error:', errorText);
+
+            // Write error to log file
+            const errorDir = path.join(__dirname, '../logs/error');
+            if (!fs.existsSync(errorDir)) {
+                fs.mkdirSync(errorDir, { recursive: true });
+            }
+            const errorLogPath = path.join(errorDir, `error_placement_${Date.now()}.json`);
+            fs.writeFileSync(errorLogPath, JSON.stringify({
+                timestamp: new Date().toISOString(),
+                stage: 'placement',
+                status: response.status,
+                headers: Object.fromEntries(response.headers.entries()),
+                error: errorText,
+                request: {
+                    model: this.model,
+                    zoneLayout: zoneLayout,
+                    dimensions: dimensions
+                }
+            }, null, 2));
+            console.log(`📝 Error logged to: ${errorLogPath}`);
+
+            throw new Error(`Placement API failed: ${response.status} - ${errorText}`);
         }
 
         const result = await response.json();

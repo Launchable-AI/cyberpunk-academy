@@ -121,6 +121,8 @@
             width: 100%;
             height: auto;
             display: block;
+            max-height: 300px;
+            object-fit: contain;
         }
 
         .variant-label {
@@ -271,6 +273,7 @@
         let sessionId = null;
         let selectedVariantIndex = null;
         let selectedVariantUrl = null;
+        let spritePrompt = null;  // Store for pose generation
 
         // Find API server port dynamically
         async function findApiServer() {
@@ -319,6 +322,7 @@
 
                 const data = await response.json();
                 sessionId = data.sessionId;
+                spritePrompt = data.spritePrompt;  // Store for later
 
                 // Display variants
                 displayVariants(data.variants);
@@ -402,7 +406,8 @@
                 body: JSON.stringify({
                     variantUrl: selectedVariantUrl,
                     variantIndex: selectedVariantIndex,
-                    sessionId: sessionId
+                    sessionId: sessionId,
+                    spritePrompt: spritePrompt  // Pass sprite prompt for pose generation
                 })
             });
 
