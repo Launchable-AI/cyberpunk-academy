@@ -111,14 +111,18 @@ Create:
 
 Guidelines:
 - Concept: Focus on character design, personality, aesthetic details
-- Sprite: Focus on game sprite requirements (top-down, clear silhouette, simple pose)
+- Sprite: MUST include "facing down" or "facing toward camera" for proper top-down view
+- Sprite: Clear silhouette, simple standing pose, centered composition
+- Sprite: Top-down perspective, suitable for game sprite
 - Both should maintain the core character idea
 - Add "cyberpunk" aesthetic if not specified
+
+CRITICAL for sprite prompt: Include "facing down" or "facing toward camera" to ensure proper orientation.
 
 Return ONLY valid JSON:
 {
   "concept": "detailed concept art prompt",
-  "sprite": "sprite sheet generation prompt"
+  "sprite": "sprite generation prompt WITH facing direction specified"
 }`
                 }],
                 temperature: 0.7
@@ -152,48 +156,64 @@ Return ONLY valid JSON:
     }
 
     /**
-     * Stage 3: Generate multiple variant images IN PARALLEL
+     * Stage 3: Generate 4 variants in a SINGLE SYNC API call
      */
     async generateImageVariants(prompt, count) {
-        console.log(`   Generating ${count} variants in parallel...`);
+        console.log(`   Generating ${count} variants with sync API call...`);
 
-        const promises = [];
+        const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
 
-        for (let i = 0; i < count; i++) {
-            const promise = (async () => {
-                try {
-                    console.log(`      Starting variant ${i + 1}...`);
+        try {
+            // Use HTTP API directly with Prefer: wait for sync response
+            const response = await fetch('https://api.replicate.com/v1/predictions', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${apiToken}`,
+                    'Content-Type': 'application/json',
+                    'Prefer': 'wait'  // Sync mode - wait for completion
+                },
+                body: JSON.stringify({
+                    version: '5599ed30703defd1d160a25a63321b4dec97101d98b4674bcc56e41f62f35637',  // flux-schnell
+                    input: {
+                        prompt,
+                        aspect_ratio: "1:1",
+                        output_format: "png",
+                        num_outputs: count,
+                        go_fast: true,
+                        seed: 1000
+                    }
+                })
+            });
 
-                    // Use FLUX 1.1 Pro - wait for completion, get URL
-                    const output = await this.replicate.run("black-forest-labs/flux-1.1-pro", {
-                        input: {
-                            prompt,
-                            aspect_ratio: "1:1",
-                            output_format: "png",
-                            seed: 1000 + i,
-                            safety_tolerance: 2,
-                            prompt_upsampling: true
-                        }
-                    });
+            if (!response.ok) {
+                const error = await response.text();
+                throw new Error(`API error ${response.status}: ${error}`);
+            }
 
-                    // Output is a string URL when complete
-                    console.log(`      ✓ Variant ${i + 1}: ${typeof output === 'string' ? output.substring(0, 60) + '...' : output}`);
-                    return output;
+            const prediction = await response.json();
 
-                } catch (error) {
-                    console.error(`      ✗ Variant ${i + 1} failed:`, error.message);
-                    return null;
-                }
-            })();
+            console.log(`      Status:`, prediction.status);
+            console.log(`      Output:`, prediction.output);
 
-            promises.push(promise);
+            // Extract URLs from output array
+            const urls = prediction.output || [];
+
+            if (!Array.isArray(urls)) {
+                console.error(`      Output is not an array:`, urls);
+                return [];
+            }
+
+            console.log(`      ✓ Generated ${urls.length} variants`);
+            urls.forEach((url, i) => {
+                console.log(`         Variant ${i + 1}: ${url.substring(0, 60)}...`);
+            });
+
+            return urls;
+
+        } catch (error) {
+            console.error(`      ✗ Variant generation failed:`, error.message);
+            return [];
         }
-
-        // Wait for all to complete
-        const variants = await Promise.all(promises);
-
-        // Filter out failed variants
-        return variants.filter(v => v !== null);
     }
 
     /**
