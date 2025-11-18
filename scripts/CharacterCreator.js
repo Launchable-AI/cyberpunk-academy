@@ -112,37 +112,34 @@ Create:
 1. CONCEPT PROMPT: Detailed character concept art description (for initial design exploration)
 2. SPRITE PROMPT: Top-down 2D game sprite description (for actual sprite generation)
 
-Guidelines:
+IMPORTANT: Use ONLY positive language. Do NOT use words like "NO", "NOT", "without", "avoid".
+Describe what you WANT, not what you don't want.
+
+Guidelines (POSITIVE DESCRIPTIONS ONLY):
 - Concept: Detailed character art for design reference
-- Sprite: TOP-DOWN PIXEL ART game sprite - NOT realistic, NOT 3D
-- Sprite: MUST start with "pixel art sprite" or "8-bit character"
-- Sprite: MUST include "FRONT VIEW" and "looking at camera" - character's FACE must be visible
-- Sprite: Keywords: front-facing, face visible, looking up at viewer, pixel art, retro game sprite
-- Sprite: Avoid: back view, rear view, facing away, realistic, 3D, photorealistic
+- Sprite: Create a clean pixel art game sprite suitable for top-down gameplay
+- Sprite: Start with "pixel art sprite of [character]"
+- Sprite: Include "front view, face visible"
+- Sprite: Specify "arms straight down at sides, relaxed natural standing"
+- Sprite: Include "hands at hip level, relaxed and ready for walking animation"
+- Sprite: Specify "symmetrical centered design on white background"
+- Sprite: Include "retro 16-bit style, clean pixel art, simple colors"
 - Add "cyberpunk" aesthetic if not specified
 
-CRITICAL for sprite orientation:
-- We need FRONT VIEW (face visible)
-- NOT back view (facing away)
-- Character should be looking UP at the camera/viewer
-- This is for top-down game where you see character's face/front
+Key elements FOR sprite:
+✓ High angle view from above (bird's eye perspective)
+✓ Character seen from top-down angle
+✓ Arms straight down touching sides of body
+✓ Hands empty, resting at sides
+✓ Symmetrical standing pose
+✓ White background only
+✓ Pixel art style
 
-CRITICAL restrictions - sprite must be CLEAN:
-- NO floating objects (screens, holograms, drones, particles)
-- NO held items (weapons, tools, bags)
-- NO asymmetrical accessories (capes, scarves, long hair to one side)
-- ONLY the character body itself
-- Character MUST be symmetrical for rotation
-- Clear view of face and full body
-- ONLY solid white background, nothing else
-
-Example sprite prompt format:
-"pixel art sprite of [character], FRONT VIEW facing camera, top-down perspective,
-character in T-pose or A-pose, arms DOWN at sides slightly spread out, hands relaxed and empty,
-NO items in hands, NO devices being held, arms must be DOWN not UP,
-looking up at viewer, face and full body clearly visible,
-16-bit retro game style, simple neutral standing pose, clean pixels, limited colors,
-ONLY solid white background, cyberpunk aesthetic body design only, 48x48 resolution"
+Example sprite prompt:
+"pixel art sprite of [character], high angle view from above, top-down perspective,
+character seen from above, arms straight down at sides, hands empty and resting,
+neutral standing pose, symmetrical, white background,
+16-bit pixel art, clean simple design, cyberpunk, 48x48"
 
 Return ONLY valid JSON:
 {
@@ -361,9 +358,28 @@ Return ONLY valid JSON:
     }
 
     /**
-     * Stage 5: Remove backgrounds (regenerate on white BG)
+     * Stage 5: Convert white background to transparent (image processing)
      */
-    async removeBackgrounds(poses, basePrompt) {
+    async removeWhiteBackground(poses) {
+        console.log('   Processing images to remove white background...');
+
+        // For now, return poses as-is
+        // TODO: Implement white-to-transparent conversion using:
+        // - Sharp.js for server-side processing
+        // - Or Canvas API for client-side
+        // - Replace white/near-white pixels with transparent
+        // - Keep character pixels intact
+
+        console.log('   ⚠️  White-to-transparent not yet implemented');
+        console.log('   Poses returned with white BG (implement processing next)');
+
+        return poses;
+    }
+
+    /**
+     * Stage 5 (OLD): Remove backgrounds via LLM - DEPRECATED
+     */
+    async removeBackgroundsLLM(poses, basePrompt) {
         console.log('\n🧹 Stage 5: Removing Backgrounds');
 
         const cleanPoses = {};
@@ -418,11 +434,12 @@ Return ONLY valid JSON:
         // Stage 4: Generate directional poses
         const poses = await this.generatePoses(selectedVariantUrl, spritePrompt);
 
-        // Stage 5: Remove backgrounds
-        const cleanPoses = await this.removeBackgrounds(poses, spritePrompt);
+        // Stage 5: Convert white background to transparent
+        console.log('\n🧹 Stage 5: Converting white BG to transparent');
+        const transparentPoses = await this.removeWhiteBackground(poses);
 
         return {
-            poses: cleanPoses,
+            poses: transparentPoses,
             sessionId: this.sessionId || Date.now()
         };
     }
