@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Environment variables (contains API keys)
+.env
+.env.local
+.env*.local
+
+# Build outputs
+dist/
+build/
+.vite/
+
+# Logs
+*.log
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+
+# Character sprites (regenerable)
+public/assets/characters/*/
+
+# Portraits (regenerable)
+public/assets/portraits/*.png
+
+# Tilesets (regenerable)
+public/assets/tilesets/*.png
+public/assets/tilesets/*.json
+
+# Map objects (regenerable)
+public/assets/objects/*.png
+
+# Netlify
+.netlify/

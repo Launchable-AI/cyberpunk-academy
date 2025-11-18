@@ -1,0 +1,215 @@
+/**
+ * OpenRouterService - LLM-powered NPC conversations
+ * Uses Netlify function proxy for secure API key handling
+ */
+export default class OpenRouterService {
+    constructor() {
+        // Point to Express backend (default port 3001)
+        this.apiEndpoint = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/chat';
+
+        this.conversationHistory = [];
+        console.log('OpenRouterService initialized with endpoint:', this.apiEndpoint);
+    }
+
+    /**
+     * Get NPC response using LLM with mystery quest context
+     */
+    async getNPCResponse(characterData, userMessage, conversationHistory = [], questContext = {}) {
+        // Create rich system prompt with character context
+        const systemPrompt = this.createMysteryPrompt(characterData, questContext);
+
+        // Build messages array
+        const messages = [
+            { role: 'system', content: systemPrompt },
+            ...conversationHistory,
+            { role: 'user', content: userMessage }
+        ];
+
+        try {
+            // Call Netlify function with streaming
+            const response = await fetch(this.apiEndpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    messages: messages,
+                    characterData: characterData,
+                    questContext: questContext
+                })
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                console.error('Function error:', response.status, errorText);
+                return "Connection lost... *static*... Try again later.";
+            }
+
+            // Check content type
+            const contentType = response.headers.get('content-type');
+            console.log('Response content-type:', contentType);
+
+            if (contentType?.includes('text/event-stream')) {
+                // Streaming response with callback
+                return await this.handleStreamingResponse(response, this.onChunk);
+            } else if (contentType?.includes('application/json')) {
+                // JSON response
+                const text = await response.text();
+                console.log('Response text:', text.substring(0, 100));
+
+                try {
+                    const data = JSON.parse(text);
+                    return data.message || data.choices?.[0]?.message?.content || data.content || "No response";
+                } catch (parseError) {
+                    console.error('JSON parse error:', parseError, 'Text:', text.substring(0, 200));
+                    return "Error parsing response";
+                }
+            } else {
+                // Unknown content type
+                const text = await response.text();
+                console.error('Unexpected content type:', contentType, 'Body:', text.substring(0, 200));
+                return "Unexpected response format";
+            }
+
+        } catch (error) {
+            console.error('OpenRouter error:', error);
+            return "Connection lost... *static*... Try again later.";
+        }
+    }
+
+    /**
+     * Handle streaming SSE response with real-time updates
+     */
+    async handleStreamingResponse(response, onChunk = null) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let fullMessage = '';
+
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                const chunk = decoder.decode(value, { stream: true });
+                const lines = chunk.split('\n');
+
+                for (const line of lines) {
+                    if (line.startsWith('data: ')) {
+                        const data = line.slice(6);
+
+                        if (data === '[DONE]') {
+                            return fullMessage;
+                        }
+
+                        try {
+                            const parsed = JSON.parse(data);
+                            const content = parsed.choices?.[0]?.delta?.content;
+
+                            if (content) {
+                                fullMessage += content;
+
+                                // Call chunk callback for real-time UI update
+                                if (onChunk) {
+                                    onChunk(content, fullMessage);
+                                }
+                            }
+                        } catch (e) {
+                            // Skip invalid JSON
+                        }
+                    }
+                }
+            }
+
+            return fullMessage || "...";
+
+        } catch (error) {
+            console.error('Stream reading error:', error);
+            return fullMessage || "Connection interrupted...";
+        }
+    }
+
+    /**
+     * Set chunk callback for real-time streaming updates
+     */
+    setChunkCallback(callback) {
+        this.onChunk = callback;
+    }
+
+    /**
+     * Create mystery-aware system prompt
+     */
+    createMysteryPrompt(characterData, questContext) {
+        const { name, title, backstory, personality, codeword, clueHints } = characterData;
+        const { trustLevel = 0, discoveredCodewords = [] } = questContext;
+
+        let prompt = `You are ${name}, ${title}.
+
+BACKSTORY: ${backstory}
+
+PERSONALITY: ${personality}
+
+MYSTERY CONTEXT:
+- You possess a code fragment: "${codeword || 'NONE - you need the full code'}"
+- MegaCorp is shutting down the free internet
+- The player needs to collect code fragments to stop it
+- Your code fragment is critical to the resistance
+
+TRUST LEVEL: ${trustLevel}/3
+- Only reveal your code word if trust level is 2+ AND player asks the right questions
+- Hints to drop: ${clueHints?.join(' | ') || 'None'}
+
+CODE REVEAL RULES:
+${codeword ? `- If trust >= 2 and player asks about "code", "access", or "protocol", reveal: "${codeword}"
+- If player seems trustworthy and asks for help, hint at the word
+- Don't give it away too easily - make them earn it
+
+FAILURE CONDITIONS (Lock them out permanently):
+${characterData.failureConditions?.map(c => '- ' + c).join('\n') || 'None'}
+
+If player triggers failure:
+1. Respond with anger/distrust appropriate to character
+2. Say something like "I'm done talking to you" or "Get away from me"
+3. Include the word "LOCKED" in your response (this signals the system)
+4. Never talk to them again` : `- You NEED the complete phrase: "NEON LIBERTY PROTOCOL"
+- If player says this phrase, respond with: "That's it! Initiating protocol... The net is saved!"`}
+
+CONVERSATION STYLE:
+- Keep responses to 2-3 sentences max
+- Stay in character
+- Be suspicious at first, warm up gradually
+- Use cyberpunk slang appropriate to your character
+- React to what the player says
+
+Current discovered codewords by player: ${discoveredCodewords.join(', ') || 'none yet'}
+
+Remember: You're helping save the free internet, but you have to be careful who you trust.`;
+
+        return prompt;
+    }
+
+    /**
+     * Add message to history
+     */
+    addToHistory(role, content) {
+        this.conversationHistory.push({ role, content });
+
+        // Keep only last 10 messages to save tokens
+        if (this.conversationHistory.length > 10) {
+            this.conversationHistory = this.conversationHistory.slice(-10);
+        }
+    }
+
+    /**
+     * Clear conversation history
+     */
+    clearHistory() {
+        this.conversationHistory = [];
+    }
+
+    /**
+     * Get conversation history
+     */
+    getHistory() {
+        return this.conversationHistory;
+    }
+}

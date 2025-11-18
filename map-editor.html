@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hacker Academy - Map Editor</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #0a0a0a;
+            color: #00ffff;
+            overflow: hidden;
+        }
+
+        #app {
+            display: grid;
+            grid-template-columns: 250px 1fr 250px 250px;
+            grid-template-rows: 60px 1fr 150px;
+            height: 100vh;
+            gap: 10px;
+            padding: 10px;
+        }
+
+        /* Header */
+        #header {
+            grid-column: 1 / -1;
+            background: #1a1a1a;
+            padding: 15px 20px;
+            border: 2px solid #00ffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        #header h1 {
+            font-size: 24px;
+            color: #00ffff;
+            text-shadow: 0 0 10px #00ffff;
+        }
+
+        #header-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        /* Tileset Palette */
+        #tileset-panel {
+            background: #1a1a1a;
+            border: 2px solid #00ffff;
+            padding: 15px;
+            overflow-y: auto;
+        }
+
+        #tileset-panel h2 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #ff00ff;
+        }
+
+        .tileset-section {
+            margin-bottom: 15px;
+            border: 1px solid #333;
+        }
+
+        .tileset-header {
+            background: #222;
+            padding: 8px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #333;
+        }
+
+        .tileset-header:hover {
+            background: #333;
+        }
+
+        .tileset-title {
+            font-size: 14px;
+            color: #ffff00;
+            font-weight: bold;
+        }
+
+        .tileset-toggle {
+            color: #00ffff;
+            font-size: 12px;
+        }
+
+        .tileset-content {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+            gap: 8px;
+            padding: 8px;
+            background: #1a1a1a;
+        }
+
+        .tileset-content.collapsed {
+            display: none;
+        }
+
+        .tile-item {
+            width: 48px;
+            height: 48px;
+            border: 2px solid #333;
+            cursor: pointer;
+            image-rendering: pixelated;
+            transition: all 0.2s;
+        }
+
+        .tile-item:hover {
+            border-color: #ffff00;
+            transform: scale(1.1);
+        }
+
+        .tile-item.selected {
+            border-color: #00ff00;
+            box-shadow: 0 0 10px #00ff00;
+        }
+
+        /* Canvas Area */
+        #canvas-area {
+            background: #000;
+            border: 2px solid #00ffff;
+            position: relative;
+            overflow: auto;
+        }
+
+        #map-canvas {
+            image-rendering: pixelated;
+            cursor: crosshair;
+            background: #0a0a0a;
+        }
+
+        #canvas-info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px;
+            border: 1px solid #00ffff;
+            font-size: 12px;
+        }
+
+        /* Tools Panel */
+        #tools-panel {
+            background: #1a1a1a;
+            border: 2px solid #00ffff;
+            padding: 15px;
+            overflow-y: auto;
+        }
+
+        #tools-panel h2 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #ff00ff;
+        }
+
+        .tool-section {
+            margin-bottom: 20px;
+        }
+
+        .tool-section h3 {
+            font-size: 14px;
+            color: #ffff00;
+            margin-bottom: 10px;
+        }
+
+        /* Character Panel */
+        #character-panel {
+            background: #1a1a1a;
+            border: 2px solid #ff00ff;
+            padding: 15px;
+            overflow-y: auto;
+        }
+
+        #character-panel h2 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #ff00ff;
+        }
+
+        #character-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .character-item {
+            border: 2px solid #333;
+            padding: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: #222;
+        }
+
+        .character-item:hover {
+            border-color: #ff00ff;
+            background: #333;
+        }
+
+        .character-item.selected {
+            border-color: #00ff00;
+            box-shadow: 0 0 10px #00ff00;
+        }
+
+        .character-preview {
+            width: 48px;
+            height: 48px;
+            image-rendering: pixelated;
+            margin: 0 auto 5px;
+        }
+
+        .character-name {
+            font-size: 12px;
+            text-align: center;
+            color: #ffff00;
+        }
+
+        /* AI Command Panel */
+        #ai-panel {
+            grid-column: 1 / -1;
+            background: #1a1a1a;
+            border: 2px solid #ff00ff;
+            padding: 15px;
+        }
+
+        #ai-panel h2 {
+            font-size: 16px;
+            color: #ff00ff;
+            margin-bottom: 10px;
+        }
+
+        #ai-input {
+            width: 100%;
+            padding: 10px;
+            background: #000;
+            color: #00ffff;
+            border: 1px solid #00ffff;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        #ai-examples {
+            font-size: 11px;
+            color: #888;
+            margin-top: 5px;
+        }
+
+        /* Buttons */
+        button {
+            background: #00ffff;
+            color: #000;
+            border: none;
+            padding: 8px 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background: #00ff00;
+            transform: scale(1.05);
+        }
+
+        button.secondary {
+            background: #ff00ff;
+        }
+
+        button.danger {
+            background: #ff0000;
+        }
+
+        input[type="number"], input[type="text"] {
+            background: #000;
+            color: #00ffff;
+            border: 1px solid #00ffff;
+            padding: 5px;
+            font-family: 'Courier New', monospace;
+            width: 60px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 12px;
+        }
+
+        /* Loading indicator */
+        #loading {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 30px;
+            border: 2px solid #00ffff;
+            z-index: 1000;
+        }
+
+        #loading.active {
+            display: block;
+        }
+
+        .spinner {
+            border: 4px solid #333;
+            border-top: 4px solid #00ffff;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- Header -->
+        <div id="header">
+            <h1>🎨 MAP EDITOR</h1>
+            <div id="header-buttons">
+                <button onclick="clearMap()" class="danger">Clear Map</button>
+                <button onclick="exportMap()">Export JSON</button>
+                <button onclick="importMap()">Import JSON</button>
+                <button onclick="window.open('index.html', '_self')">Back to Game</button>
+            </div>
+        </div>
+
+        <!-- Tileset Palette -->
+        <div id="tileset-panel">
+            <h2>Tile Palette</h2>
+            <div id="tileset-grid"></div>
+        </div>
+
+        <!-- Canvas -->
+        <div id="canvas-area">
+            <canvas id="map-canvas"></canvas>
+            <div id="canvas-info">
+                <div>Grid: <span id="grid-size">64x48</span></div>
+                <div>Tile Size: 16px</div>
+                <div>Selected: <span id="selected-tile">None</span></div>
+                <div>Mouse: <span id="mouse-pos">-</span></div>
+            </div>
+        </div>
+
+        <!-- Tools Panel -->
+        <div id="tools-panel">
+            <h2>Tools</h2>
+
+            <div class="tool-section">
+                <h3>Map Settings</h3>
+                <label>
+                    Width (tiles):
+                    <input type="number" id="map-width" value="64" min="10" max="200">
+                </label>
+                <label style="margin-top: 5px;">
+                    Height (tiles):
+                    <input type="number" id="map-height" value="48" min="10" max="200">
+                </label>
+                <button onclick="resizeMap()" style="margin-top: 10px; width: 100%;">Resize Map</button>
+            </div>
+
+            <div class="tool-section">
+                <h3>Brush</h3>
+                <button onclick="selectEraser()" class="secondary" style="width: 100%;">Eraser Mode</button>
+            </div>
+
+            <div class="tool-section">
+                <h3>Stats</h3>
+                <div style="font-size: 11px;">
+                    <div>Tiles Placed: <span id="tile-count">0</span></div>
+                    <div>Characters: <span id="character-count">0</span></div>
+                    <div>File Size: <span id="file-size">0 KB</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Character Bank Panel -->
+        <div id="character-panel">
+            <h2>Character Bank</h2>
+            <div id="character-grid"></div>
+        </div>
+
+        <!-- AI Command Panel -->
+        <div id="ai-panel">
+            <h2>🤖 AI Map Generation</h2>
+            <input
+                type="text"
+                id="ai-input"
+                placeholder='Type a command: "add a street", "create a 5x5 building", etc.'
+                onkeydown="if(event.key==='Enter') generateWithAI()"
+            />
+            <button onclick="generateWithAI()">Generate with AI</button>
+            <div id="ai-examples">
+                Examples: "add a horizontal street at row 20" | "create buildings in a 3x3 grid" | "make a road network"
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Indicator -->
+    <div id="loading">
+        <div class="spinner"></div>
+        <div>AI is thinking...</div>
+    </div>
+
+    <script type="module">
+        // Map Editor State
+        let mapWidth = 64;
+        let mapHeight = 48;
+        let tileSize = 16;
+        let mapData = [];
+        let tileSprites = [];
+        let selectedTile = null;
+        let tilesets = [];
+        let allTiles = [];
+        let isEraser = false;
+        let selectedCharacter = null;
+        let characters = [];
+        let placedCharacters = [];
+
+        const canvas = document.getElementById('map-canvas');
+        const ctx = canvas.getContext('2d');
+
+        // Initialize
+        async function init() {
+            await loadTilesets();
+            await loadCharacters();
+            initializeMap();
+            renderTilePalette();
+            renderCharacterBank();
+            setupCanvas();
+            console.log('✓ Map Editor ready');
+        }
+
+        async function loadCharacters() {
+            const characterDefs = [
+                { id: 'player', name: 'Player', path: 'assets/characters/player/rotations/south.png' },
+                { id: 'zara', name: 'Zara Chen', path: 'assets/characters/zara/rotations/south.png' },
+                { id: 'marcus', name: 'Marcus Gray', path: 'assets/characters/marcus/rotations/south.png' },
+                { id: 'kai', name: 'Kai Rodriguez', path: 'assets/characters/kai/rotations/south.png' },
+                { id: 'echo', name: 'Dr. Echo', path: 'assets/characters/echo/rotations/south.png' },
+                { id: 'corporate', name: 'Corporate Worker', path: 'assets/characters/corporate-worker/rotations/south.png' },
+                { id: 'vendor', name: 'Street Vendor', path: 'assets/characters/street-vendor/rotations/south.png' }
+            ];
+
+            for (const def of characterDefs) {
+                try {
+                    const img = new Image();
+                    img.src = def.path;
+                    await new Promise((resolve, reject) => {
+                        img.onload = resolve;
+                        img.onerror = reject;
+                    });
+
+                    characters.push({
+                        id: def.id,
+                        name: def.name,
+                        image: img,
+                        path: def.path
+                    });
+
+                    console.log(`✓ Loaded character: ${def.name}`);
+                } catch (error) {
+                    console.warn(`Could not load character ${def.name}:`, error);
+                }
+            }
+
+            console.log(`✓ Total characters loaded: ${characters.length}`);
+        }
+
+        function renderCharacterBank() {
+            const grid = document.getElementById('character-grid');
+            grid.innerHTML = '';
+
+            characters.forEach(char => {
+                const item = document.createElement('div');
+                item.className = 'character-item';
+
+                const canvas = document.createElement('canvas');
+                canvas.className = 'character-preview';
+                canvas.width = 48;
+                canvas.height = 48;
+
+                const ctx = canvas.getContext('2d');
+                ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(char.image, 0, 0, 48, 48);
+
+                const name = document.createElement('div');
+                name.className = 'character-name';
+                name.textContent = char.name;
+
+                item.appendChild(canvas);
+                item.appendChild(name);
+
+                item.onclick = () => selectCharacter(char, item);
+                grid.appendChild(item);
+            });
+        }
+
+        function selectCharacter(char, element) {
+            document.querySelectorAll('.character-item').forEach(el => {
+                el.classList.remove('selected');
+            });
+
+            element.classList.add('selected');
+            selectedCharacter = char;
+            selectedTile = null;
+            isEraser = false;
+
+            document.querySelectorAll('.tile-item').forEach(el => {
+                el.classList.remove('selected');
+            });
+
+            document.getElementById('selected-tile').textContent = `Character: ${char.name}`;
+        }
+
+        async function loadTilesets() {
+            // Discover all available tilesets by trying to load their metadata
+            const possibleTilesetIds = [
+                'cyberpunk-streets-v1',
+                'cyberpunk-buildings-v1',
+                'seamless-asphalt-v1',
+                'street-objects-v1',
+                'neon-alley-v1',
+                'tech-interior-v1',
+                'market-stalls-v1',
+                'industrial-v1',
+                'rooftop-v1',
+                'neon-signs-v1'
+            ];
+
+            for (const id of possibleTilesetIds) {
+                try {
+                    // Load metadata
+                    const metaResponse = await fetch(`assets/tilesets/generated/${id}.json`);
+                    if (!metaResponse.ok) {
+                        console.log(`Tileset ${id} not found, skipping...`);
+                        continue;
+                    }
+                    const metadata = await metaResponse.json();
+
+                    // Load image
+                    const img = new Image();
+                    img.src = `assets/tilesets/generated/${id}.png`;
+                    await new Promise(resolve => img.onload = resolve);
+
+                    tilesets.push({
+                        id,
+                        metadata,
+                        image: img
+                    });
+
+                    // Extract tiles
+                    if (metadata.tiles) {
+                        metadata.tiles.forEach(tile => {
+                            allTiles.push({
+                                ...tile,
+                                tilesetId: id,
+                                image: img
+                            });
+                        });
+                    }
+
+                    console.log(`✓ Loaded tileset: ${id}`);
+                } catch (error) {
+                    console.error(`Failed to load tileset ${id}:`, error);
+                }
+            }
+
+            console.log(`✓ Total tiles loaded: ${allTiles.length}`);
+        }
+
+        function initializeMap() {
+            mapData = Array(mapHeight).fill().map(() => Array(mapWidth).fill(null));
+            canvas.width = mapWidth * tileSize;
+            canvas.height = mapHeight * tileSize;
+            renderMap();
+            updateStats();
+        }
+
+        function renderTilePalette() {
+            const container = document.getElementById('tileset-grid');
+            container.innerHTML = '';
+
+            // Group tiles by tileset
+            tilesets.forEach((tileset, tilesetIndex) => {
+                // Create section for this tileset
+                const section = document.createElement('div');
+                section.className = 'tileset-section';
+
+                // Create header
+                const header = document.createElement('div');
+                header.className = 'tileset-header';
+
+                const title = document.createElement('div');
+                title.className = 'tileset-title';
+                title.textContent = tileset.metadata.name || tileset.id;
+
+                const toggle = document.createElement('div');
+                toggle.className = 'tileset-toggle';
+                toggle.textContent = '▼';
+
+                header.appendChild(title);
+                header.appendChild(toggle);
+
+                // Create content grid
+                const content = document.createElement('div');
+                content.className = 'tileset-content';
+
+                // Get tiles for this tileset
+                const tilesetTiles = allTiles.filter(t => t.tilesetId === tileset.id);
+
+                tilesetTiles.forEach(tile => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 48;
+                    canvas.height = 48;
+                    canvas.className = 'tile-item';
+
+                    const ctx = canvas.getContext('2d');
+                    ctx.imageSmoothingEnabled = false;
+                    ctx.drawImage(
+                        tile.image,
+                        tile.position.x,
+                        tile.position.y,
+                        tile.size.width,
+                        tile.size.height,
+                        0, 0,
+                        48, 48
+                    );
+
+                    canvas.onclick = () => selectTile(tile, canvas);
+                    content.appendChild(canvas);
+                });
+
+                // Toggle collapse on header click
+                header.onclick = () => {
+                    content.classList.toggle('collapsed');
+                    toggle.textContent = content.classList.contains('collapsed') ? '▶' : '▼';
+                };
+
+                section.appendChild(header);
+                section.appendChild(content);
+                container.appendChild(section);
+            });
+        }
+
+        function selectTile(tile, element) {
+            // Clear previous selection
+            document.querySelectorAll('.tile-item').forEach(el => {
+                el.classList.remove('selected');
+            });
+
+            element.classList.add('selected');
+            selectedTile = tile;
+            isEraser = false;
+            document.getElementById('selected-tile').textContent = `${tile.id} (${tile.terrainType})`;
+        }
+
+        window.selectEraser = function() {
+            selectedTile = null;
+            isEraser = true;
+            document.querySelectorAll('.tile-item').forEach(el => {
+                el.classList.remove('selected');
+            });
+            document.getElementById('selected-tile').textContent = 'Eraser';
+        };
+
+        function setupCanvas() {
+            // Draw grid
+            ctx.strokeStyle = '#222';
+            ctx.lineWidth = 1;
+
+            for (let x = 0; x <= mapWidth; x++) {
+                ctx.beginPath();
+                ctx.moveTo(x * tileSize, 0);
+                ctx.lineTo(x * tileSize, mapHeight * tileSize);
+                ctx.stroke();
+            }
+
+            for (let y = 0; y <= mapHeight; y++) {
+                ctx.beginPath();
+                ctx.moveTo(0, y * tileSize);
+                ctx.lineTo(mapWidth * tileSize, y * tileSize);
+                ctx.stroke();
+            }
+
+            // Click to place tiles or characters
+            canvas.onclick = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const x = Math.floor((e.clientX - rect.left) / tileSize);
+                const y = Math.floor((e.clientY - rect.top) / tileSize);
+
+                if (x >= 0 && x < mapWidth && y >= 0 && y < mapHeight) {
+                    if (isEraser) {
+                        mapData[y][x] = null;
+                        // Remove character at this position
+                        placedCharacters = placedCharacters.filter(c => c.x !== x || c.y !== y);
+                    } else if (selectedCharacter) {
+                        // Place character
+                        placedCharacters.push({
+                            x,
+                            y,
+                            characterId: selectedCharacter.id,
+                            name: selectedCharacter.name,
+                            image: selectedCharacter.image
+                        });
+                    } else if (selectedTile) {
+                        mapData[y][x] = {
+                            tilesetId: selectedTile.tilesetId,
+                            tileId: selectedTile.id,
+                            terrainType: selectedTile.terrainType,
+                            position: selectedTile.position,
+                            size: selectedTile.size
+                        };
+                    }
+                    renderMap();
+                    updateStats();
+                }
+            };
+
+            // Mouse move
+            canvas.onmousemove = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const x = Math.floor((e.clientX - rect.left) / tileSize);
+                const y = Math.floor((e.clientY - rect.top) / tileSize);
+                document.getElementById('mouse-pos').textContent = `(${x}, ${y})`;
+            };
+        }
+
+        function renderMap() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Render tiles
+            for (let y = 0; y < mapHeight; y++) {
+                for (let x = 0; x < mapWidth; x++) {
+                    const tile = mapData[y][x];
+                    if (tile) {
+                        const tileset = tilesets.find(ts => ts.id === tile.tilesetId);
+                        if (tileset) {
+                            ctx.imageSmoothingEnabled = false;
+                            ctx.drawImage(
+                                tileset.image,
+                                tile.position.x,
+                                tile.position.y,
+                                tile.size.width,
+                                tile.size.height,
+                                x * tileSize,
+                                y * tileSize,
+                                tileSize,
+                                tileSize
+                            );
+                        }
+                    }
+                }
+            }
+
+            // Draw characters on top of tiles
+            placedCharacters.forEach(char => {
+                ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(
+                    char.image,
+                    char.x * tileSize,
+                    char.y * tileSize,
+                    tileSize * 3, // Characters are 3x3 tiles
+                    tileSize * 3
+                );
+
+                // Draw character name
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(char.x * tileSize, char.y * tileSize - 12, 100, 12);
+                ctx.fillStyle = '#00ffff';
+                ctx.font = '10px monospace';
+                ctx.fillText(char.name, char.x * tileSize + 2, char.y * tileSize - 3);
+            });
+
+            // Draw grid overlay
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.lineWidth = 1;
+
+            for (let x = 0; x <= mapWidth; x++) {
+                ctx.beginPath();
+                ctx.moveTo(x * tileSize, 0);
+                ctx.lineTo(x * tileSize, mapHeight * tileSize);
+                ctx.stroke();
+            }
+
+            for (let y = 0; y <= mapHeight; y++) {
+                ctx.beginPath();
+                ctx.moveTo(0, y * tileSize);
+                ctx.lineTo(mapWidth * tileSize, y * tileSize);
+                ctx.stroke();
+            }
+        }
+
+        function updateStats() {
+            let tileCount = 0;
+            mapData.forEach(row => {
+                row.forEach(tile => {
+                    if (tile) tileCount++;
+                });
+            });
+
+            document.getElementById('tile-count').textContent = tileCount;
+            document.getElementById('character-count').textContent = placedCharacters.length;
+
+            const dataSize = JSON.stringify({ tiles: mapData, characters: placedCharacters }).length;
+            document.getElementById('file-size').textContent = (dataSize / 1024).toFixed(2) + ' KB';
+        }
+
+        window.clearMap = function() {
+            if (!confirm('Clear entire map and characters?')) return;
+            placedCharacters = [];
+            initializeMap();
+        };
+
+        window.resizeMap = function() {
+            const newWidth = parseInt(document.getElementById('map-width').value);
+            const newHeight = parseInt(document.getElementById('map-height').value);
+
+            if (newWidth < 10 || newWidth > 200 || newHeight < 10 || newHeight > 200) {
+                alert('Map size must be between 10 and 200 tiles');
+                return;
+            }
+
+            mapWidth = newWidth;
+            mapHeight = newHeight;
+            document.getElementById('grid-size').textContent = `${mapWidth}x${mapHeight}`;
+            initializeMap();
+        };
+
+        window.exportMap = function() {
+            const mapJson = {
+                width: mapWidth,
+                height: mapHeight,
+                tileSize: tileSize,
+                tiles: [],
+                characters: placedCharacters.map(c => ({
+                    x: c.x,
+                    y: c.y,
+                    characterId: c.characterId,
+                    name: c.name
+                }))
+            };
+
+            for (let y = 0; y < mapHeight; y++) {
+                for (let x = 0; x < mapWidth; x++) {
+                    if (mapData[y][x]) {
+                        mapJson.tiles.push({
+                            x,
+                            y,
+                            tilesetId: mapData[y][x].tilesetId,
+                            tileId: mapData[y][x].tileId,
+                            terrainType: mapData[y][x].terrainType
+                        });
+                    }
+                }
+            }
+
+            const json = JSON.stringify(mapJson, null, 2);
+            const blob = new Blob([json], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `map_${Date.now()}.json`;
+            a.click();
+
+            console.log('✓ Map exported with', placedCharacters.length, 'characters');
+        };
+
+        window.importMap = function() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'application/json';
+            input.onchange = (e) => {
+                const file = e.target.files[0];
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const mapJson = JSON.parse(event.target.result);
+                        loadMapFromJson(mapJson);
+                        console.log('✓ Map imported');
+                    } catch (error) {
+                        alert('Failed to import map: ' + error.message);
+                    }
+                };
+                reader.readAsText(file);
+            };
+            input.click();
+        };
+
+        function loadMapFromJson(mapJson) {
+            mapWidth = mapJson.width;
+            mapHeight = mapJson.height;
+            document.getElementById('map-width').value = mapWidth;
+            document.getElementById('map-height').value = mapHeight;
+            document.getElementById('grid-size').textContent = `${mapWidth}x${mapHeight}`;
+
+            initializeMap();
+            placedCharacters = [];
+
+            // Load tiles
+            mapJson.tiles.forEach(({ x, y, tilesetId, tileId, terrainType }) => {
+                const tile = allTiles.find(t => t.tilesetId === tilesetId && t.id === tileId);
+                if (tile && x < mapWidth && y < mapHeight) {
+                    mapData[y][x] = {
+                        tilesetId,
+                        tileId,
+                        terrainType,
+                        position: tile.position,
+                        size: tile.size
+                    };
+                }
+            });
+
+            // Load characters
+            if (mapJson.characters) {
+                mapJson.characters.forEach(({ x, y, characterId, name }) => {
+                    const char = characters.find(c => c.id === characterId);
+                    if (char) {
+                        placedCharacters.push({
+                            x,
+                            y,
+                            characterId,
+                            name,
+                            image: char.image
+                        });
+                    }
+                });
+            }
+
+            renderMap();
+            updateStats();
+            console.log('✓ Map imported with', placedCharacters.length, 'characters');
+        }
+
+        // Find the API server port dynamically
+        async function findApiServer() {
+            const ports = [3001, 3002, 3003, 3004, 3005];
+
+            for (const port of ports) {
+                try {
+                    const response = await fetch(`http://localhost:${port}/health`, {
+                        method: 'GET',
+                        signal: AbortSignal.timeout(500)
+                    });
+                    if (response.ok) {
+                        console.log(`✓ Found API server on port ${port}`);
+                        return `http://localhost:${port}`;
+                    }
+                } catch (e) {
+                    // Port not available, try next
+                }
+            }
+
+            throw new Error('API server not found. Make sure the server is running (npm run dev:all)');
+        }
+
+        window.generateWithAI = async function() {
+            const command = document.getElementById('ai-input').value.trim();
+            if (!command) {
+                alert('Please enter a command');
+                return;
+            }
+
+            document.getElementById('loading').classList.add('active');
+
+            try {
+                // Find API server dynamically
+                const baseUrl = window.location.hostname === 'localhost'
+                    ? await findApiServer()
+                    : '';
+
+                const apiUrl = baseUrl + '/api/map-generate';
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        messages: [{
+                            role: 'user',
+                            content: `You are a map generation assistant. The user has a ${mapWidth}x${mapHeight} tile grid.
+
+Available tile types: road, sidewalk, building, grate, neon-accent, window, roof, vent
+
+User command: "${command}"
+
+IMPORTANT:
+- Return ONLY valid JSON, no markdown, no code blocks, no other text
+- Keep tile count reasonable (max 500 tiles)
+- Use exact format below
+
+{
+  "tiles": [
+    {"x": 0, "y": 0, "type": "road"},
+    {"x": 1, "y": 0, "type": "road"}
+  ],
+  "description": "Brief description"
+}`
+                        }]
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API returned ${response.status}: ${response.statusText}`);
+                }
+
+                // Get structured JSON response (no streaming)
+                const data = await response.json();
+                const content = data.choices[0].message.content;
+
+                console.log('AI Response:', content);
+
+                // Try to parse JSON from response
+                let result;
+                try {
+                    // First try direct parse
+                    result = JSON.parse(content);
+                } catch (e) {
+                    // If that fails, extract JSON from markdown code blocks
+                    const jsonMatch = content.match(/```json\s*([\s\S]*?)\s*```/) ||
+                                     content.match(/```\s*([\s\S]*?)\s*```/) ||
+                                     content.match(/\{[\s\S]*\}/);
+
+                    if (!jsonMatch) {
+                        console.error('Could not find JSON in response:', content);
+                        throw new Error('AI did not return valid JSON. Response: ' + content.substring(0, 200));
+                    }
+
+                    const jsonStr = jsonMatch[1] || jsonMatch[0];
+                    result = JSON.parse(jsonStr);
+                }
+
+                if (!result.tiles || !Array.isArray(result.tiles)) {
+                    throw new Error('Invalid JSON structure: missing tiles array');
+                }
+
+                applyAIGeneration(result);
+
+                document.getElementById('ai-input').value = '';
+                alert(`✓ ${result.description || 'Map generated successfully'}`);
+            } catch (error) {
+                console.error('AI generation failed:', error);
+                alert('AI generation failed: ' + error.message);
+            }
+
+            document.getElementById('loading').classList.remove('active');
+        };
+
+        function applyAIGeneration(result) {
+            console.log('Applying AI generation:', result.description);
+
+            result.tiles.forEach(({ x, y, type }) => {
+                if (x >= 0 && x < mapWidth && y >= 0 && y < mapHeight) {
+                    const tile = allTiles.find(t => t.terrainType === type);
+                    if (tile) {
+                        mapData[y][x] = {
+                            tilesetId: tile.tilesetId,
+                            tileId: tile.id,
+                            terrainType: tile.terrainType,
+                            position: tile.position,
+                            size: tile.size
+                        };
+                    }
+                }
+            });
+
+            renderMap();
+            updateStats();
+        }
+
+        // Initialize on load
+        init();
+    </script>
+</body>
+</html>

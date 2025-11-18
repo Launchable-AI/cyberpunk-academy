@@ -1,0 +1,453 @@
+/**
+ * DialogueBox - JRPG-style dialogue system with typewriter effect
+ */
+export default class DialogueBox {
+    constructor(scene) {
+        this.scene = scene;
+        this.container = null;
+        this.textObject = null;
+        this.portraitImage = null;
+        this.nameText = null;
+
+        this.currentText = '';
+        this.targetText = '';
+        this.textIndex = 0;
+        this.typewriterSpeed = 30;
+        this.typewriterTimer = null;
+        this.isTyping = false;
+        this.isVisible = false;
+
+        // Scrolling
+        this.scrollOffset = 0;
+        this.maxVisibleLines = 4; // Reduced to prevent cutoff
+        this.autoScrolling = true; // Auto-scroll during streaming
+
+        // Callbacks
+        this.onComplete = null;
+
+        this.create();
+    }
+
+    create() {
+        // Size will be calculated dynamically based on camera
+        console.log('Creating dialogue box');
+
+        // Elements will be positioned dynamically in show()
+        const boxX = 0;
+        const boxY = 0;
+
+        // Background box - size will be set dynamically
+        this.bgBox = this.scene.add.rectangle(boxX, boxY, 600, 150, 0x000000, 0.95);
+        this.bgBox.setStrokeStyle(4, 0x00ffff);
+        this.bgBox.setOrigin(0, 0);
+        this.bgBox.setDepth(1001);
+        this.bgBox.setVisible(false);
+
+        // Portrait background
+        this.portraitBg = this.scene.add.rectangle(boxX + 10, boxY + 10, 110, 110, 0x001a1a);
+        this.portraitBg.setStrokeStyle(2, 0xff00ff);
+        this.portraitBg.setOrigin(0, 0);
+        this.portraitBg.setDepth(1002);
+        this.portraitBg.setVisible(false);
+
+        // Portrait image
+        this.portraitImage = this.scene.add.image(boxX + 65, boxY + 65, 'player-walk-south-0');
+        this.portraitImage.setDisplaySize(100, 100);
+        this.portraitImage.setDepth(1003);
+        this.portraitImage.setVisible(false);
+
+        // Name text
+        this.nameText = this.scene.add.text(boxX + 140, boxY + 10, 'HACKER', {
+            font: 'bold 18px monospace',
+            fill: '#00ffff',
+            stroke: '#000000',
+            strokeThickness: 4
+        });
+        this.nameText.setDepth(1003);
+        this.nameText.setVisible(false);
+
+        // Dialogue text (scrollable)
+        this.textObject = this.scene.add.text(boxX + 140, boxY + 40, '', {
+            font: '12px monospace',
+            fill: '#ffffff',
+            wordWrap: { width: 400 },
+            lineSpacing: 6 // More spacing to prevent cutoff
+        });
+        this.textObject.setDepth(1003);
+        this.textObject.setVisible(false);
+
+        // Create mask for text area (prevents overflow)
+        this.textMaskShape = this.scene.make.graphics({ x: 0, y: 0, add: false });
+        this.textMaskShape.fillStyle(0xffffff);
+        this.textMaskShape.fillRect(0, 0, 400, 85);
+        this.textMask = this.textMaskShape.createGeometryMask();
+
+        // Scroll indicators
+        this.scrollUpArrow = this.scene.add.text(0, 0, '▲', {
+            font: 'bold 16px monospace',
+            fill: '#00ffff'
+        });
+        this.scrollUpArrow.setDepth(1003);
+        this.scrollUpArrow.setVisible(false);
+        this.scrollUpArrow.setInteractive({ useHandCursor: true });
+        this.scrollUpArrow.on('pointerdown', () => this.scroll(-1));
+
+        this.scrollDownArrow = this.scene.add.text(0, 0, '▼', {
+            font: 'bold 16px monospace',
+            fill: '#00ffff'
+        });
+        this.scrollDownArrow.setDepth(1003);
+        this.scrollDownArrow.setVisible(false);
+        this.scrollDownArrow.setInteractive({ useHandCursor: true });
+        this.scrollDownArrow.on('pointerdown', () => this.scroll(1));
+
+        // Cyberpunk loading spinner
+        this.loadingSpinner = this.scene.add.graphics();
+        this.loadingSpinner.setDepth(1003);
+        this.loadingSpinner.setVisible(false);
+        this.loadingAngle = 0;
+
+        this.loadingTimer = null;
+
+        // Close button (sticky X in top-right)
+        this.closeButton = this.scene.add.text(0, 0, '✕', {
+            font: 'bold 24px monospace',
+            fill: '#ff0000',
+            backgroundColor: '#330000',
+            padding: { x: 8, y: 4 }
+        });
+        this.closeButton.setOrigin(0.5);
+        this.closeButton.setDepth(1005);
+        this.closeButton.setVisible(false);
+        this.closeButton.setInteractive({ useHandCursor: true });
+        this.closeButton.on('pointerdown', () => {
+            this.hide();
+            if (this.scene.conversationManager) {
+                this.scene.conversationManager.endConversation();
+            }
+        });
+
+        // Store all elements for easy show/hide
+        this.elements = [
+            this.bgBox,
+            this.portraitBg,
+            this.portraitImage,
+            this.nameText,
+            this.textObject,
+            this.scrollUpArrow,
+            this.scrollDownArrow,
+            this.closeButton,
+            this.loadingSpinner
+        ];
+    }
+
+    /**
+     * Show dialogue with typewriter effect
+     * @param {string} text - The text to display
+     * @param {string} characterName - Name of speaking character
+     * @param {string} portraitKey - Texture key for portrait
+     * @param {function} onComplete - Callback when text finishes
+     */
+    show(text, characterName = 'Unknown', portraitKey = 'player-walk-south-0', onComplete = null) {
+        console.log('Showing dialogue:', text.substring(0, 30) + '...');
+
+        this.targetText = text;
+        this.currentText = '';
+        this.textIndex = 0;
+        this.scrollOffset = 0; // Reset scroll
+        this.autoScrolling = true; // Re-enable auto-scroll
+        this.isVisible = true;
+        this.onComplete = onComplete;
+
+        // Responsive size based on viewport
+        const cam = this.scene.cameras.main;
+        const viewportWidth = cam.worldView.width; // Actual visible world width
+        const maxWidth = 600; // Reasonable max
+        const minWidth = 400; // Minimum readable width
+
+        // Use 70% of viewport width, clamped between min and max
+        const width = Math.max(minWidth, Math.min(viewportWidth * 0.7, maxWidth));
+        const height = 140;
+
+        // Position in WORLD space, centered above the player
+        const player = this.scene.player;
+        const boxX = player.x - width / 2;
+        const boxY = player.y - 180;
+
+        console.log('Dialogue:', width, 'x', height, 'Viewport:', viewportWidth);
+
+        // Update box size
+        this.bgBox.setSize(width, height);
+
+        // Update positions - all in world space
+        this.bgBox.setPosition(boxX, boxY);
+        this.bgBox.setScrollFactor(1); // Follow world
+
+        this.portraitBg.setPosition(boxX + 10, boxY + 10);
+        this.portraitBg.setScrollFactor(1);
+
+        this.portraitImage.setPosition(boxX + 65, boxY + 65);
+        this.portraitImage.setScrollFactor(1);
+
+        this.nameText.setPosition(boxX + 140, boxY + 10);
+        this.nameText.setScrollFactor(1);
+
+        this.textObject.setPosition(boxX + 140, boxY + 40);
+        this.textObject.setScrollFactor(1);
+
+        // Update word wrap to fit box
+        const textWidth = width - 160;
+        this.textObject.setWordWrapWidth(textWidth);
+
+        // Update and position mask
+        this.textMaskShape.clear();
+        this.textMaskShape.fillStyle(0xffffff);
+        this.textMaskShape.fillRect(boxX + 140, boxY + 40, textWidth, 85);
+        this.textObject.setMask(this.textMask);
+
+        // Position scroll arrows
+        this.scrollUpArrow.setPosition(boxX + width - 20, boxY + 40);
+        this.scrollUpArrow.setScrollFactor(1);
+
+        this.scrollDownArrow.setPosition(boxX + width - 20, boxY + height - 50);
+        this.scrollDownArrow.setScrollFactor(1);
+
+        // Position loading spinner
+        this.loadingSpinnerX = boxX + 200;
+        this.loadingSpinnerY = boxY + 75;
+
+        // Position close button (X) in top-right corner
+        this.closeButton.setPosition(boxX + width - 15, boxY + 15);
+        this.closeButton.setScrollFactor(1);
+
+        // Update name and portrait
+        this.nameText.setText(characterName.toUpperCase());
+
+        // Try to set portrait
+        try {
+            this.portraitImage.setTexture(portraitKey);
+            // Force resize to 100x100 (HD portraits are much larger)
+            this.portraitImage.setDisplaySize(100, 100);
+        } catch (e) {
+            console.warn('Portrait texture not found:', portraitKey);
+            this.portraitImage.setTexture('player-walk-south-0');
+            this.portraitImage.setDisplaySize(100, 100);
+        }
+
+        // Show all elements except special ones
+        this.elements.forEach(el => {
+            if (el === this.closeButton || el === this.loadingSpinner) {
+                el.setVisible(false);
+            } else {
+                el.setVisible(true);
+            }
+        });
+
+        console.log('Dialogue box shown, elements visible');
+
+        // Start typewriter effect
+        this.startTypewriter();
+    }
+
+    startTypewriter() {
+        this.isTyping = true;
+
+        if (this.typewriterTimer) {
+            this.typewriterTimer.remove();
+        }
+
+        this.typewriterTimer = this.scene.time.addEvent({
+            delay: this.typewriterSpeed,
+            callback: () => {
+                if (this.textIndex < this.targetText.length) {
+                    this.currentText += this.targetText[this.textIndex];
+                    this.updateTextDisplay();
+                    this.textIndex++;
+                } else {
+                    this.finishTypewriter();
+                }
+            },
+            loop: true
+        });
+    }
+
+    /**
+     * Scroll text up/down
+     */
+    scroll(direction) {
+        const lines = this.textObject.getWrappedText(this.currentText);
+        const maxScroll = Math.max(0, lines.length - this.maxVisibleLines);
+
+        this.scrollOffset = Math.max(0, Math.min(maxScroll, this.scrollOffset + direction));
+        this.updateTextDisplay();
+
+        console.log('Scrolled to offset:', this.scrollOffset, '/', maxScroll);
+    }
+
+    /**
+     * Update text with scrolling
+     */
+    updateTextDisplay() {
+        const lines = this.textObject.getWrappedText(this.currentText);
+        const maxScroll = Math.max(0, lines.length - this.maxVisibleLines);
+
+        // Clamp scroll offset to valid range
+        this.scrollOffset = Math.max(0, Math.min(maxScroll, this.scrollOffset));
+
+        if (lines.length > this.maxVisibleLines) {
+            // Show lines based on scroll offset
+            const startLine = this.scrollOffset;
+            const endLine = startLine + this.maxVisibleLines;
+            const visibleLines = lines.slice(startLine, endLine);
+            this.textObject.setText(visibleLines.join('\n'));
+
+            // Always show both arrows when there's scrollable content
+            this.scrollUpArrow.setVisible(this.scrollOffset > 0);
+            this.scrollDownArrow.setVisible(this.scrollOffset < maxScroll);
+        } else {
+            // Short text - show all
+            this.textObject.setText(this.currentText);
+            this.scrollUpArrow.setVisible(false);
+            this.scrollDownArrow.setVisible(false);
+        }
+    }
+
+    /**
+     * Show cyberpunk loading spinner
+     */
+    showLoading() {
+        this.loadingSpinner.setVisible(true);
+        this.textObject.setVisible(false);
+        this.loadingAngle = 0;
+
+        // Animate cyberpunk spinner
+        this.loadingTimer = this.scene.time.addEvent({
+            delay: 50,
+            callback: () => {
+                this.loadingAngle += 15;
+                this.drawCyberpunkSpinner();
+            },
+            loop: true
+        });
+    }
+
+    /**
+     * Draw cyberpunk-themed loading spinner
+     */
+    drawCyberpunkSpinner() {
+        this.loadingSpinner.clear();
+
+        const x = this.loadingSpinnerX;
+        const y = this.loadingSpinnerY;
+        const radius = 20;
+
+        // Outer ring
+        this.loadingSpinner.lineStyle(3, 0x00ffff, 0.8);
+        this.loadingSpinner.beginPath();
+        this.loadingSpinner.arc(x, y, radius,
+            Phaser.Math.DegToRad(this.loadingAngle),
+            Phaser.Math.DegToRad(this.loadingAngle + 270));
+        this.loadingSpinner.strokePath();
+
+        // Inner ring (counter-rotating)
+        this.loadingSpinner.lineStyle(2, 0xff00ff, 0.6);
+        this.loadingSpinner.beginPath();
+        this.loadingSpinner.arc(x, y, radius - 8,
+            Phaser.Math.DegToRad(-this.loadingAngle * 1.5),
+            Phaser.Math.DegToRad(-this.loadingAngle * 1.5 + 180));
+        this.loadingSpinner.strokePath();
+
+        // Center dot
+        this.loadingSpinner.fillStyle(0x00ffff, 1);
+        this.loadingSpinner.fillCircle(x, y, 3);
+
+        // Data "particles"
+        for (let i = 0; i < 3; i++) {
+            const angle = this.loadingAngle + (i * 120);
+            const particleX = x + Math.cos(Phaser.Math.DegToRad(angle)) * (radius + 5);
+            const particleY = y + Math.sin(Phaser.Math.DegToRad(angle)) * (radius + 5);
+            this.loadingSpinner.fillStyle(0x00ff00, 0.8);
+            this.loadingSpinner.fillCircle(particleX, particleY, 2);
+        }
+    }
+
+    /**
+     * Hide loading indicator
+     */
+    hideLoading() {
+        this.loadingSpinner.setVisible(false);
+        this.textObject.setVisible(true);
+
+        if (this.loadingTimer) {
+            this.loadingTimer.remove();
+            this.loadingTimer = null;
+        }
+    }
+
+    /**
+     * Append text in real-time (for streaming)
+     */
+    appendText(text) {
+        // Hide loading on first character
+        if (this.currentText.length === 0) {
+            this.hideLoading();
+        }
+
+        this.currentText += text;
+        this.targetText = this.currentText;
+        this.textIndex = this.currentText.length;
+
+        // NO auto-scroll - stay at current position
+        // User can scroll down manually if needed
+
+        this.updateTextDisplay();
+    }
+
+    finishTypewriter() {
+        this.isTyping = false;
+        this.hideLoading();
+        this.closeButton.setVisible(true);
+
+        if (this.typewriterTimer) {
+            this.typewriterTimer.remove();
+        }
+
+        // Show full text immediately
+        this.currentText = this.targetText;
+        this.textObject.setText(this.currentText);
+    }
+
+    /**
+     * Speed up or skip typewriter effect
+     */
+    speedUp() {
+        if (this.isTyping) {
+            // Complete text immediately
+            this.finishTypewriter();
+        } else if (this.isVisible) {
+            // Close dialogue
+            this.hide();
+        }
+    }
+
+    hide() {
+        console.log('DialogueBox: hiding');
+        this.elements.forEach(el => el.setVisible(false));
+        this.isVisible = false;
+
+        if (this.typewriterTimer) {
+            this.typewriterTimer.remove();
+        }
+
+        const callback = this.onComplete;
+        this.onComplete = null; // Clear callback
+
+        if (callback) {
+            callback();
+        }
+    }
+
+    isActive() {
+        return this.isVisible;
+    }
+}

@@ -1,0 +1,33 @@
+{
+  "name": "hacker_academy",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "dev:server": "node server/index.js",
+    "dev:all": "concurrently \"npm run dev\" \"npm run dev:server\"",
+    "build": "vite build",
+    "preview": "vite preview",
+    "server": "node server/index.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "A cyberpunk 2D top-down RPG",
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "netlify-cli": "^23.11.0",
+    "phaser": "^3.90.0",
+    "vite": "^6.4.1"
+  },
+  "dependencies": {
+    "@openrouter/sdk": "^0.1.11",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "get-port": "^7.1.0",
+    "replicate": "^1.4.0",
+    "simplex-noise": "^4.0.3"
+  }
+}

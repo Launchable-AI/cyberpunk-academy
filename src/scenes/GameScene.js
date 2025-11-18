@@ -1,0 +1,651 @@
+import Phaser from 'phaser';
+import AssetManager from '../AssetManager.js';
+import WangTilesetLoader from '../WangTilesetLoader.js';
+import CityGenerator from '../CityGenerator.js';
+import NeonEffects from '../effects/NeonEffects.js';
+import DialogueBox from '../ui/DialogueBox.js';
+import TextInput from '../ui/TextInput.js';
+import ConversationHistoryUI from '../ui/ConversationHistoryUI.js';
+import ConversationManager from '../systems/ConversationManager.js';
+import QuestManager from '../systems/QuestManager.js';
+import HUD from '../ui/HUD.js';
+import QuestUI from '../ui/QuestUI.js';
+import AdminPanel from '../ui/AdminPanel.js';
+import { TileExtractor } from '../systems/TileExtractor.js';
+import { TilesetRegistry } from '../systems/TilesetRegistry.js';
+import { ChunkManager } from '../systems/ChunkManager.js';
+
+export default class GameScene extends Phaser.Scene {
+    constructor() {
+        super({ key: 'GameScene' });
+        this.player = null;
+        this.cursors = null;
+        this.keys = null;
+        this.npcs = [];
+        this.playerSpeed = 150;
+        this.playerAngle = 90; // Start facing south
+        this.dialogueBox = null;
+        this.textInput = null;
+        this.conversationHistoryUI = null;
+        this.conversationManager = null;
+        this.questManager = null;
+        this.hud = null;
+        this.questUI = null;
+        this.adminPanel = null;
+        this.nearbyNPC = null;
+
+        // Procedural map generation
+        this.tileExtractor = null;
+        this.tilesetRegistry = null;
+        this.chunkManager = null;
+        this.useProceduralMap = true; // Toggle: true = procedural, false = original Wang tileset
+    }
+
+    preload() {
+        // Create asset manager and load all assets
+        this.assetManager = new AssetManager(this);
+        this.assetManager.loadAssets();
+
+        // Load generated tilesets for procedural map
+        this.loadProceduralTilesets();
+
+        // Add load error handler
+        this.load.on('loaderror', (file) => {
+            console.error('Failed to load:', file.key, file.src);
+        });
+
+        this.load.on('complete', () => {
+            console.log('All assets loaded successfully');
+        });
+    }
+
+    loadProceduralTilesets() {
+        const tilesetIds = [
+            'cyberpunk-streets-v1',
+            'cyberpunk-buildings-v1',
+            'seamless-asphalt-v1',
+            'street-objects-v1'
+        ];
+
+        tilesetIds.forEach(id => {
+            // Load tileset image
+            this.load.image(
+                `tileset-${id}`,
+                `assets/tilesets/generated/${id}.png`
+            );
+
+            // Load tileset metadata
+            this.load.json(
+                `tileset-meta-${id}`,
+                `assets/tilesets/generated/${id}.json`
+            );
+        });
+
+        console.log('Loading procedural tilesets...');
+    }
+
+    async create() {
+        // Create animations
+        this.assetManager.createPlayerAnimations();
+        this.assetManager.createNPCAnimations();
+
+        // Create the game world
+        await this.createWorld();
+        this.createPlayer();
+        this.createNPCs();
+        this.createObjects();
+
+        // Create quest system
+        this.questManager = new QuestManager(this);
+
+        // Create dialogue system with text input and history
+        this.dialogueBox = new DialogueBox(this);
+        this.textInput = new TextInput(this, 0, 0);
+        this.conversationHistoryUI = new ConversationHistoryUI(this);
+        this.conversationManager = new ConversationManager(
+            this,
+            this.dialogueBox,
+            this.textInput,
+            this.conversationHistoryUI,
+            this.questManager
+        );
+
+        // Create HUD, Quest UI, and Admin Panel
+        this.hud = new HUD(this);
+        this.questUI = new QuestUI(this, this.questManager);
+        this.adminPanel = new AdminPanel(this, this.conversationManager, this.questManager);
+
+        // Setup controls
+        this.setupControls();
+
+        // Setup camera - zoom in more to see details
+        this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+        this.cameras.main.setZoom(2.5);
+
+        // Add cyberpunk atmosphere
+        this.createAtmosphere();
+
+        // Add UI
+        this.createUI();
+    }
+
+    showVictory() {
+        // Victory screen
+        const victoryText = this.add.text(
+            this.player.x,
+            this.player.y - 150,
+            '🎉 MISSION COMPLETE! 🎉\n\nThe Neon Liberty Protocol is active!\nThe free internet is saved!\n\n[ Press R to continue ]',
+            {
+                font: 'bold 20px monospace',
+                fill: '#00ff00',
+                stroke: '#000000',
+                strokeThickness: 4,
+                align: 'center'
+            }
+        );
+        victoryText.setOrigin(0.5);
+        victoryText.setDepth(2000);
+
+        // Victory background
+        const victoryBg = this.add.rectangle(
+            this.player.x,
+            this.player.y - 150,
+            800,
+            250,
+            0x000000,
+            0.95
+        );
+        victoryBg.setStrokeStyle(5, 0x00ff00);
+        victoryBg.setDepth(1999);
+
+        console.log('🎉 QUEST COMPLETE! Player solved the mystery!');
+    }
+
+    async createWorld() {
+        if (this.useProceduralMap) {
+            // Initialize procedural map system
+            await this.initProceduralMap();
+        } else {
+            // Use original Wang tileset system
+            const worldWidth = 80;
+            const worldHeight = 60;
+            this.physics.world.setBounds(0, 0, worldWidth * 16, worldHeight * 16);
+
+            const wangLoader = new WangTilesetLoader(this, 'street-tileset', 'tileset-metadata');
+            const terrainMap = CityGenerator.generateSimpleIntersection(worldWidth, worldHeight);
+            this.tilemap = wangLoader.renderTilemap(worldWidth, worldHeight, terrainMap);
+        }
+    }
+
+    async initProceduralMap() {
+        console.log('Initializing procedural map system...');
+
+        // Create tile extractor
+        this.tileExtractor = new TileExtractor(this);
+
+        // Create tileset registry
+        this.tilesetRegistry = new TilesetRegistry();
+
+        // Process and register tilesets
+        const tilesetIds = [
+            'cyberpunk-streets-v1',
+            'cyberpunk-buildings-v1'
+        ];
+
+        for (const id of tilesetIds) {
+            try {
+                const tileset = await this.tileExtractor.processTileset(id);
+                this.tilesetRegistry.registerTileset(tileset);
+            } catch (error) {
+                console.error(`Failed to process tileset ${id}:`, error);
+            }
+        }
+
+        // Log registry stats
+        console.log('Tileset Registry:', this.tilesetRegistry.getStats());
+
+        // Create chunk manager
+        this.chunkManager = new ChunkManager(this, {
+            chunkSize: 32,
+            tileSize: 16,
+            viewDistance: 2,
+            seed: 12345,
+            tilesetRegistry: this.tilesetRegistry
+        });
+
+        // Pre-generate entire world (2x2 chunks = 64x64 tiles = 1024x1024 pixels)
+        const worldChunks = 2;
+        this.chunkManager.generateWorld(worldChunks, worldChunks);
+
+        // Set world bounds to match generated world
+        const worldPixelSize = worldChunks * 32 * 16; // chunks * chunkSize * tileSize
+        this.physics.world.setBounds(0, 0, worldPixelSize, worldPixelSize);
+
+        console.log('✓ Procedural map system initialized');
+        console.log(`  World size: ${worldPixelSize}x${worldPixelSize} pixels`);
+    }
+
+    createPlayer() {
+        // Start player in center of map
+        const startX = this.useProceduralMap ? 512 : 640; // Center of procedural map (1024/2)
+        const startY = this.useProceduralMap ? 512 : 480;
+
+        // Create player with first frame of walking animation
+        this.player = this.physics.add.sprite(startX, startY, 'player-walk-south-0');
+        this.player.setCollideWorldBounds(true);
+        this.player.setDepth(10);
+
+        // Store player direction
+        this.player.currentDirection = 'south';
+    }
+
+    createNPCs() {
+        // Create the 4 unique mystery quest NPCs
+        const questNPCs = [
+            {
+                x: 300, y: 250,
+                key: 'char-zara', // Unique Zara sprite
+                dir: 'south',
+                vx: 0, vy: 15,
+                type: 'zara-hacker',
+                name: 'Zara Chen'
+            },
+            {
+                x: 800, y: 350,
+                key: 'char-marcus', // Unique Marcus sprite
+                dir: 'west',
+                vx: 20, vy: 0,
+                type: 'marcus-corporate',
+                name: 'Marcus Gray'
+            },
+            {
+                x: 550, y: 600,
+                key: 'char-kai', // Unique Kai sprite
+                dir: 'south',
+                vx: 0, vy: 0,
+                type: 'kai-vendor',
+                name: 'Kai Rodriguez'
+            },
+            {
+                x: 950, y: 450,
+                key: 'char-echo', // Unique Echo sprite
+                dir: 'south',
+                vx: 0, vy: 0,
+                type: 'echo-netrunner',
+                name: 'Dr. Echo'
+            }
+        ];
+
+        questNPCs.forEach(pos => {
+            const npc = this.physics.add.sprite(pos.x, pos.y, `${pos.key}-${pos.dir}`);
+            npc.setDepth(9);
+            npc.setCollideWorldBounds(true); // Keep NPCs on map
+            npc.body.setVelocity(pos.vx, pos.vy);
+            npc.characterKey = pos.key;
+            npc.npcType = pos.type;
+            npc.npcName = pos.name;
+            this.npcs.push(npc);
+        });
+    }
+
+    createObjects() {
+        // Only create objects if using original (non-procedural) map
+        if (!this.useProceduralMap) {
+            this.createCityBlocks();
+            this.createStreetMarkers();
+        }
+
+        console.log('City objects created');
+    }
+
+    createCityBlocks() {
+        // Create organized city blocks
+        // Main building blocks on sidewalk areas
+
+        // Top-left block
+        this.placeBuilding(200, 150);
+        this.placeBuilding(350, 150);
+
+        // Top-right block
+        this.placeBuilding(900, 150);
+        this.placeBuilding(1050, 150);
+
+        // Bottom-left block
+        this.placeBuilding(200, 700);
+        this.placeBuilding(350, 700);
+
+        // Bottom-right block
+        this.placeBuilding(900, 700);
+        this.placeBuilding(1050, 700);
+
+        // Mid blocks
+        this.placeBuilding(200, 400);
+        this.placeBuilding(900, 400);
+    }
+
+    placeBuilding(x, y) {
+        const building = this.add.image(x, y, 'obj-building-tall');
+        building.setDepth(4);
+
+        // Add a pink neon billboard on some buildings
+        if (Math.random() > 0.5) {
+            const sign = this.add.image(x + 20, y - 20, 'obj-neon-billboard');
+            sign.setDepth(7);
+            sign.setTint(0xff44ff);
+            sign.setScale(0.7);
+        }
+    }
+
+    createStreetMarkers() {
+        // Draw visible street lines to make streets recognizable
+        const graphics = this.add.graphics();
+        graphics.setDepth(2);
+
+        // Main horizontal street
+        graphics.lineStyle(2, 0xffff00, 0.6); // Yellow center line
+        for (let x = 0; x < 1280; x += 40) {
+            graphics.lineBetween(x, 480, x + 20, 480);
+        }
+
+        // Vertical street
+        graphics.lineStyle(2, 0xffff00, 0.6);
+        for (let y = 0; y < 960; y += 40) {
+            graphics.lineBetween(640, y, 640, y + 20);
+        }
+    }
+
+
+    createAtmosphere() {
+        // Dark night overlay (simplified)
+        const overlay = this.add.rectangle(
+            this.cameras.main.width / 2,
+            this.cameras.main.height / 2,
+            this.cameras.main.width * 4,
+            this.cameras.main.height * 4,
+            0x0a0a1a,
+            0.3
+        );
+        overlay.setScrollFactor(0);
+        overlay.setDepth(100);
+
+        console.log('Atmosphere created');
+    }
+
+    createUI() {
+        // Add game title
+        const title = this.add.text(10, 10, 'HACKER ACADEMY', {
+            font: 'bold 20px monospace',
+            fill: '#00ffff',
+            stroke: '#000000',
+            strokeThickness: 4
+        });
+        title.setScrollFactor(0);
+        title.setDepth(101);
+
+        // Sticky admin button (bottom-right, WORLD space so it moves with player)
+        this.adminBtn = this.add.rectangle(
+            this.player.x + 250,
+            this.player.y + 180,
+            100,
+            40,
+            0xff00ff,
+            0.95
+        );
+        this.adminBtn.setStrokeStyle(3, 0xffffff);
+        this.adminBtn.setDepth(5000);
+        this.adminBtn.setInteractive({ useHandCursor: true });
+
+        this.adminBtnText = this.add.text(
+            this.player.x + 250,
+            this.player.y + 180,
+            'ADMIN',
+            {
+                font: 'bold 14px monospace',
+                fill: '#ffffff'
+            }
+        );
+        this.adminBtnText.setOrigin(0.5);
+        this.adminBtnText.setDepth(5001);
+
+        this.adminBtn.on('pointerdown', () => {
+            console.log('Admin button clicked!');
+            if (this.adminPanel) {
+                this.adminPanel.toggle();
+            }
+        });
+
+        // Add controls hint
+        const controls = this.add.text(10, 40, 'WASD: Move | SHIFT: Run | SPACE: Talk', {
+            font: '12px monospace',
+            fill: '#ffffff',
+            stroke: '#000000',
+            strokeThickness: 2
+        });
+        controls.setScrollFactor(0);
+        controls.setDepth(101);
+
+        // Interaction prompt (shows when near NPC)
+        this.interactionPrompt = this.add.text(
+            this.cameras.main.width / 2,
+            this.cameras.main.height - 200,
+            '',
+            {
+                font: 'bold 14px monospace',
+                fill: '#00ffff',
+                stroke: '#000000',
+                strokeThickness: 3,
+                align: 'center'
+            }
+        );
+        this.interactionPrompt.setOrigin(0.5);
+        this.interactionPrompt.setScrollFactor(0);
+        this.interactionPrompt.setDepth(102);
+        this.interactionPrompt.setVisible(false);
+    }
+
+    setupControls() {
+        // Arrow keys
+        this.cursors = this.input.keyboard.createCursorKeys();
+
+        // WASD keys
+        this.keys = {
+            w: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+            a: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
+            s: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
+            d: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+            space: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
+            e: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E),
+            enter: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER),
+            shift: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT)
+        };
+
+        // Handle interaction keys
+        this.keys.space.on('down', () => this.handleInteraction());
+        this.keys.e.on('down', () => this.handleInteraction());
+        this.keys.enter.on('down', () => this.handleInteraction());
+    }
+
+    handleInteraction() {
+        console.log('Interaction pressed');
+
+        if (this.conversationManager.isActive()) {
+            // In conversation - speed up current dialogue
+            if (this.dialogueBox.isActive()) {
+                this.dialogueBox.speedUp();
+            }
+        } else if (this.nearbyNPC) {
+            // Start new conversation
+            this.conversationManager.startConversation(this.nearbyNPC);
+        }
+    }
+
+    update(time, delta) {
+        if (!this.player) return;
+
+        // Don't move if dialogue is active
+        if (!this.dialogueBox.isActive()) {
+            this.handlePlayerMovement();
+        }
+
+        // Update NPC AI
+        this.updateNPCs();
+
+        // Check for nearby NPCs
+        this.checkNPCProximity();
+    }
+
+    checkNPCProximity() {
+        // Safety check
+        if (!this.interactionPrompt) return;
+
+        const interactionDistance = 80;
+        this.nearbyNPC = null;
+
+        for (let npc of this.npcs) {
+            const distance = Phaser.Math.Distance.Between(
+                this.player.x, this.player.y,
+                npc.x, npc.y
+            );
+
+            if (distance < interactionDistance) {
+                this.nearbyNPC = npc;
+                this.interactionPrompt.setText(`[SPACE] Talk to ${npc.npcName || 'NPC'}`);
+                this.interactionPrompt.setVisible(true);
+                return;
+            }
+        }
+
+        this.interactionPrompt.setVisible(false);
+    }
+
+    handlePlayerMovement() {
+        // Don't process movement if in conversation
+        if (this.conversationManager && this.conversationManager.isActive()) {
+            this.player.setVelocity(0, 0);
+            return;
+        }
+
+        // Safety check
+        if (!this.cursors || !this.keys) return;
+
+        let velocityX = 0;
+        let velocityY = 0;
+
+        // Check input
+        if (this.cursors.left.isDown || this.keys.a.isDown) {
+            velocityX = -this.playerSpeed;
+        } else if (this.cursors.right.isDown || this.keys.d.isDown) {
+            velocityX = this.playerSpeed;
+        }
+
+        if (this.cursors.up.isDown || this.keys.w.isDown) {
+            velocityY = -this.playerSpeed;
+        } else if (this.cursors.down.isDown || this.keys.s.isDown) {
+            velocityY = this.playerSpeed;
+        }
+
+        // Triple speed when holding shift (RUN)
+        const speedMultiplier = this.keys.shift.isDown ? 3 : 1;
+
+        // Normalize diagonal movement first
+        if (velocityX !== 0 && velocityY !== 0) {
+            velocityX *= 0.707;
+            velocityY *= 0.707;
+        }
+
+        // Apply velocity with speed multiplier
+        this.player.setVelocity(
+            velocityX * speedMultiplier,
+            velocityY * speedMultiplier
+        );
+
+        // Update player animation based on movement direction
+        if (velocityX !== 0 || velocityY !== 0) {
+            const angle = Phaser.Math.Angle.Between(0, 0, velocityX, velocityY);
+            const degrees = Phaser.Math.RadToDeg(angle);
+            this.playerAngle = degrees;
+
+            // Get direction for animation
+            const direction = this.getDirectionFromAngle(degrees);
+            const animKey = `player-walk-${direction}`;
+
+            // Play walking animation if not already playing
+            if (this.player.anims.currentAnim?.key !== animKey) {
+                this.player.play(animKey);
+            }
+        } else {
+            // Stop animation when idle
+            this.player.anims.stop();
+            // Show first frame of current direction
+            const direction = this.getDirectionFromAngle(this.playerAngle);
+            this.player.setTexture(`player-walk-${direction}-0`);
+        }
+    }
+
+    getDirectionFromAngle(angle) {
+        // Normalize angle to 0-360
+        angle = ((angle % 360) + 360) % 360;
+
+        // Map angles to directions (8-directional)
+        const directionMap = [
+            { min: 337.5, max: 360, dir: 'east' },
+            { min: 0, max: 22.5, dir: 'east' },
+            { min: 22.5, max: 67.5, dir: 'south-east' },
+            { min: 67.5, max: 112.5, dir: 'south' },
+            { min: 112.5, max: 157.5, dir: 'south-west' },
+            { min: 157.5, max: 202.5, dir: 'west' },
+            { min: 202.5, max: 247.5, dir: 'north-west' },
+            { min: 247.5, max: 292.5, dir: 'north' },
+            { min: 292.5, max: 337.5, dir: 'north-east' }
+        ];
+
+        return directionMap.find(d => angle >= d.min && angle < d.max)?.dir || 'south';
+    }
+
+    updateNPCs() {
+        this.npcs.forEach(npc => {
+            // Simple wandering behavior for moving NPCs
+            if (npc.body && (npc.body.velocity.x !== 0 || npc.body.velocity.y !== 0)) {
+                const angle = Phaser.Math.Angle.Between(
+                    0, 0,
+                    npc.body.velocity.x,
+                    npc.body.velocity.y
+                );
+                const degrees = Phaser.Math.RadToDeg(angle);
+                const direction = this.getDirectionFromAngle(degrees);
+
+                // Try to use animations for corporate workers
+                if (npc.characterKey === 'npc-corporate') {
+                    // Corporate worker has 4 animations: west, south, south-west, north-west
+                    const availableDirections = ['west', 'south', 'south-west', 'north-west'];
+                    if (availableDirections.includes(direction)) {
+                        const animKey = `npc-corporate-walk-${direction}`;
+                        if (npc.anims.currentAnim?.key !== animKey) {
+                            npc.play(animKey);
+                        }
+                    } else {
+                        // Fallback to static texture for directions without animation
+                        const textureKey = this.assetManager.getDirectionTexture(npc.characterKey, degrees);
+                        if (npc.texture.key !== textureKey) {
+                            npc.setTexture(textureKey);
+                        }
+                    }
+                } else {
+                    // Other NPCs use static textures
+                    const textureKey = this.assetManager.getDirectionTexture(npc.characterKey, degrees);
+                    if (npc.texture.key !== textureKey) {
+                        npc.setTexture(textureKey);
+                    }
+                }
+
+                // Randomly change direction occasionally
+                if (Phaser.Math.Between(0, 200) === 0) {
+                    npc.body.setVelocity(
+                        Phaser.Math.Between(-30, 30),
+                        Phaser.Math.Between(-30, 30)
+                    );
+                }
+            }
+        });
+    }
+}

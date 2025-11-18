@@ -1,0 +1,210 @@
+/**
+ * Hacker Academy Backend Server
+ * Handles LLM API calls with streaming responses
+ * Can run locally or deploy to AWS
+ */
+
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import getPort from 'get-port';
+
+// Load environment variables
+dotenv.config({ path: '.env.local' });
+
+const app = express();
+const PREFERRED_PORT = parseInt(process.env.PORT || '3001');
+
+// Middleware
+app.use(cors({
+    origin: [
+        'http://localhost:5173',
+        'http://localhost:5174',
+        'http://localhost:3000',
+        process.env.FRONTEND_URL
+    ].filter(Boolean),
+    credentials: true
+}));
+app.use(express.json());
+
+// Health check
+app.get('/health', (req, res) => {
+    res.json({ status: 'ok', service: 'hacker-academy-api' });
+});
+
+/**
+ * Chat endpoint with SSE streaming
+ */
+app.post('/api/chat', async (req, res) => {
+    const { messages, characterData, questContext } = req.body;
+
+    // Validate input
+    if (!messages || !Array.isArray(messages)) {
+        return res.status(400).json({ error: 'Invalid request: messages required' });
+    }
+
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    if (!apiKey) {
+        return res.status(500).json({ error: 'API key not configured' });
+    }
+
+    try {
+        // Handle models without system message support (like Gemma)
+        let processedMessages = messages;
+        const hasSystemMessage = messages[0]?.role === 'system';
+
+        if (hasSystemMessage) {
+            const systemContent = messages[0].content;
+            const restMessages = messages.slice(1);
+
+            // Prepend system context to first user message
+            if (restMessages.length > 0 && restMessages[restMessages.length - 1].role === 'user') {
+                const userMessages = restMessages.filter(m => m.role === 'user');
+                const lastUserMsg = userMessages[userMessages.length - 1];
+                const lastUserIndex = restMessages.lastIndexOf(lastUserMsg);
+
+                processedMessages = [
+                    ...restMessages.slice(0, lastUserIndex),
+                    {
+                        role: 'user',
+                        content: `[You are roleplaying as: ${systemContent}]\n\nUser: ${lastUserMsg.content}`
+                    }
+                ];
+            } else {
+                processedMessages = restMessages;
+            }
+        }
+
+        // Set SSE headers
+        res.setHeader('Content-Type', 'text/event-stream');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Connection', 'keep-alive');
+        res.setHeader('X-Accel-Buffering', 'no');
+
+        // Call OpenRouter with streaming
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${apiKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: process.env.OPENROUTER_MODEL || 'x-ai/grok-4-fast',
+                messages: processedMessages, // Use processed messages without system role
+                max_tokens: 200,
+                temperature: 0.85,
+                stream: true
+            })
+        });
+
+        if (!response.ok) {
+            const error = await response.text();
+            console.error('OpenRouter error:', error);
+            res.write(`data: ${JSON.stringify({ error: 'API error' })}\n\n`);
+            res.end();
+            return;
+        }
+
+        // Stream the response to client
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+
+                if (done) {
+                    res.write('data: [DONE]\n\n');
+                    res.end();
+                    break;
+                }
+
+                // Decode and forward chunk
+                const chunk = decoder.decode(value, { stream: true });
+                res.write(chunk); // Forward SSE data as-is
+
+                // Flush immediately for streaming
+                if (res.flush) res.flush();
+            }
+        } catch (streamError) {
+            console.error('Stream error:', streamError);
+            res.end();
+        }
+
+    } catch (error) {
+        console.error('Chat endpoint error:', error);
+        if (!res.headersSent) {
+            res.status(500).json({ error: 'Internal server error', details: error.message });
+        } else {
+            res.end();
+        }
+    }
+});
+
+/**
+ * Map generation endpoint - returns structured JSON (no streaming)
+ */
+app.post('/api/map-generate', async (req, res) => {
+    const { messages } = req.body;
+
+    if (!messages || !Array.isArray(messages)) {
+        return res.status(400).json({ error: 'Invalid request: messages required' });
+    }
+
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    if (!apiKey) {
+        return res.status(500).json({ error: 'API key not configured' });
+    }
+
+    try {
+        // Call OpenRouter WITHOUT streaming for structured output
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${apiKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: process.env.OPENROUTER_MODEL || 'anthropic/claude-3.5-sonnet',
+                messages: messages,
+                max_tokens: 2000,
+                temperature: 0.3,
+                stream: false
+            })
+        });
+
+        if (!response.ok) {
+            const error = await response.text();
+            console.error('OpenRouter error:', error);
+            return res.status(500).json({ error: 'API error', details: error });
+        }
+
+        const data = await response.json();
+        return res.json(data);
+
+    } catch (error) {
+        console.error('Map generation error:', error);
+        return res.status(500).json({ error: 'Internal server error', details: error.message });
+    }
+});
+
+// Start server with dynamic port selection
+async function startServer() {
+    // Find available port (prefer 3001, but use next available if taken)
+    const PORT = await getPort({ port: [PREFERRED_PORT, 3002, 3003, 3004, 3005] });
+
+    app.listen(PORT, () => {
+        console.log('═══════════════════════════════════════');
+        console.log(`🚀 Hacker Academy API`);
+        console.log('═══════════════════════════════════════');
+        console.log(`   Port: ${PORT}`);
+        console.log(`   Health: http://localhost:${PORT}/health`);
+        console.log(`   Chat: http://localhost:${PORT}/api/chat`);
+        console.log('');
+        console.log(`   ⚠️  Update frontend if not using 3001:`);
+        console.log(`   export VITE_API_URL=http://localhost:${PORT}/api/chat`);
+        console.log('═══════════════════════════════════════');
+    });
+}
+
+startServer().catch(console.error);

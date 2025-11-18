@@ -1,0 +1,16 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[build.environment]
+  NODE_VERSION = "18"
+
+# Environment variables (set in Netlify dashboard)
+# OPENROUTER_API_KEY = "sk-or-v1-..."
+# REPLICATE_API_KEY = "r8_..." (if generating portraits on deploy)

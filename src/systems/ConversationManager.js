@@ -1,0 +1,368 @@
+import DialogueData from '../data/DialogueData.js';
+import OpenRouterService from '../services/OpenRouterService.js';
+import ConversationHistory from './ConversationHistory.js';
+import { MysteryData } from '../data/MysteryQuest.js';
+
+/**
+ * ConversationManager - Handles turn-based conversations
+ * Integrated with quest system and LLM
+ */
+export default class ConversationManager {
+    constructor(scene, dialogueBox, textInput, conversationHistoryUI, questManager) {
+        this.scene = scene;
+        this.dialogueBox = dialogueBox;
+        this.textInput = textInput;
+        this.conversationHistoryUI = conversationHistoryUI;
+        this.questManager = questManager;
+
+        this.currentNPC = null;
+        this.currentCharacterData = null;
+        this.conversationActive = false;
+        this.turnCount = 0;
+        this.aiMode = true; // Default to AI mode ON
+
+        // Conversation persistence
+        this.conversationHistory = new ConversationHistory();
+
+        // Initialize OpenRouter
+        this.openRouter = null;
+        this.initializeOpenRouter();
+    }
+
+    initializeOpenRouter() {
+        // OpenRouter now uses secure Netlify function - no client-side API key needed!
+        this.openRouter = new OpenRouterService();
+        console.log('✓ OpenRouter initialized (via Netlify function)');
+    }
+
+    setAIMode(enabled) {
+        this.aiMode = enabled && this.openRouter !== null;
+        console.log('Conversation AI mode:', this.aiMode);
+    }
+
+    /**
+     * Start a conversation with an NPC
+     */
+    startConversation(npc) {
+        this.currentNPC = npc;
+        this.currentCharacterData = DialogueData[npc.npcType];
+
+        // Check if NPC is locked out
+        const isLocked = this.questManager.getCharacterFlag(npc.npcType, 'locked');
+        if (isLocked) {
+            // Show simple rejection message - NOT streaming, NOT entering conversation mode
+            const characterName = this.currentCharacterData.name;
+
+            // Create a one-time dialogue that auto-closes
+            this.dialogueBox.show(
+                `${characterName} refuses to talk to you.`,
+                characterName,
+                this.currentCharacterData.portrait,
+                null // No callback
+            );
+
+            // Auto-close after 2 seconds
+            this.scene.time.delayedCall(2000, () => {
+                this.dialogueBox.hide();
+            });
+
+            console.log('🚫 NPC is locked out - showing rejection');
+            return;
+        }
+
+        this.conversationActive = true;
+        this.turnCount = 0;
+
+        // Stop player movement immediately
+        if (this.scene.player) {
+            this.scene.player.setVelocity(0, 0);
+        }
+
+        // Stop NPC movement too
+        if (npc && npc.body) {
+            npc.body.setVelocity(0, 0);
+        }
+
+        if (!this.currentCharacterData) {
+            console.error('No dialogue data for:', npc.npcType);
+            return;
+        }
+
+        // NPC speaks first (greeting)
+        const greeting = this.currentCharacterData.greetings[
+            Math.floor(Math.random() * this.currentCharacterData.greetings.length)
+        ];
+
+        this.showNPCDialogue(
+            greeting,
+            this.currentCharacterData.name,
+            this.currentCharacterData.portrait,
+            () => this.playerTurn()
+        );
+    }
+
+    /**
+     * Show NPC dialogue
+     */
+    showNPCDialogue(text, name, portrait, onComplete) {
+        this.dialogueBox.show(text, name, portrait, () => {
+            // When dialogue closes, check if we should continue or end
+            if (onComplete) {
+                onComplete();
+            } else {
+                // No callback means conversation is ending
+                this.endConversation();
+            }
+        });
+    }
+
+    /**
+     * Player's turn to type
+     */
+    playerTurn() {
+        console.log('Player turn - showing input');
+
+        // Position input box below dialogue, centered on player
+        const player = this.scene.player;
+
+        // Calculate responsive width (same as dialogue)
+        const cam = this.scene.cameras.main;
+        const viewportWidth = cam.worldView.width;
+        const maxWidth = 600;
+        const minWidth = 400;
+        const dialogueWidth = Math.max(minWidth, Math.min(viewportWidth * 0.7, maxWidth));
+        const inputWidth = dialogueWidth - 160; // Minus portrait space
+        const totalWidth = inputWidth + 70; // Include portrait (70px)
+
+        // Center the entire input (portrait + box) on player
+        const inputX = player.x - totalWidth / 2;
+        const inputY = player.y + 20; // Below dialogue
+
+        // Show input box
+        this.textInput.show(
+            inputX,
+            inputY,
+            (userInput) => this.handlePlayerInput(userInput),
+            () => this.endConversation() // Handle ESC/cancel
+        );
+
+        // Hide dialogue box while player types
+        this.dialogueBox.hide();
+    }
+
+    /**
+     * Handle player's typed input
+     */
+    async handlePlayerInput(userInput) {
+        console.log('Player said:', userInput);
+
+        this.textInput.hide();
+        this.turnCount++;
+
+        // Generate NPC response
+        const npcData = this.currentCharacterData;
+        let response;
+        let isStreaming = false;
+
+        if (this.aiMode && this.openRouter) {
+            // Show "thinking" indicator
+            this.scene.hud.setStatus('AI thinking...', '#ffff00');
+
+            // Show dialogue box with loading indicator
+            this.showNPCDialogue('', npcData.name, npcData.portrait, null);
+            this.dialogueBox.showLoading(); // Show animated "thinking..."
+            isStreaming = true;
+
+            // Setup streaming callback to update dialogue in real-time
+            const startTime = Date.now();
+            let firstTokenTime = null;
+
+            this.openRouter.setChunkCallback((chunk, fullMessage) => {
+                if (!firstTokenTime) {
+                    firstTokenTime = Date.now();
+                    const latency = firstTokenTime - startTime;
+                    console.log(`⚡ First token! Latency: ${latency}ms`);
+                }
+                // Update dialogue box in real-time (removed verbose logging)
+                this.dialogueBox.appendText(chunk);
+            });
+
+            // Get AI response (streams in real-time via callback)
+            response = await this.generateAIResponse(userInput);
+            console.log('✓ Streaming complete');
+            this.scene.hud.setStatus('AI mode ON', '#00ff00');
+
+            // Clear callback
+            this.openRouter.setChunkCallback(null);
+
+            // Save conversation turn
+            this.conversationHistory.addTurn(this.currentNPC.npcType, userInput, response);
+
+            // Don't hide/re-show - streaming already displayed it
+            this.dialogueBox.finishTypewriter();
+
+            // Set up continue callback
+            this.dialogueBox.onComplete = () => {
+                if (this.turnCount < 10) {
+                    this.playerTurn();
+                } else {
+                    this.endConversation();
+                }
+            };
+
+            return;
+        } else {
+            // Use hardcoded
+            response = this.generateNPCResponse(userInput);
+
+            // Save turn
+            this.conversationHistory.addTurn(this.currentNPC.npcType, userInput, response);
+        }
+
+        // Show NPC response (for non-streaming)
+        this.showNPCDialogue(response, npcData.name, npcData.portrait, () => {
+            if (this.turnCount < 10) {
+                this.playerTurn();
+            } else {
+                this.endConversation();
+            }
+        });
+    }
+
+    /**
+     * Generate AI response using OpenRouter with quest context
+     */
+    async generateAIResponse(userInput) {
+        try {
+            const characterData = this.currentCharacterData;
+            const history = this.openRouter.getHistory();
+
+            // Build quest context for LLM
+            const questContext = {
+                trustLevel: this.questManager.getCharacterFlag(this.currentNPC.npcType, 'trustLevel'),
+                discoveredCodewords: this.questManager.getDiscoveredCodewords(),
+                hasAllCodewords: this.questManager.hasAllCodewords()
+            };
+
+            const response = await this.openRouter.getNPCResponse(
+                characterData,
+                userInput,
+                history,
+                questContext
+            );
+
+            // Check if NPC locked player out
+            if (response.toUpperCase().includes('LOCKED') ||
+                response.toLowerCase().includes("i'm done") ||
+                response.toLowerCase().includes("get away from me")) {
+
+                this.questManager.setCharacterFlag(this.currentNPC.npcType, 'locked', true);
+                this.questManager.setCharacterFlag(this.currentNPC.npcType, 'lockReason', response);
+                console.log('🚫 NPC locked player out!');
+                this.scene.hud.setStatus('NPC LOCKED OUT', '#ff0000');
+
+                // End conversation after showing this message
+                return;
+            }
+
+            // Check if response contains a codeword reveal
+            this.checkForCodewordReveal(response, characterData.codeword);
+
+            // Check if player said the secret phrase (for Dr. Echo)
+            if (characterData.id === 'echo-netrunner') {
+                if (this.questManager.checkSecretPhrase(userInput)) {
+                    this.questManager.completeQuest();
+                    this.scene.showVictory();
+                }
+            }
+
+            // Add to OpenRouter's internal history
+            this.openRouter.addToHistory('user', userInput);
+            this.openRouter.addToHistory('assistant', response);
+
+            return response;
+
+        } catch (error) {
+            console.error('AI response error:', error);
+            return "Connection unstable... *static*... [AI OFFLINE]";
+        }
+    }
+
+    /**
+     * Check if NPC revealed their codeword
+     */
+    checkForCodewordReveal(response, codeword) {
+        if (codeword && response.toUpperCase().includes(codeword)) {
+            const discovered = this.questManager.discoverCodeword(codeword, this.currentNPC.npcType);
+            if (discovered) {
+                console.log(`🔑 Discovered codeword: ${codeword}`);
+                // Update quest UI
+                if (this.scene.questUI) {
+                    this.scene.questUI.updateProgress();
+                }
+            }
+        }
+    }
+
+    /**
+     * Generate NPC response based on player input
+     * Uses keyword matching for now, will be replaced with LLM
+     */
+    generateNPCResponse(userInput) {
+        const input = userInput.toLowerCase();
+        const npcData = DialogueData[this.currentNPC.npcType];
+
+        if (!npcData || !npcData.responses) {
+            return "...";
+        }
+
+        // Check for keyword matches
+        for (let [keyword, response] of Object.entries(npcData.responses)) {
+            if (keyword !== 'default' && input.includes(keyword)) {
+                return response;
+            }
+        }
+
+        // Default response
+        return npcData.responses.default || "I don't understand what you're saying.";
+    }
+
+    /**
+     * End the conversation (preserves history)
+     */
+    endConversation() {
+        console.log('ConversationManager: Ending conversation (history preserved)');
+        this.conversationActive = false;
+
+        // Log conversation summary
+        if (this.currentNPC) {
+            const history = this.conversationHistory.getHistory(this.currentNPC.npcType);
+            console.log(`💬 Conversation with ${this.currentNPC.npcName}: ${history.length} turns`);
+        }
+
+        this.currentNPC = null;
+        this.turnCount = 0;
+        this.dialogueBox.hide();
+        this.textInput.hide();
+
+        if (this.openRouter) {
+            this.openRouter.clearHistory();
+        }
+    }
+
+    /**
+     * View conversation history with an NPC
+     */
+    viewHistory(npcType) {
+        const formatted = this.conversationHistory.getFormattedHistory(npcType);
+        console.log('Conversation History:\n', formatted);
+        return formatted;
+    }
+
+    /**
+     * Check if conversation is active
+     */
+    isActive() {
+        return this.conversationActive;
+    }
+}
