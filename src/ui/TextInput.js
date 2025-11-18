@@ -22,8 +22,8 @@ export default class TextInput {
         this.playerPortrait.setDepth(1005);
         this.playerPortrait.setVisible(false);
 
-        // Portrait background (taller to match input box)
-        this.portraitBg = this.scene.add.rectangle(0, 0, 65, 90, 0x001a1a);
+        // Portrait background (fits inside input box)
+        this.portraitBg = this.scene.add.rectangle(0, 0, 70, 70, 0x001a1a);
         this.portraitBg.setStrokeStyle(2, 0x00ffff);
         this.portraitBg.setOrigin(0, 0);
         this.portraitBg.setDepth(1004);
@@ -152,9 +152,9 @@ export default class TextInput {
         // Update box size (3 lines tall)
         this.bg.setSize(inputWidth, 80);
 
-        // Update positions - portrait INSIDE input box (left edge)
+        // Update positions - portrait INSIDE input box (left edge, vertically centered)
         this.portraitBg.setPosition(x + 5, y + 5);
-        this.playerPortrait.setPosition(x + 37.5, y + 40);
+        this.playerPortrait.setPosition(x + 40, y + 40);
 
         // Input box
         this.bg.setPosition(x, y);

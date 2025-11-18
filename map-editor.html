@@ -334,10 +334,11 @@
         <div id="header">
             <h1>🎨 MAP EDITOR</h1>
             <div id="header-buttons">
+                <button onclick="saveToLibrary()">Save to Library</button>
+                <button onclick="openMapSelector()">Map Library</button>
                 <button onclick="clearMap()" class="danger">Clear Map</button>
                 <button onclick="exportMap()">Export JSON</button>
                 <button onclick="importMap()">Import JSON</button>
-                <button onclick="window.open('index.html', '_self')">Back to Game</button>
             </div>
         </div>
 
@@ -1081,6 +1082,74 @@ IMPORTANT:
 
             renderMap();
             updateStats();
+        }
+
+        // Map Library Integration
+        window.saveToLibrary = function() {
+            const name = prompt('Enter map name:');
+            if (!name) return;
+
+            const mapData = {
+                width: mapWidth,
+                height: mapHeight,
+                tileSize: tileSize,
+                tiles: [],
+                characters: placedCharacters.map(c => ({
+                    x: c.x,
+                    y: c.y,
+                    characterId: c.characterId,
+                    name: c.name
+                }))
+            };
+
+            for (let y = 0; y < mapHeight; y++) {
+                for (let x = 0; x < mapWidth; x++) {
+                    if (mapData[y][x]) {
+                        mapData.tiles.push({
+                            x,
+                            y,
+                            tilesetId: mapData[y][x].tilesetId,
+                            tileId: mapData[y][x].tileId,
+                            terrainType: mapData[y][x].terrainType
+                        });
+                    }
+                }
+            }
+
+            // Save to library
+            const maps = JSON.parse(localStorage.getItem('hacker-academy-maps') || '[]');
+            maps.push({
+                id: `map_${Date.now()}`,
+                name,
+                ...mapData,
+                tileCount: mapData.tiles.length,
+                characterCount: mapData.characters.length,
+                metadata: {
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString()
+                }
+            });
+
+            localStorage.setItem('hacker-academy-maps', JSON.stringify(maps));
+            alert(`✓ Saved "${name}" to library!`);
+        };
+
+        window.openMapSelector = function() {
+            window.open('map-selector.html', '_self');
+        };
+
+        // Check if we should load a map from library
+        const editMapId = localStorage.getItem('edit-map-id');
+        if (editMapId) {
+            const maps = JSON.parse(localStorage.getItem('hacker-academy-maps') || '[]');
+            const map = maps.find(m => m.id === editMapId);
+
+            if (map && map.data) {
+                loadMapFromJson(map.data);
+                console.log('✓ Loaded map from library:', map.name);
+            }
+
+            localStorage.removeItem('edit-map-id'); // Clear flag
         }
 
         // Initialize on load

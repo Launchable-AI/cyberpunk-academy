@@ -24,8 +24,8 @@ const tilesetInfo = {
     'industrial-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['metal-plate', 'oil-stain', 'hazard-stripe', 'industrial-grate'] },
     'rooftop-v1': { gridSize: { columns: 4, rows: 4 }, terrainTypes: ['tar-roof', 'ac-unit', 'vent', 'dish'] },
     'neon-signs-v1': { gridSize: { columns: 4, rows: 2 }, terrainTypes: ['neon-sign'] },
-    'seamless-asphalt-v1': { gridSize: null, terrainTypes: ['road'] },
-    'street-objects-v1': { gridSize: { columns: 4, rows: 1 }, terrainTypes: ['object'] }
+    'seamless-asphalt-v1': { gridSize: { columns: 1, rows: 1 }, terrainTypes: ['road'], seamless: true },
+    'street-objects-v1': { gridSize: { columns: 4, rows: 1 }, terrainTypes: ['neon-sign', 'trash-can', 'street-lamp', 'vending-machine'] }
 };
 
 function generateTileMetadata(info) {
@@ -37,7 +37,13 @@ function generateTileMetadata(info) {
 
     // Gemini generates 1024x1024 images
     const actualImageSize = 1024;
-    const actualTileSize = Math.floor(actualImageSize / columns);
+    const tileWidth = Math.floor(actualImageSize / columns);
+    const tileHeight = Math.floor(actualImageSize / rows);
+
+    // For horizontal sprite sheets (4x1), objects are in lower half
+    const isHorizontalSprite = rows === 1 && columns > 1;
+    const yStart = isHorizontalSprite ? 384 : 0; // Objects start around y=384
+    const extractHeight = isHorizontalSprite ? 512 : tileHeight;
 
     for (let row = 0; row < rows; row++) {
         for (let col = 0; col < columns; col++) {
@@ -46,8 +52,14 @@ function generateTileMetadata(info) {
             tiles.push({
                 id: `tile_${row}_${col}`,
                 index: tileIndex,
-                position: { x: col * actualTileSize, y: row * actualTileSize },
-                size: { width: actualTileSize, height: actualTileSize },
+                position: {
+                    x: col * tileWidth,
+                    y: yStart + (row * tileHeight)
+                },
+                size: {
+                    width: tileWidth,
+                    height: extractHeight
+                },
                 terrainType: terrainTypes[tileIndex % terrainTypes.length],
                 walkable: true,
                 properties: {}
