@@ -354,6 +354,15 @@
         </div>
     </div>
 
+    <!-- Cyberpunk Alert Dialog -->
+    <div id="alert-dialog" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 10000; align-items: center; justify-content: center;">
+        <div style="background: #1a1a1a; border: 3px solid #00ffff; padding: 30px; max-width: 500px; box-shadow: 0 0 40px rgba(0,255,255,0.5);">
+            <h3 id="alert-title" style="color: #00ffff; margin-bottom: 20px; font-size: 20px; text-shadow: 0 0 10px #00ffff;"></h3>
+            <p id="alert-message" style="color: #ffffff; margin-bottom: 30px; font-size: 14px; white-space: pre-line;"></p>
+            <button onclick="closeAlert()" style="width: 100%;">OK</button>
+        </div>
+    </div>
+
     <script type="module">
         let sessionId = null;
         let selectedVariantIndex = null;
@@ -430,7 +439,7 @@
             const char = data.characters.find(c => c.id === characterId);
 
             if (!char) {
-                alert('Character not found');
+                showAlert('⚠️ Error', 'Character not found');
                 return;
             }
 
@@ -514,6 +523,16 @@
             closeConfirm();
         };
 
+        function showAlert(title, message) {
+            document.getElementById('alert-title').textContent = title;
+            document.getElementById('alert-message').textContent = message;
+            document.getElementById('alert-dialog').style.display = 'flex';
+        }
+
+        window.closeAlert = function() {
+            document.getElementById('alert-dialog').style.display = 'none';
+        };
+
         window.deleteCharacter = function(characterId) {
             showConfirm(
                 '⚠️ DELETE CHARACTER',
@@ -534,7 +553,7 @@
 
                     } catch (error) {
                         console.error('Delete error:', error);
-                        alert('Failed to delete: ' + error.message);
+                        showAlert('⚠️ Error', 'Failed to delete: ' + error.message);
                     }
                 }
             );
@@ -566,7 +585,7 @@
             const prompt = document.getElementById('char-prompt').value.trim();
 
             if (!prompt) {
-                alert('Please enter a character description');
+                showAlert('⚠️ Error', 'Please enter a character description');
                 return;
             }
 
@@ -598,7 +617,7 @@
 
             } catch (error) {
                 console.error('Error:', error);
-                alert('Failed to generate variants: ' + error.message);
+                showAlert('⚠️ Error', 'Failed to generate variants: ' + error.message);
             }
 
             document.getElementById('loading').classList.remove('active');
@@ -653,7 +672,7 @@
                 await generatePoses();
             } catch (error) {
                 console.error('Pose generation failed:', error);
-                alert('Failed to generate poses: ' + error.message);
+                showAlert('⚠️ Error', 'Failed to generate poses: ' + error.message);
                 // Go back to selection
                 document.getElementById('step-3').classList.remove('active');
                 document.getElementById('step-2').classList.add('active');
