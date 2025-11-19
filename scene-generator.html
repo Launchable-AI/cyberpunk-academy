@@ -260,14 +260,6 @@ Output: Background art only</textarea>
         <option value="1024x768">1024×768 (XL)</option>
       </select>
 
-      <label>Grid Size (pixels per tile):</label>
-      <select id="grid-size">
-        <option value="16">16px (Fine)</option>
-        <option value="32" selected>32px (Normal)</option>
-        <option value="48">48px (Large)</option>
-        <option value="64">64px (XL)</option>
-      </select>
-
       <button onclick="generateScene()">Generate Scene</button>
 
       <div style="margin-top: 20px;">
@@ -295,11 +287,6 @@ Output: Background art only</textarea>
         <button onclick="setMaskMode('add')" class="secondary">Paint Walkable</button>
         <button onclick="setMaskMode('remove')" class="secondary">Paint Blocked</button>
         <button onclick="setMaskMode('view')" class="secondary">View Only</button>
-
-        <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #333;">
-          <button onclick="setSpawnPoint()" class="secondary">📍 Set Player Spawn Point</button>
-          <div id="spawn-info" style="margin-top: 5px; font-size: 11px; color: #ffff00;"></div>
-        </div>
       </div>
     </div>
 
@@ -321,10 +308,15 @@ Output: Background art only</textarea>
       </div>
 
       <button onclick="saveToLibrary()">Save to Library</button>
-      <button onclick="showLibrary()">Scene Library</button>
       <button onclick="testInGame()" style="background: #00ff00; color: #000;">🎮 Test in Game</button>
       <button onclick="exportScene()">Export JSON</button>
       <button onclick="importScene()">Import JSON</button>
+
+      <div style="margin-top: 20px;">
+        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Recent Scenes</h3>
+        <div id="recent-scenes"></div>
+        <button onclick="showLibrary()" style="margin-top: 10px;">Show All Scenes</button>
+      </div>
 
       <div style="margin-top: 20px;">
         <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Stats</h3>
@@ -337,6 +329,10 @@ Output: Background art only</textarea>
 
       <div style="margin-top: 20px;">
         <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Quick Actions</h3>
+
+        <button onclick="setSpawnPoint()" class="secondary">📍 Set Player Spawn</button>
+        <div id="spawn-info" style="margin: 5px 0 15px 0; font-size: 11px; color: #ffff00;"></div>
+
         <button onclick="autoDetectWalkability()">🤖 Generate Walkability Mask</button>
 
         <details style="margin-top: 15px; padding: 10px; background: #001a33; border: 1px solid #00ffff;">
@@ -395,7 +391,6 @@ Output: Background art only</textarea>
 
       const sizeStr = document.getElementById('scene-size').value;
       const [width, height] = sizeStr.split('x').map(Number);
-      tileSize = parseInt(document.getElementById('grid-size').value);
 
       // Get prompt template and replace placeholder
       const promptTemplate = document.getElementById('scene-prompt-template').value;
@@ -990,6 +985,7 @@ Output: Background art only</textarea>
       scenes.push(sceneData);
       localStorage.setItem('hacker-academy-scenes', JSON.stringify(scenes));
 
+      loadRecentScenes(); // Refresh recent scenes list
       showNotification(`Saved "${name}" to library!`, 'success');
       console.log('✓ Scene saved to library');
     };
@@ -1136,6 +1132,7 @@ Output: Background art only</textarea>
       const filtered = scenes.filter(s => s.id !== sceneId);
       localStorage.setItem('hacker-academy-scenes', JSON.stringify(filtered));
 
+      loadRecentScenes(); // Refresh recent scenes list
       console.log('✓ Scene deleted');
       return true; // For event propagation
     };
@@ -1251,6 +1248,57 @@ Output: Background art only</textarea>
       // Open game in new tab
       window.open('/', '_blank');
     };
+
+    // Load recent scenes on startup
+    function loadRecentScenes() {
+      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+      const recent = scenes.slice(-4).reverse(); // Last 4, newest first
+
+      const container = document.getElementById('recent-scenes');
+      container.innerHTML = '';
+
+      if (recent.length === 0) {
+        container.innerHTML = '<div style="font-size: 11px; color: #666;">No scenes yet</div>';
+        return;
+      }
+
+      recent.forEach(scene => {
+        const item = document.createElement('div');
+        item.style.cssText = `
+          padding: 8px;
+          margin-bottom: 8px;
+          background: #001a33;
+          border: 1px solid #00ffff;
+          cursor: pointer;
+          transition: all 0.2s;
+          font-size: 11px;
+        `;
+
+        item.innerHTML = `
+          <div style="color: #00ffff; margin-bottom: 3px;">${scene.name}</div>
+          <div style="color: #666; font-size: 10px;">${new Date(scene.createdAt).toLocaleDateString()}</div>
+        `;
+
+        item.addEventListener('mouseenter', () => {
+          item.style.borderColor = '#00ff00';
+          item.style.background = '#002a44';
+        });
+
+        item.addEventListener('mouseleave', () => {
+          item.style.borderColor = '#00ffff';
+          item.style.background = '#001a33';
+        });
+
+        item.addEventListener('click', () => {
+          loadSceneFromLibrary(scene.id);
+        });
+
+        container.appendChild(item);
+      });
+    }
+
+    // Initialize
+    loadRecentScenes();
 
     console.log('✓ Scene Generator ready');
   </script>

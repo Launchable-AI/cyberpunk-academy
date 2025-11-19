@@ -21,6 +21,88 @@ export default class SceneLoader {
     }
 
     /**
+     * Check if there's a last saved scene to load
+     */
+    hasLastScene() {
+        const scenes = localStorage.getItem('hacker-academy-scenes');
+        if (!scenes) return false;
+        try {
+            const parsed = JSON.parse(scenes);
+            return parsed.length > 0;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /**
+     * Load the most recently saved scene
+     */
+    async loadLastScene() {
+        const scenesStr = localStorage.getItem('hacker-academy-scenes');
+        if (!scenesStr) return false;
+
+        try {
+            const scenes = JSON.parse(scenesStr);
+            if (scenes.length === 0) return false;
+
+            const lastScene = scenes[scenes.length - 1];
+            console.log('✓ Loading last scene:', lastScene.name);
+
+            // Convert scene library format to test scene format
+            const testSceneData = {
+                scene: lastScene.data.scene,
+                maskUrl: lastScene.data.maskUrl || lastScene.data.scene.maskUrl,
+                spawnPoint: lastScene.data.spawnPoint || { x: 100, y: 100 },
+                useMaskCollision: true,
+                walkability: lastScene.data.walkability,
+                grid: lastScene.data.grid
+            };
+
+            this.sceneData = testSceneData;
+
+            // Load scene image
+            const imageKey = 'last-scene-bg';
+            this.scene.load.image(imageKey, testSceneData.scene.url);
+
+            // Load mask if available
+            if (testSceneData.maskUrl) {
+                this.scene.load.image('test-scene-mask', testSceneData.maskUrl);
+            }
+
+            // Wait for load
+            await new Promise((resolve) => {
+                this.scene.load.once('complete', resolve);
+                this.scene.load.start();
+            });
+
+            // Display scene
+            const bg = this.scene.add.image(0, 0, imageKey);
+            bg.setOrigin(0, 0);
+            bg.setDepth(-1);
+
+            // Create collision from mask
+            if (testSceneData.maskUrl) {
+                await this.createCollisionFromMask();
+            } else if (testSceneData.walkability) {
+                this.createCollisionFromWalkability();
+            }
+
+            // Set world bounds
+            const sceneWidth = testSceneData.scene.width;
+            const sceneHeight = testSceneData.scene.height;
+            this.scene.physics.world.setBounds(0, 0, sceneWidth, sceneHeight);
+
+            console.log(`✓ Last scene loaded: ${lastScene.name}`);
+
+            return true;
+
+        } catch (error) {
+            console.error('Failed to load last scene:', error);
+            return false;
+        }
+    }
+
+    /**
      * Load and display test scene
      */
     async loadTestScene() {

@@ -103,20 +103,34 @@ export default class GameScene extends Phaser.Scene {
         this.assetManager.createPlayerAnimations();
         this.assetManager.createNPCAnimations();
 
-        // Check for test scene BEFORE creating world
+        // Always use scenes - check for test scene or last saved scene
         this.sceneLoader = new SceneLoader(this);
         const hasTestScene = this.sceneLoader.hasTestScene();
+        const hasLastScene = !hasTestScene && this.sceneLoader.hasLastScene();
 
-        if (!hasTestScene) {
-            // Only create procedural world if not using test scene
-            await this.createWorld();
-            this.createPlayer();
-            this.createNPCs();
-            this.createObjects();
-        } else {
-            // Create player only (no world/NPCs for test scene)
-            this.createPlayer();
+        if (!hasTestScene && !hasLastScene) {
+            // No scenes available - show message
+            this.createPlayer(); // Create player at default position
+            const text = this.add.text(
+                this.cameras.main.width / 2,
+                this.cameras.main.height / 2,
+                'No scene loaded\n\nGenerate a scene in Scene Generator\nthen click "Test in Game"',
+                {
+                    font: '20px monospace',
+                    fill: '#00ffff',
+                    align: 'center',
+                    stroke: '#000000',
+                    strokeThickness: 4
+                }
+            );
+            text.setOrigin(0.5);
+            text.setScrollFactor(0);
+            text.setDepth(1000);
+            return;
         }
+
+        // Create player only (no procedural world)
+        this.createPlayer();
 
         // Create quest system
         this.questManager = new QuestManager(this);
@@ -147,20 +161,32 @@ export default class GameScene extends Phaser.Scene {
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
         this.cameras.main.setZoom(2.5);
 
-        // Load test scene if present
+        // Load test scene or last saved scene
+        let sceneLoaded = false;
+
         if (hasTestScene) {
             console.log('🎮 Test scene detected, loading...');
-            const loaded = await this.sceneLoader.loadTestScene();
-            if (loaded) {
-                // Scale player up for scene mode (scenes are higher resolution)
-                this.player.setScale(2.5);
-                console.log('✓ Player scaled 2.5x for scene mode');
-
-                this.sceneLoader.addPlayerCollision(this.player);
-                this.notifications.show('Test scene loaded! Use WASD to explore', 3000, 'success');
-                // Don't create atmosphere/UI for test scenes - keep it minimal
-                return;
+            sceneLoaded = await this.sceneLoader.loadTestScene();
+            if (sceneLoaded) {
+                this.notifications.show('Test scene loaded! Press M for collision debug', 3000, 'success');
             }
+        } else if (hasLastScene) {
+            console.log('📂 Loading last saved scene...');
+            sceneLoaded = await this.sceneLoader.loadLastScene();
+            if (sceneLoaded) {
+                this.notifications.show('Loaded last scene. Press M for collision debug', 3000, 'info');
+            }
+        }
+
+        if (sceneLoaded) {
+            // Scale player up for scene mode
+            this.player.setScale(2.5);
+            console.log('✓ Player scaled 2.5x for scene mode');
+
+            this.sceneLoader.addPlayerCollision(this.player);
+
+            // Don't create atmosphere/UI for scenes - keep it minimal
+            return;
         }
 
         // Add cyberpunk atmosphere

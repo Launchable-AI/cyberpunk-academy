@@ -630,7 +630,11 @@ Return ONLY valid JSON array:
         // Save poses to disk
         if (this.currentCharacterId) {
             console.log(`\n💾 Saving poses to character ${this.currentCharacterId}...`);
-            await this.persistence.savePoses(this.currentCharacterId, transparentPoses, this.downloadImage.bind(this));
+            const savedMetadata = await this.persistence.savePoses(this.currentCharacterId, transparentPoses, this.downloadImage.bind(this));
+            console.log(`   ✓ Poses saved. Stage: ${savedMetadata.stage}`);
+            console.log(`   Saved pose files:`, Object.keys(savedMetadata.assets.poses));
+        } else {
+            console.warn(`   ⚠️ No characterId - poses not saved to disk!`);
         }
 
         return {
