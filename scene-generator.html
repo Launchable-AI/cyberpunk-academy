@@ -134,16 +134,23 @@
       justify-content: center;
     }
 
+    #canvas-container {
+      position: relative;
+      display: inline-block;
+    }
+
     #scene-canvas {
       image-rendering: pixelated;
-      cursor: crosshair;
-      position: relative;
+      display: block;
     }
 
     #grid-overlay {
       position: absolute;
+      top: 0;
+      left: 0;
       image-rendering: pixelated;
       cursor: crosshair;
+      pointer-events: all;
     }
 
     .info-box {
@@ -266,8 +273,10 @@
 
     <!-- Canvas Area -->
     <div id="canvas-area">
-      <canvas id="scene-canvas"></canvas>
-      <canvas id="grid-overlay"></canvas>
+      <div id="canvas-container">
+        <canvas id="scene-canvas"></canvas>
+        <canvas id="grid-overlay"></canvas>
+      </div>
     </div>
 
     <!-- Export Panel -->
@@ -296,6 +305,8 @@
 
       <div style="margin-top: 20px;">
         <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Quick Actions</h3>
+        <button onclick="importWalkability()">📥 Import Walkability JSON</button>
+        <button onclick="autoDetectWalkability()">🤖 Auto-Detect Walkability</button>
         <button onclick="markAllWalkable()">Mark All Walkable</button>
         <button onclick="markAllBlocked()">Mark All Blocked</button>
         <button onclick="clearWalkability()">Clear Walkability</button>
@@ -380,10 +391,6 @@
           sceneCanvas.height = img.height;
           gridOverlay.width = img.width;
           gridOverlay.height = img.height;
-
-          // Position overlays
-          gridOverlay.style.left = sceneCanvas.offsetLeft + 'px';
-          gridOverlay.style.top = sceneCanvas.offsetTop + 'px';
 
           // Calculate grid
           gridCols = Math.floor(img.width / tileSize);
@@ -494,6 +501,60 @@
         updateStats();
       }
     }
+
+    // Import walkability from test scripts
+    window.importWalkability = function() {
+      if (!sceneImage) {
+        alert('Load a scene first');
+        return;
+      }
+
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'application/json';
+      input.onchange = (e) => {
+        const file = e.target.files[0];
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const data = JSON.parse(event.target.result);
+
+            // Support both test output format and raw walkability array
+            const newGrid = data.walkability || data;
+
+            // Validate dimensions
+            if (!Array.isArray(newGrid) || newGrid.length !== gridRows) {
+              alert(`Invalid grid: expected ${gridRows} rows, got ${newGrid.length}`);
+              return;
+            }
+
+            const colCount = newGrid[0]?.length;
+            if (colCount !== gridCols) {
+              alert(`Invalid grid: expected ${gridCols} columns, got ${colCount}`);
+              return;
+            }
+
+            // Apply walkability
+            walkabilityGrid = newGrid;
+            renderScene();
+            updateStats();
+
+            const stats = data.stats || {};
+            alert(`✓ Walkability imported!\n${stats.walkablePercent || '?'}% walkable`);
+
+            console.log('✓ Walkability imported');
+            if (data.reasoning) {
+              console.log('💭 Reasoning:', data.reasoning);
+            }
+
+          } catch (error) {
+            alert('Failed to import: ' + error.message);
+          }
+        };
+        reader.readAsText(file);
+      };
+      input.click();
+    };
 
     // Bulk operations
     window.markAllWalkable = function() {
@@ -779,6 +840,51 @@
 
       console.log('✓ Scene deleted');
       return true; // For event propagation
+    };
+
+    // Auto-detect walkability using vision model
+    window.autoDetectWalkability = async function() {
+      if (!sceneImage) {
+        alert('No scene to analyze');
+        return;
+      }
+
+      document.getElementById('loading').innerHTML = '<div class="spinner"></div><div>AI analyzing walkability...</div>';
+      document.getElementById('loading').classList.add('active');
+
+      try {
+        const response = await fetch('http://localhost:3001/api/analyze-walkability', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageUrl: sceneImageData.url,
+            gridCols: gridCols,
+            gridRows: gridRows,
+            tileSize: tileSize
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error(`API error: ${response.status}`);
+        }
+
+        const data = await response.json();
+        console.log('✓ Walkability analysis complete');
+
+        // Apply walkability grid from AI
+        walkabilityGrid = data.walkability;
+
+        renderScene();
+        updateStats();
+
+        document.getElementById('loading').classList.remove('active');
+        alert(`✓ Auto-detected walkability!\nWalkable: ${data.walkableCount}, Blocked: ${data.blockedCount}`);
+
+      } catch (error) {
+        console.error('Auto-detect failed:', error);
+        alert('Auto-detect failed: ' + error.message);
+        document.getElementById('loading').classList.remove('active');
+      }
     };
 
     // Test scene in game

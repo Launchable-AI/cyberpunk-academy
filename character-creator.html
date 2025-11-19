@@ -233,7 +233,41 @@
                     placeholder="e.g., cyberpunk hacker, street samurai, corporate agent..."
                 />
             </div>
-            <button onclick="generateVariants()">Generate Variants</button>
+
+            <details style="margin: 20px 0;">
+                <summary style="color: #ff00ff; cursor: pointer; font-size: 14px;">⚙️ Advanced: Edit Transformation Instructions</summary>
+                <div style="margin-top: 15px;">
+                    <label style="color: #ffff00; display: block; margin-bottom: 10px;">LLM Transformation Prompt:</label>
+                    <textarea id="transform-instructions" style="width: 100%; min-height: 150px; background: #000; color: #00ffff; border: 1px solid #00ffff; padding: 10px; font-family: 'Courier New', monospace; font-size: 12px;">Transform "{USER_INPUT}" into a sprite generation prompt.
+
+Use positive language only.
+Include: pixel art sprite, high angle view from above, top-down perspective, arms straight down at sides, hands empty and resting, white background, 16-bit retro style, symmetrical design.
+
+Return just the sprite prompt text.</textarea>
+                    <div style="color: #666; font-size: 11px; margin-top: 5px;">
+                        {USER_INPUT} will be replaced with your character description
+                    </div>
+                </div>
+            </details>
+
+            <button onclick="transformPrompt()">Transform Prompt</button>
+        </div>
+
+        <!-- Step 1.5: Edit Sprite Prompt -->
+        <div class="step" id="step-1-5">
+            <h2>Step 1.5: Review & Edit Sprite Prompt</h2>
+            <div class="input-group">
+                <label>Generated Sprite Prompt (editable):</label>
+                <textarea id="sprite-prompt-editor" style="width: 100%; min-height: 200px; background: #000; color: #00ffff; border: 2px solid #00ffff; padding: 15px; font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.6; resize: vertical;"></textarea>
+                <div style="color: #888; font-size: 12px; margin-top: 10px;">
+                    💡 Edit this prompt to control sprite generation. Required: pixel art style, high angle view, arms down, white background.
+                </div>
+            </div>
+            <div style="display: flex; gap: 10px; margin-top: 20px;">
+                <button onclick="generateFromPrompt()">Generate 4 Variants</button>
+                <button onclick="regeneratePrompt()" class="secondary">Re-transform</button>
+                <button onclick="backToInput()" class="secondary">Back to Input</button>
+            </div>
         </div>
 
         <!-- Step 2: Variant Selection -->
@@ -589,7 +623,7 @@
             throw new Error('API server not found. Make sure server is running (npm run dev:all)');
         }
 
-        window.generateVariants = async function() {
+        window.transformPrompt = async function() {
             const prompt = document.getElementById('char-prompt').value.trim();
 
             if (!prompt) {
@@ -602,33 +636,97 @@
 
             try {
                 const baseUrl = await findApiServer();
-                const response = await fetch(`${baseUrl}/api/character-variants`, {
+
+                // Get transformation instructions from editor
+                const transformInstructions = document.getElementById('transform-instructions').value;
+
+                // Call server transform endpoint
+                const response = await fetch(`${baseUrl}/api/character-transform`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ prompt })
+                    body: JSON.stringify({
+                        prompt: prompt,
+                        transformInstructions: transformInstructions
+                    })
                 });
 
                 if (!response.ok) {
-                    throw new Error(`API error: ${response.status}`);
+                    throw new Error(`Transform failed: ${response.status}`);
                 }
 
                 const data = await response.json();
-                sessionId = data.sessionId;
-                spritePrompt = data.spritePrompt;  // Store for later
+                const transformedPrompt = data.spritePrompt;
 
-                // Display variants
-                displayVariants(data.variants);
+                // Show in editor
+                document.getElementById('sprite-prompt-editor').value = transformedPrompt;
+                spritePrompt = transformedPrompt;
 
-                // Move to step 2
+                // Move to step 1.5
                 document.getElementById('step-1').classList.remove('active');
-                document.getElementById('step-2').classList.add('active');
+                document.getElementById('step-1-5').classList.add('active');
 
             } catch (error) {
                 console.error('Error:', error);
-                showAlert('⚠️ Error', 'Failed to generate variants: ' + error.message);
+                showAlert('⚠️ Error', 'Failed to transform: ' + error.message);
             }
 
             document.getElementById('loading').classList.remove('active');
+        };
+
+        window.generateFromPrompt = async function() {
+            // Get edited prompt from textarea
+            const editedPrompt = document.getElementById('sprite-prompt-editor').value.trim();
+
+            if (!editedPrompt) {
+                showAlert('⚠️ Error', 'Sprite prompt cannot be empty');
+                return;
+            }
+
+            // Store the edited prompt
+            spritePrompt = editedPrompt;
+
+            // Generate variants using the edited prompt
+            document.getElementById('loading').classList.add('active');
+            document.getElementById('loading-text').textContent = 'Generating variants...';
+
+            try {
+                const baseUrl = await findApiServer();
+                const response = await fetch(`${baseUrl}/api/character-variants`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        prompt: document.getElementById('char-prompt').value
+                    })
+                });
+
+                const data = await response.json();
+                sessionId = data.sessionId;
+                currentCharacterId = data.characterId;
+
+                displayVariants(data.variants);
+
+                document.getElementById('step-1-5').classList.remove('active');
+                document.getElementById('step-2').classList.add('active');
+
+            } catch (error) {
+                showAlert('⚠️ Error', 'Failed to generate: ' + error.message);
+            }
+
+            document.getElementById('loading').classList.remove('active');
+        };
+
+        window.regeneratePrompt = function() {
+            transformPrompt();
+        };
+
+        window.backToInput = function() {
+            document.getElementById('step-1-5').classList.remove('active');
+            document.getElementById('step-1').classList.add('active');
+        };
+
+        async function getOpenRouterKey() {
+            // Get from server env
+            return 'YOUR_KEY';  // TODO: Get from config
         };
 
         function displayVariants(variants) {

@@ -8,6 +8,12 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import getPort from 'get-port';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // Load environment variables
 dotenv.config({ path: '.env.local' });
@@ -26,6 +32,9 @@ app.use(cors({
     credentials: true
 }));
 app.use(express.json());
+
+// Serve generated scenes
+app.use('/scenes', express.static(path.join(__dirname, '../public/scenes')));
 
 // Health check
 app.get('/health', (req, res) => {
@@ -255,6 +264,47 @@ app.get('/api/characters', async (req, res) => {
 });
 
 /**
+ * Transform character prompt
+ */
+app.post('/api/character-transform', async (req, res) => {
+    const { prompt, transformInstructions } = req.body;
+
+    if (!prompt) {
+        return res.status(400).json({ error: 'Prompt required' });
+    }
+
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    if (!apiKey) {
+        return res.status(500).json({ error: 'API key not configured' });
+    }
+
+    try {
+        const fullPrompt = transformInstructions
+            ? transformInstructions.replace('{USER_INPUT}', prompt)
+            : `Transform "${prompt}" into a pixel art sprite prompt.`;
+
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${apiKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: 'anthropic/claude-3-haiku',
+                messages: [{ role: 'user', content: fullPrompt }]
+            })
+        });
+
+        const data = await response.json();
+        const spritePrompt = data.choices[0].message.content;
+
+        return res.json({ spritePrompt });
+    } catch (error) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
  * Delete character
  */
 app.delete('/api/characters/:characterId', async (req, res) => {
@@ -339,13 +389,30 @@ app.post('/api/generate-scene', async (req, res) => {
         const prediction = await response.json();
 
         // num_outputs: 1 might return array or string
-        const imageUrl = Array.isArray(prediction.output)
+        const replicateUrl = Array.isArray(prediction.output)
             ? prediction.output[0]
             : prediction.output;
 
-        console.log('✓ Image URL:', imageUrl);
+        console.log('✓ Replicate URL:', replicateUrl);
 
-        return res.json({ url: imageUrl, image_url: imageUrl });
+        // Download and save locally (Replicate URLs expire!)
+        const scenesDir = path.join(__dirname, '../public/scenes');
+        if (!fs.existsSync(scenesDir)) {
+            fs.mkdirSync(scenesDir, { recursive: true });
+        }
+
+        const filename = `scene_${Date.now()}.png`;
+        const filepath = path.join(scenesDir, filename);
+
+        // Download image
+        const imageResponse = await fetch(replicateUrl);
+        const buffer = await imageResponse.arrayBuffer();
+        fs.writeFileSync(filepath, Buffer.from(buffer));
+
+        const localUrl = `/scenes/${filename}`;
+        console.log('✓ Saved locally:', localUrl);
+
+        return res.json({ url: localUrl, image_url: localUrl });
 
     } catch (error) {
         console.error('Scene generation error:', error);
@@ -372,6 +439,103 @@ app.post('/api/character-video', async (req, res) => {
         return res.json(result);
     } catch (error) {
         console.error('Video generation error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Analyze scene walkability using vision model
+ */
+app.post('/api/analyze-walkability', async (req, res) => {
+    const { imageUrl, gridCols, gridRows, tileSize } = req.body;
+
+    if (!imageUrl || !gridCols || !gridRows) {
+        return res.status(400).json({ error: 'Missing required parameters' });
+    }
+
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    if (!apiKey) {
+        return res.status(500).json({ error: 'API key not configured' });
+    }
+
+    try {
+        console.log('🔍 Analyzing walkability...');
+        console.log('   Grid:', gridCols, 'x', gridRows);
+
+        const visionResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${apiKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: 'anthropic/claude-3.5-sonnet',
+                messages: [{
+                    role: 'user',
+                    content: [
+                        {
+                            type: 'image_url',
+                            image_url: { url: imageUrl }
+                        },
+                        {
+                            type: 'text',
+                            text: `Analyze this top-down game scene and determine which tiles are walkable.
+
+Grid: ${gridCols}×${gridRows} (${tileSize}px per tile)
+
+WALKABLE (true): floors, ground, roads, paths, open spaces
+BLOCKED (false): walls, buildings, obstacles, water, hazards
+
+Return ONLY JSON with ${gridRows} rows of ${gridCols} booleans each:
+{
+  "walkability": [
+    [false, false, true, ...],
+    ...
+  ]
+}`
+                        }
+                    ]
+                }],
+                max_tokens: 4000,
+                temperature: 0.3
+            })
+        });
+
+        if (!visionResponse.ok) {
+            throw new Error(`Vision API error: ${visionResponse.status}`);
+        }
+
+        const visionResult = await visionResponse.json();
+        const content = visionResult.choices[0].message.content;
+
+        // Parse JSON
+        const jsonMatch = content.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) {
+            throw new Error('No JSON found in response');
+        }
+
+        const data = JSON.parse(jsonMatch[0]);
+
+        // Count tiles
+        let walkableCount = 0;
+        let blockedCount = 0;
+        data.walkability.forEach(row => {
+            row.forEach(cell => {
+                if (cell) walkableCount++;
+                else blockedCount++;
+            });
+        });
+
+        console.log(`✓ Analyzed: ${walkableCount} walkable, ${blockedCount} blocked`);
+
+        return res.json({
+            walkability: data.walkability,
+            walkableCount,
+            blockedCount
+        });
+
+    } catch (error) {
+        console.error('Walkability analysis error:', error);
         return res.status(500).json({ error: error.message });
     }
 });
