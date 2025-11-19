@@ -16,6 +16,7 @@ import TrustIndicator from '../ui/TrustIndicator.js';
 import { TileExtractor } from '../systems/TileExtractor.js';
 import { TilesetRegistry } from '../systems/TilesetRegistry.js';
 import { ChunkManager } from '../systems/ChunkManager.js';
+import SceneLoader from '../systems/SceneLoader.js';
 
 export default class GameScene extends Phaser.Scene {
     constructor() {
@@ -43,6 +44,9 @@ export default class GameScene extends Phaser.Scene {
         this.tilesetRegistry = null;
         this.chunkManager = null;
         this.useProceduralMap = true; // Toggle: true = procedural, false = original Wang tileset
+
+        // Scene loading
+        this.sceneLoader = null;
     }
 
     preload() {
@@ -133,6 +137,17 @@ export default class GameScene extends Phaser.Scene {
         // Setup camera - zoom in more to see details
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
         this.cameras.main.setZoom(2.5);
+
+        // Check for test scene first
+        this.sceneLoader = new SceneLoader(this);
+        if (this.sceneLoader.hasTestScene()) {
+            console.log('🎮 Test scene detected, loading...');
+            const loaded = await this.sceneLoader.loadTestScene();
+            if (loaded) {
+                this.sceneLoader.addPlayerCollision(this.player);
+                this.notifications.show('Test scene loaded! Use WASD to explore', 3000, 'success');
+            }
+        }
 
         // Add cyberpunk atmosphere
         this.createAtmosphere();

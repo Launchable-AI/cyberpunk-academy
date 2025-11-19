@@ -142,8 +142,8 @@
 
     #grid-overlay {
       position: absolute;
-      pointer-events: none;
       image-rendering: pixelated;
+      cursor: crosshair;
     }
 
     .info-box {
@@ -281,6 +281,7 @@
 
       <button onclick="saveToLibrary()">Save to Library</button>
       <button onclick="showLibrary()">Scene Library</button>
+      <button onclick="testInGame()" style="background: #00ff00; color: #000;">🎮 Test in Game</button>
       <button onclick="exportScene()">Export JSON</button>
       <button onclick="importScene()">Import JSON</button>
 
@@ -778,6 +779,31 @@
 
       console.log('✓ Scene deleted');
       return true; // For event propagation
+    };
+
+    // Test scene in game
+    window.testInGame = function() {
+      if (!sceneImage) {
+        alert('No scene to test');
+        return;
+      }
+
+      // Store test scene in localStorage
+      const testScene = {
+        scene: sceneImageData,
+        walkability: walkabilityGrid,
+        grid: {
+          cols: gridCols,
+          rows: gridRows,
+          tileSize: tileSize
+        }
+      };
+
+      localStorage.setItem('hacker-academy-test-scene', JSON.stringify(testScene));
+      console.log('✓ Test scene stored, opening game...');
+
+      // Open game in new tab
+      window.open('/', '_blank');
     };
 
     console.log('✓ Scene Generator ready');

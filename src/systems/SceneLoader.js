@@ -1,0 +1,147 @@
+/**
+ * SceneLoader - Loads generated scenes with walkability data
+ */
+export default class SceneLoader {
+    constructor(scene) {
+        this.scene = scene;
+        this.sceneData = null;
+        this.collisionBodies = [];
+    }
+
+    /**
+     * Check if there's a test scene to load
+     */
+    hasTestScene() {
+        const testScene = localStorage.getItem('hacker-academy-test-scene');
+        return !!testScene;
+    }
+
+    /**
+     * Load and display test scene
+     */
+    async loadTestScene() {
+        const testSceneStr = localStorage.getItem('hacker-academy-test-scene');
+        if (!testSceneStr) {
+            console.log('No test scene found');
+            return false;
+        }
+
+        try {
+            this.sceneData = JSON.parse(testSceneStr);
+            console.log('✓ Loading test scene:', this.sceneData.scene.prompt);
+
+            // Load scene image
+            const imageKey = 'test-scene-bg';
+            this.scene.load.image(imageKey, this.sceneData.scene.url);
+
+            // Wait for load
+            await new Promise((resolve) => {
+                this.scene.load.once('complete', resolve);
+                this.scene.load.start();
+            });
+
+            // Display scene as background
+            const bg = this.scene.add.image(0, 0, imageKey);
+            bg.setOrigin(0, 0);
+            bg.setDepth(-1);
+
+            // Create collision from walkability grid
+            this.createCollisionFromWalkability();
+
+            // Set world bounds to scene size
+            const sceneWidth = this.sceneData.scene.width;
+            const sceneHeight = this.sceneData.scene.height;
+            this.scene.physics.world.setBounds(0, 0, sceneWidth, sceneHeight);
+
+            console.log(`✓ Test scene loaded: ${this.sceneData.grid.cols}×${this.sceneData.grid.rows} grid`);
+            console.log(`   Walkable tiles: ${this.countWalkable()}`);
+
+            // Clear test scene flag (use once)
+            localStorage.removeItem('hacker-academy-test-scene');
+
+            return true;
+
+        } catch (error) {
+            console.error('Failed to load test scene:', error);
+            localStorage.removeItem('hacker-academy-test-scene');
+            return false;
+        }
+    }
+
+    /**
+     * Create collision bodies from walkability grid
+     */
+    createCollisionFromWalkability() {
+        const { walkability, grid } = this.sceneData;
+        const { cols, rows, tileSize } = grid;
+
+        // Create static collision bodies for non-walkable tiles
+        for (let y = 0; y < rows; y++) {
+            for (let x = 0; x < cols; x++) {
+                const isWalkable = walkability[y] && walkability[y][x];
+
+                if (!isWalkable) {
+                    // Create invisible collision rectangle
+                    const rect = this.scene.add.rectangle(
+                        x * tileSize + tileSize / 2,
+                        y * tileSize + tileSize / 2,
+                        tileSize,
+                        tileSize,
+                        0xff0000,
+                        0 // Invisible
+                    );
+
+                    this.scene.physics.add.existing(rect, true); // true = static body
+                    this.collisionBodies.push(rect);
+                }
+            }
+        }
+
+        console.log(`✓ Created ${this.collisionBodies.length} collision bodies`);
+    }
+
+    /**
+     * Add collision with player
+     */
+    addPlayerCollision(player) {
+        if (this.collisionBodies.length > 0) {
+            this.scene.physics.add.collider(player, this.collisionBodies);
+            console.log('✓ Player collision added for scene');
+        }
+    }
+
+    /**
+     * Count walkable tiles
+     */
+    countWalkable() {
+        if (!this.sceneData) return 0;
+
+        let count = 0;
+        const { walkability } = this.sceneData;
+
+        walkability.forEach(row => {
+            row.forEach(cell => {
+                if (cell) count++;
+            });
+        });
+
+        return count;
+    }
+
+    /**
+     * Check if a position is walkable
+     */
+    isWalkable(x, y) {
+        if (!this.sceneData) return true;
+
+        const { grid, walkability } = this.sceneData;
+        const tileX = Math.floor(x / grid.tileSize);
+        const tileY = Math.floor(y / grid.tileSize);
+
+        if (tileX < 0 || tileX >= grid.cols || tileY < 0 || tileY >= grid.rows) {
+            return false;
+        }
+
+        return walkability[tileY] && walkability[tileY][tileX];
+    }
+}

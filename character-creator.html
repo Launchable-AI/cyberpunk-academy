@@ -377,7 +377,12 @@
 
         async function loadCharacterLibrary() {
             const baseUrl = await findApiServer();
-            const response = await fetch(`${baseUrl}/api/characters`);
+            const response = await fetch(`${baseUrl}/api/characters`, {
+                cache: 'no-store'  // Prevent caching
+            });
+
+            // Clear library first
+            document.getElementById('character-library').innerHTML = '';
 
             if (!response.ok) {
                 console.error('Failed to load character library');
@@ -388,11 +393,14 @@
             const data = await response.json();
             const characters = data.characters || [];
 
+            console.log('Refreshed library:', characters.length, 'characters');
+
             if (characters.length === 0) {
                 document.getElementById('no-characters').style.display = 'block';
                 return;
             }
 
+            document.getElementById('no-characters').style.display = 'none';
             displayCharacterLibrary(characters);
         }
 
