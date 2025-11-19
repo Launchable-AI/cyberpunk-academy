@@ -635,6 +635,31 @@ Return just the portrait prompt text.</textarea>
                 }
             }
 
+            // Restore saved videos if any
+            if (char.assets.videos) {
+                for (const [dir, videoData] of Object.entries(char.assets.videos)) {
+                    const video = document.getElementById(`video-${dir}`);
+                    const status = document.getElementById(`status-${dir}`);
+                    const btn = document.getElementById(`btn-video-${dir}`);
+                    const processBtn = document.getElementById(`btn-process-${dir}`);
+
+                    if (video && videoData.localPath) {
+                        // Display the saved video
+                        video.src = `${baseUrl}/character-assets/${char.id}/${videoData.localPath}`;
+                        video.style.display = 'block';
+
+                        // Update status and buttons
+                        status.textContent = '✓ Video saved! Ready to process frames.';
+                        status.style.color = '#00ff00';
+                        processBtn.style.display = 'block';
+                    }
+                }
+
+                if (Object.keys(char.assets.videos).length > 0) {
+                    console.log('Restored videos:', Object.keys(char.assets.videos));
+                }
+            }
+
             // Go to step 3
             document.getElementById('step-0').classList.remove('active');
             document.getElementById('step-3').classList.add('active');

@@ -164,10 +164,11 @@ export default class SceneLoader {
     }
 
     /**
-     * Create collision from mask image using polygon tracing
+     * Create collision from mask image - DIRECT approach
+     * White pixels = walkable, Black pixels = blocked
      */
     async createCollisionFromMask() {
-        console.log('🎯 Creating polygon collision from mask...');
+        console.log('🎯 Creating direct collision from mask...');
 
         const maskTexture = this.scene.textures.get('test-scene-mask');
         const maskCanvas = maskTexture.getSourceImage();
@@ -182,135 +183,55 @@ export default class SceneLoader {
         tempCtx.drawImage(maskCanvas, 0, 0);
         const imageData = tempCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
 
-        // Store for debugging
-        this.maskImageData = imageData;
+        // Direct grid sampling - no intermediate transforms!
+        const cellSize = 4;  // 4×4 pixel cells for good balance
+        const gridWidth = Math.ceil(maskCanvas.width / cellSize);
+        const gridHeight = Math.ceil(maskCanvas.height / cellSize);
 
-        // Sample a few pixels to verify mask data
-        console.log('   Mask pixel samples:');
-        for (let i = 0; i < 5; i++) {
-            const x = Math.floor(Math.random() * maskCanvas.width);
-            const y = Math.floor(Math.random() * maskCanvas.height);
-            const idx = (y * maskCanvas.width + x) * 4;
-            const r = imageData.data[idx];
-            console.log(`     (${x},${y}): r=${r} ${r > 128 ? '(walkable/white)' : '(blocked/black)'}`);
-        }
+        console.log(`   Sampling grid: ${gridWidth}×${gridHeight} cells (${cellSize}×${cellSize}px each)`);
 
-        // Use marching squares to trace contours
-        // DEBUGGING PARAMETERS - adjust these:
-        const stepSize = 1;  // Smaller = more precise, slower
-        const threshold = 128; // Pixel threshold for blocked
-        const tolerance = 0.5; // Polygon simplification tolerance (lower = keep more points)
+        let blockedCells = 0;
+        let walkableCells = 0;
 
-        console.log(`   Algorithm params: step=${stepSize}, threshold=${threshold}, tolerance=${tolerance}`);
-        console.log('   Tracing contours...');
+        // Sample each cell directly from mask
+        for (let gy = 0; gy < gridHeight; gy++) {
+            for (let gx = 0; gx < gridWidth; gx++) {
+                // Sample center pixel of this cell
+                const centerX = gx * cellSize + Math.floor(cellSize / 2);
+                const centerY = gy * cellSize + Math.floor(cellSize / 2);
 
-        const marcher = new MarchingSquares(imageData, threshold);
+                if (centerX >= maskCanvas.width || centerY >= maskCanvas.height) continue;
 
-        // Debug: Count boundary cells before tracing
-        let boundaryCells = 0;
-        let totalCells = 0;
-        let solidBlackCells = 0;
-        let solidWhiteCells = 0;
+                const idx = (centerY * maskCanvas.width + centerX) * 4;
+                const r = imageData.data[idx];
 
-        for (let y = 0; y < maskCanvas.height - 1; y += stepSize) {
-            for (let x = 0; x < maskCanvas.width - 1; x += stepSize) {
-                totalCells++;
-                const value = marcher.getSquareValue(x, y);
+                // Black (r < 128) = blocked, White (r >= 128) = walkable
+                const isBlocked = r < 128;
 
-                if (value === 15) solidBlackCells++; // All corners blocked
-                else if (value === 0) solidWhiteCells++; // All corners walkable
-                else boundaryCells++; // Mixed - this is a boundary!
-            }
-        }
+                if (isBlocked) {
+                    blockedCells++;
 
-        console.log(`   Scanning ${totalCells} cells (step=${stepSize}):`);
-        console.log(`     ${solidWhiteCells} all-walkable (${Math.round(solidWhiteCells/totalCells*100)}%)`);
-        console.log(`     ${solidBlackCells} all-blocked (${Math.round(solidBlackCells/totalCells*100)}%)`);
-        console.log(`     ${boundaryCells} boundary cells (${Math.round(boundaryCells/totalCells*100)}%)`);
-
-        const contours = marcher.traceContours(stepSize);
-
-        console.log(`   Found ${contours.length} contours from ${boundaryCells} boundary cells`);
-
-        // Debug graphics for visualization
-        this.debugGraphics = this.scene.add.graphics();
-        this.debugGraphics.setDepth(2001);
-        this.debugGraphics.setVisible(false);
-
-        // Draw boundary cells (yellow dots) to show what algorithm detects
-        this.debugGraphics.fillStyle(0xffff00, 0.6);
-        for (let y = 0; y < maskCanvas.height - 1; y += stepSize) {
-            for (let x = 0; x < maskCanvas.width - 1; x += stepSize) {
-                const value = marcher.getSquareValue(x, y);
-                if (value !== 0 && value !== 15) {
-                    // This is a boundary cell!
-                    this.debugGraphics.fillRect(x, y, stepSize, stepSize);
+                    // Create collision body for this blocked cell
+                    const rect = this.scene.add.rectangle(
+                        gx * cellSize + cellSize / 2,
+                        gy * cellSize + cellSize / 2,
+                        cellSize,
+                        cellSize,
+                        0xff0000,
+                        0  // Invisible
+                    );
+                    rect.setDepth(1000);
+                    this.scene.physics.add.existing(rect, true);  // Static body
+                    this.collisionBodies.push(rect);
+                } else {
+                    walkableCells++;
                 }
             }
         }
 
-        // Create collision bodies from contours
-        let skippedTooFewPoints = 0;
-
-        contours.forEach((contour, i) => {
-            if (contour.length < 3) {
-                skippedTooFewPoints++;
-                return;
-            }
-
-            // Draw raw contour (blue)
-            this.debugGraphics.lineStyle(1, 0x0000ff, 0.5);
-            this.debugGraphics.beginPath();
-            this.debugGraphics.moveTo(contour[0].x, contour[0].y);
-            contour.forEach(p => this.debugGraphics.lineTo(p.x, p.y));
-            this.debugGraphics.closePath();
-            this.debugGraphics.strokePath();
-
-            // Skip simplification - use raw contour points
-            // (simplifyPolygon was too aggressive, reducing 10k points to 2)
-            const points = contour.map(p => new Phaser.Math.Vector2(p.x, p.y));
-
-            if (points.length >= 3) {
-
-                // Draw simplified polygon (green)
-                this.debugGraphics.lineStyle(2, 0x00ff00, 0.8);
-                this.debugGraphics.beginPath();
-                this.debugGraphics.moveTo(points[0].x, points[0].y);
-                points.forEach(p => this.debugGraphics.lineTo(p.x, p.y));
-                this.debugGraphics.closePath();
-                this.debugGraphics.strokePath();
-
-                // Create bounding box collision body
-                const bounds = this.getPolygonBounds(points);
-
-                // Draw bounding box (red)
-                this.debugGraphics.lineStyle(2, 0xff0000, 1.0);
-                this.debugGraphics.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
-
-                const rect = this.scene.add.rectangle(
-                    bounds.x + bounds.width / 2,
-                    bounds.y + bounds.height / 2,
-                    bounds.width,
-                    bounds.height,
-                    0xff0000,
-                    0
-                );
-                rect.setDepth(1000);
-                this.scene.physics.add.existing(rect, true);
-                this.collisionBodies.push(rect);
-
-                console.log(`   Contour ${i}: ${contour.length} pts → bbox ${bounds.width}×${bounds.height}px at (${bounds.x},${bounds.y})`);
-            }
-        });
-
-        console.log(`✓ Created ${this.collisionBodies.length} polygon collision bodies`);
-        if (skippedTooFewPoints > 0) {
-            console.log(`   Skipped: ${skippedTooFewPoints} contours with <3 points`);
-        }
-
-        if (this.collisionBodies.length === 0) {
-            console.warn('⚠️  WARNING: No collision bodies created! Player can walk anywhere!');
-        }
+        const totalCells = blockedCells + walkableCells;
+        console.log(`   Cells: ${walkableCells} walkable (${Math.round(walkableCells/totalCells*100)}%), ${blockedCells} blocked (${Math.round(blockedCells/totalCells*100)}%)`);
+        console.log(`✓ Created ${this.collisionBodies.length} collision bodies directly from mask`);
 
         // Load mask overlay for debugging
         if (this.sceneData.maskUrl) {
@@ -322,14 +243,7 @@ export default class SceneLoader {
             console.log('✓ Mask overlay loaded (press M to toggle)');
         }
 
-        console.log('\n📊 DEBUGGING HELP:');
-        console.log('   Press M - Toggle mask overlay + collision boxes');
-        console.log('   Press N - Toggle contour visualization (blue=raw, green=simplified, red=bbox)');
-        console.log('   Press R - Regenerate collision with new parameters');
-        console.log('\n   To adjust algorithm:');
-        console.log('   - Decrease stepSize (4→2) for more precision');
-        console.log('   - Adjust threshold (128) if mask colors seem wrong');
-        console.log('   - Decrease tolerance (2→1) for less simplification\n');
+        console.log('\n📊 Press M to toggle collision debug visualization\n');
     }
 
     /**
