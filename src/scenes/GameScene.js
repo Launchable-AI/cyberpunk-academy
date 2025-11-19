@@ -504,13 +504,22 @@ export default class GameScene extends Phaser.Scene {
             space: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
             e: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E),
             enter: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER),
-            shift: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT)
+            shift: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT),
+            m: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.M)
         };
 
         // Handle interaction keys
         this.keys.space.on('down', () => this.handleInteraction());
         this.keys.e.on('down', () => this.handleInteraction());
         this.keys.enter.on('down', () => this.handleInteraction());
+
+        // Debug toggle (M key) - shows collision overlay
+        this.keys.m.on('down', () => {
+            if (this.sceneLoader) {
+                const debugOn = this.sceneLoader.toggleDebug();
+                this.hud.setStatus(debugOn ? 'Collision Debug: ON (M to hide)' : 'Collision Debug: OFF', debugOn ? '#00ff00' : '#888');
+            }
+        });
     }
 
     handleInteraction() {

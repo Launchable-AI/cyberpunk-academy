@@ -6,6 +6,8 @@ export default class SceneLoader {
         this.scene = scene;
         this.sceneData = null;
         this.collisionBodies = [];
+        this.debugVisible = false;
+        this.maskOverlay = null;
     }
 
     /**
@@ -114,6 +116,7 @@ export default class SceneLoader {
 
                 if (isBlocked) {
                     const rect = this.scene.add.rectangle(x, y, sampleSize, sampleSize, 0xff0000, 0);
+                    rect.setDepth(1000); // Above most objects
                     this.scene.physics.add.existing(rect, true);
                     this.collisionBodies.push(rect);
                 }
@@ -122,6 +125,36 @@ export default class SceneLoader {
 
         console.log(`✓ Created ${this.collisionBodies.length} collision bodies from mask`);
         console.log(`   Sampling: ${sampleSize}px (${cols}×${rows} regions)`);
+
+        // Load mask overlay for debugging
+        if (this.sceneData.maskUrl) {
+            this.maskOverlay = this.scene.add.image(0, 0, 'test-scene-mask');
+            this.maskOverlay.setOrigin(0, 0);
+            this.maskOverlay.setDepth(2000);
+            this.maskOverlay.setAlpha(0.5);
+            this.maskOverlay.setVisible(false); // Hidden by default
+            console.log('✓ Mask overlay loaded (press M to toggle)');
+        }
+    }
+
+    /**
+     * Toggle collision debug visualization
+     */
+    toggleDebug() {
+        this.debugVisible = !this.debugVisible;
+
+        // Toggle collision body visibility
+        this.collisionBodies.forEach(body => {
+            body.setAlpha(this.debugVisible ? 0.3 : 0);
+        });
+
+        // Toggle mask overlay
+        if (this.maskOverlay) {
+            this.maskOverlay.setVisible(this.debugVisible);
+        }
+
+        console.log('Collision debug:', this.debugVisible ? 'ON' : 'OFF');
+        return this.debugVisible;
     }
 
     /**

@@ -617,24 +617,27 @@ Return ONLY valid JSON array:
      */
     async generateWalkVideo(characterId, direction, poseUrl) {
         console.log(`\n🎬 Stage 6: Generating ${direction} walk video`);
-        console.log(`   Using Kling 2.5 with pose: ${poseUrl}`);
+        console.log(`   Using SeeDance 1 Lite with pose: ${poseUrl}`);
 
         const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
 
         try {
-            const response = await fetch('https://api.replicate.com/v1/models/kwaivgi/kling-v2.5-turbo-pro/predictions', {
+            const response = await fetch('https://api.replicate.com/v1/models/bytedance/seedance-1-lite/predictions', {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${apiToken}`,
                     'Content-Type': 'application/json',
-                    'Prefer': 'wait=300'  // Wait up to 5 minutes for video
+                    'Prefer': 'wait=300'
                 },
                 body: JSON.stringify({
                     input: {
-                        start_image: poseUrl,
-                        prompt: `character walking ${direction}, smooth walk cycle animation, steady pace, pixel art game sprite style, top-down perspective, natural walking motion`,
+                        image: poseUrl,
+                        prompt: `character walking ${direction}, smooth walk cycle, steady walking pace, game sprite animation, natural walking motion`,
                         duration: 5,
-                        aspect_ratio: "1:1"
+                        resolution: "480p",
+                        aspect_ratio: "1:1",
+                        fps: 24,
+                        camera_fixed: true
                     }
                 })
             });
