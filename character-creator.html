@@ -371,7 +371,8 @@ Return just the portrait prompt text.</textarea>
                     <!-- Down Direction -->
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
                         <h4 style="color: #ffff00;">Down (Front Walk)</h4>
-                        <button onclick="generateVideo('down')" id="btn-video-down" style="width: 100%; margin: 10px 0;">Generate Video (~90s)</button>
+                        <button onclick="generateVideo('down')" id="btn-video-down" style="width: 100%; margin: 5px 0;">Start Generation</button>
+                        <button onclick="checkVideo('down')" id="btn-check-down" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
                         <div id="status-down" style="color: #888; font-size: 12px;">Not started</div>
                         <video id="video-down" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>

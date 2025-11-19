@@ -274,9 +274,23 @@ export default class GameScene extends Phaser.Scene {
     }
 
     createPlayer() {
-        // Start player in center of map
-        const startX = this.useProceduralMap ? 512 : 640; // Center of procedural map (1024/2)
-        const startY = this.useProceduralMap ? 512 : 480;
+        // Check if test scene has custom spawn point
+        const testSceneStr = localStorage.getItem('hacker-academy-test-scene');
+        let startX = this.useProceduralMap ? 512 : 640;
+        let startY = this.useProceduralMap ? 512 : 480;
+
+        if (testSceneStr) {
+            try {
+                const testScene = JSON.parse(testSceneStr);
+                if (testScene.spawnPoint) {
+                    startX = testScene.spawnPoint.x;
+                    startY = testScene.spawnPoint.y;
+                    console.log('✓ Using custom spawn point:', startX, startY);
+                }
+            } catch (e) {
+                console.warn('Could not parse spawn point');
+            }
+        }
 
         // Create player with first frame of walking animation
         this.player = this.physics.add.sprite(startX, startY, 'player-walk-south-0');

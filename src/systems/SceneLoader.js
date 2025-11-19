@@ -1,6 +1,8 @@
 /**
  * SceneLoader - Loads generated scenes with walkability data
  */
+import { MarchingSquares } from './MarchingSquares.js';
+
 export default class SceneLoader {
     constructor(scene) {
         this.scene = scene;
@@ -80,18 +82,13 @@ export default class SceneLoader {
     }
 
     /**
-     * Create collision from mask image (pixel-perfect)
+     * Create collision from mask image using polygon tracing
      */
     async createCollisionFromMask() {
-        console.log('🎯 Creating pixel-based collision from mask...');
+        console.log('🎯 Creating polygon collision from mask...');
 
         const maskTexture = this.scene.textures.get('test-scene-mask');
         const maskCanvas = maskTexture.getSourceImage();
-
-        // Sample mask at 8x8 resolution with majority voting
-        const sampleSize = 8;
-        const cols = Math.floor(maskCanvas.width / sampleSize);
-        const rows = Math.floor(maskCanvas.height / sampleSize);
 
         // Get mask pixel data
         const tempCanvas = document.createElement('canvas');
@@ -101,45 +98,55 @@ export default class SceneLoader {
         tempCtx.drawImage(maskCanvas, 0, 0);
         const imageData = tempCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
 
-        // Create collision bodies for blocked regions (majority vote)
-        for (let row = 0; row < rows; row++) {
-            for (let col = 0; col < cols; col++) {
-                const regionX = col * sampleSize;
-                const regionY = row * sampleSize;
+        // Use marching squares to trace contours
+        console.log('   Tracing contours...');
+        const marcher = new MarchingSquares(imageData, 128);
+        const contours = marcher.traceContours(8); // Step size for tracing
 
-                // Sample multiple pixels in this 8x8 region (every 2px)
-                let blackPixels = 0;
-                let totalSamples = 0;
+        console.log(`   Found ${contours.length} contours`);
 
-                for (let dy = 0; dy < sampleSize; dy += 2) {
-                    for (let dx = 0; dx < sampleSize; dx += 2) {
-                        const px = regionX + dx;
-                        const py = regionY + dy;
-                        if (px < maskCanvas.width && py < maskCanvas.height) {
-                            const idx = (py * maskCanvas.width + px) * 4;
-                            const r = imageData.data[idx];
-                            if (r < 128) blackPixels++; // Black = blocked
-                            totalSamples++;
-                        }
-                    }
-                }
+        // Create collision bodies from contours
+        contours.forEach((contour, i) => {
+            if (contour.length < 3) return; // Need at least 3 points for polygon
 
-                // Only block if >60% of sampled pixels are black
-                const isBlocked = blackPixels / totalSamples > 0.6;
+            // Simplify polygon
+            const simplified = MarchingSquares.simplifyPolygon(contour, 4);
 
-                if (isBlocked) {
-                    const x = regionX + sampleSize / 2;
-                    const y = regionY + sampleSize / 2;
-                    const rect = this.scene.add.rectangle(x, y, sampleSize, sampleSize, 0xff0000, 0);
-                    rect.setDepth(1000);
-                    this.scene.physics.add.existing(rect, true);
-                    this.collisionBodies.push(rect);
-                }
+            if (simplified.length >= 3) {
+                // Create polygon collision body
+                const points = simplified.map(p => new Phaser.Math.Vector2(p.x, p.y));
+
+                // Create a graphics object for the polygon
+                const graphics = this.scene.add.graphics();
+                graphics.setDepth(1000);
+                graphics.fillStyle(0xff0000, 0); // Invisible
+                graphics.beginPath();
+                graphics.moveTo(points[0].x, points[0].y);
+                points.forEach(p => graphics.lineTo(p.x, p.y));
+                graphics.closePath();
+                graphics.fillPath();
+
+                // Create physics body
+                // Note: Arcade physics doesn't support arbitrary polygons well
+                // Fall back to rectangles for complex shapes
+                const bounds = this.getPolygonBounds(points);
+                const rect = this.scene.add.rectangle(
+                    bounds.x + bounds.width / 2,
+                    bounds.y + bounds.height / 2,
+                    bounds.width,
+                    bounds.height,
+                    0xff0000,
+                    0
+                );
+                rect.setDepth(1000);
+                this.scene.physics.add.existing(rect, true);
+                this.collisionBodies.push(rect);
+
+                console.log(`   Contour ${i}: ${simplified.length} points → ${bounds.width}×${bounds.height}px`);
             }
-        }
+        });
 
-        console.log(`✓ Created ${this.collisionBodies.length} collision bodies from mask`);
-        console.log(`   Sampling: ${sampleSize}px (${cols}×${rows} regions)`);
+        console.log(`✓ Created ${this.collisionBodies.length} polygon collision bodies`);
 
         // Load mask overlay for debugging
         if (this.sceneData.maskUrl) {
@@ -202,6 +209,28 @@ export default class SceneLoader {
         }
 
         console.log(`✓ Created ${this.collisionBodies.length} collision bodies`);
+    }
+
+    /**
+     * Get bounding box of polygon points
+     */
+    getPolygonBounds(points) {
+        let minX = Infinity, minY = Infinity;
+        let maxX = -Infinity, maxY = -Infinity;
+
+        points.forEach(p => {
+            minX = Math.min(minX, p.x);
+            minY = Math.min(minY, p.y);
+            maxX = Math.max(maxX, p.x);
+            maxY = Math.max(maxY, p.y);
+        });
+
+        return {
+            x: minX,
+            y: minY,
+            width: maxX - minX,
+            height: maxY - minY
+        };
     }
 
     /**

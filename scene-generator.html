@@ -295,6 +295,11 @@ Output: Background art only</textarea>
         <button onclick="setMaskMode('add')" class="secondary">Paint Walkable</button>
         <button onclick="setMaskMode('remove')" class="secondary">Paint Blocked</button>
         <button onclick="setMaskMode('view')" class="secondary">View Only</button>
+
+        <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #333;">
+          <button onclick="setSpawnPoint()" class="secondary">📍 Set Player Spawn Point</button>
+          <div id="spawn-info" style="margin-top: 5px; font-size: 11px; color: #ffff00;"></div>
+        </div>
       </div>
     </div>
 
@@ -366,6 +371,8 @@ Output: Background art only</textarea>
     let isDrawing = false;
     let rectStart = null;
     let rectEnd = null;
+    let spawnPoint = null; // {x, y} for player spawn
+    let settingSpawn = false;
 
     // Legacy tile grid (for backwards compatibility)
     let walkabilityGrid = [];
@@ -546,6 +553,27 @@ Output: Background art only</textarea>
         gridCtx.strokeRect(x1, y1, x2 - x1, y2 - y1);
         gridCtx.setLineDash([]);
       }
+
+      // Draw spawn point marker
+      if (spawnPoint) {
+        gridCtx.fillStyle = '#00ffff';
+        gridCtx.strokeStyle = '#ffffff';
+        gridCtx.lineWidth = 2;
+        gridCtx.beginPath();
+        gridCtx.arc(spawnPoint.x, spawnPoint.y, 8, 0, Math.PI * 2);
+        gridCtx.fill();
+        gridCtx.stroke();
+
+        // Draw crosshair
+        gridCtx.strokeStyle = '#ffffff';
+        gridCtx.lineWidth = 1;
+        gridCtx.beginPath();
+        gridCtx.moveTo(spawnPoint.x - 12, spawnPoint.y);
+        gridCtx.lineTo(spawnPoint.x + 12, spawnPoint.y);
+        gridCtx.moveTo(spawnPoint.x, spawnPoint.y - 12);
+        gridCtx.lineTo(spawnPoint.x, spawnPoint.y + 12);
+        gridCtx.stroke();
+      }
     }
 
     // Toggle mask overlay visibility
@@ -570,6 +598,16 @@ Output: Background art only</textarea>
       console.log('Paint tool changed to:', paintTool);
     };
 
+    // Set spawn point mode
+    window.setSpawnPoint = function() {
+      if (!sceneImage) {
+        showNotification('Load a scene first', 'warning');
+        return;
+      }
+      settingSpawn = true;
+      showNotification('Click on the scene to set player spawn point', 'info', 3000);
+    };
+
     // Set edit mode
     window.setMode = function(mode) {
       editMode = mode;
@@ -578,11 +616,21 @@ Output: Background art only</textarea>
 
     // Mouse handlers for painting on mask
     gridOverlay.addEventListener('mousedown', (e) => {
-      if (maskEditMode === 'view' || !maskImageData) return;
-
       const rect = gridOverlay.getBoundingClientRect();
       const x = Math.floor(e.clientX - rect.left);
       const y = Math.floor(e.clientY - rect.top);
+
+      // Setting spawn point mode
+      if (settingSpawn) {
+        spawnPoint = { x, y };
+        settingSpawn = false;
+        document.getElementById('spawn-info').textContent = `Spawn: (${x}, ${y})`;
+        renderScene();
+        console.log('Spawn point set:', spawnPoint);
+        return;
+      }
+
+      if (maskEditMode === 'view' || !maskImageData) return;
 
       if (paintTool === 'brush') {
         isDrawing = true;
@@ -1186,6 +1234,7 @@ Output: Background art only</textarea>
       const testScene = {
         scene: sceneImageData,
         maskUrl: maskDataUrl,  // Use edited mask if modified
+        spawnPoint: spawnPoint || { x: 100, y: 100 },  // Use custom spawn or default
         useMaskCollision: true,  // Flag to use mask instead of grid
         // Legacy grid data (optional, for backwards compatibility)
         walkability: walkabilityGrid,

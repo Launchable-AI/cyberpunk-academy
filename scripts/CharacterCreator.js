@@ -384,16 +384,20 @@ Return ONLY valid JSON array:
         // Convert localhost URL to data URL if needed (Replicate can't access localhost)
         let imageForApi = baseImageUrl;
         if (baseImageUrl.includes('localhost') || baseImageUrl.includes('127.0.0.1')) {
-            console.log(`   Converting localhost URL to data URL...`);
-            // Fetch from localhost and convert to base64
+            console.log(`   Converting localhost URL to data URL (${Math.round(baseImageUrl.length/1024)}kb)...`);
             const imgResponse = await fetch(baseImageUrl);
             const buffer = await imgResponse.arrayBuffer();
             const base64 = Buffer.from(buffer).toString('base64');
             imageForApi = `data:image/png;base64,${base64}`;
+            console.log(`   Converted to base64 (${Math.round(imageForApi.length/1024)}kb)`);
         }
 
-        for (const [dir, instruction] of Object.entries(directionsToGenerate)) {
-            console.log(`   Generating ${dir} pose...`);
+        console.log(`   Using reference image for ALL poses:`, typeof imageForApi === 'string' && imageForApi.startsWith('data:') ? `base64 (${Math.round(imageForApi.length/1024)}kb)` : imageForApi.substring(0, 60) + '...');
+        console.log(`   Generating all 4 poses in parallel...`);
+
+        // Generate all poses in parallel
+        const posePromises = Object.entries(directionsToGenerate).map(async ([dir, instruction]) => {
+            console.log(`   Starting ${dir} pose...`);
 
             try {
                 const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-kontext-dev/predictions', {
@@ -437,17 +441,27 @@ Return ONLY valid JSON array:
 
                 const url = prediction.output;
 
-                poses[dir] = url;
-                console.log(`      ✓ ${dir} pose FULL URL: ${url}`);
-
-                // Rate limiting
-                await new Promise(resolve => setTimeout(resolve, 2000));
+                console.log(`      ✓ ${dir} pose complete`);
+                return { dir, url };
 
             } catch (error) {
                 console.error(`      ✗ ${dir} pose failed:`, error.message);
-                throw error;
+                return { dir, url: null, error };
             }
-        }
+        });
+
+        // Wait for all poses to complete
+        const results = await Promise.all(posePromises);
+
+        // Collect results
+        results.forEach(result => {
+            if (result.url) {
+                poses[result.dir] = result.url;
+                console.log(`   ${result.dir}: ✓`);
+            } else {
+                console.error(`   ${result.dir}: ✗`);
+            }
+        });
 
         // Save to session if available
         if (this.sessionData) {
@@ -707,24 +721,6 @@ Return ONLY valid JSON array:
         if (characterId) {
             await this.persistence.saveVideo(characterId, direction, videoUrl, this.downloadVideo.bind(this));
             console.log(`      ✓ Video saved`);
-        }
-    }
-
-            // Save video
-            if (characterId) {
-                await this.persistence.saveVideo(characterId, direction, videoUrl, this.downloadVideo.bind(this));
-                console.log(`      ✓ Video saved to character ${characterId}`);
-            }
-
-            return {
-                direction,
-                videoUrl,
-                status: prediction.status
-            };
-
-        } catch (error) {
-            console.error(`      ✗ Video generation failed:`, error.message);
-            throw error;
         }
     }
 
