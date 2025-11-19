@@ -213,11 +213,7 @@
   </style>
 </head>
 <body>
-  <script type="module">
-    import { initNotifications, showNotification } from '/shared/cyberpunk-notifications.js';
-    initNotifications();
-    window.showNotification = showNotification;
-  </script>
+  <script src="/shared/cyberpunk-notifications.js"></script>
 
   <div id="app">
     <!-- Header -->
@@ -240,6 +236,22 @@
       <label>Scene Description:</label>
       <textarea id="scene-prompt" placeholder="e.g., dark cyberpunk alley with neon signs, rain puddles, and trash cans"></textarea>
 
+      <details style="margin: 15px 0; padding: 10px; background: #001a33; border: 1px solid #00ffff;">
+        <summary style="cursor: pointer; color: #ffff00; font-size: 12px; margin-bottom: 10px;">Advanced: Edit Generation Prompt</summary>
+        <label style="font-size: 11px;">Full Prompt Template:</label>
+        <textarea id="scene-prompt-template"
+                  style="width: 100%; min-height: 120px; padding: 8px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-size: 11px; font-family: 'Courier New', monospace; line-height: 1.4;">Pixel art, top-down view, video game environment:
+{USER_PROMPT}
+
+Style: Detailed pixel art, 16-bit aesthetic, clear readable tiles
+Content: EMPTY SCENE - environment, buildings, objects, and terrain only
+Exclude: NO characters, NO people, NO NPCs
+Output: Background art only</textarea>
+        <div style="font-size: 10px; color: #888; margin-top: 5px;">
+          Use {USER_PROMPT} placeholder for scene description
+        </div>
+      </details>
+
       <label>Scene Size:</label>
       <select id="scene-size">
         <option value="512x512">512×512 (Small)</option>
@@ -259,21 +271,30 @@
       <button onclick="generateScene()">Generate Scene</button>
 
       <div style="margin-top: 20px;">
-        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Walkability Editor</h3>
-        <button onclick="setMode('walkable')" class="secondary">Mark Walkable</button>
-        <button onclick="setMode('blocked')" class="secondary">Mark Blocked</button>
-        <button onclick="setMode('view')" class="secondary">View Only</button>
+        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Mask Editor</h3>
 
-        <div class="walkable-legend">
-          <div class="legend-item">
-            <div class="legend-color" style="background: rgba(0, 255, 0, 0.3);"></div>
-            <span>Walkable</span>
-          </div>
-          <div class="legend-item">
-            <div class="legend-color" style="background: rgba(255, 0, 0, 0.3);"></div>
-            <span>Blocked</span>
-          </div>
-        </div>
+        <button onclick="toggleMaskOverlay()" class="secondary" id="toggle-mask-btn">
+          Show Mask Overlay
+        </button>
+
+        <label style="margin-top: 15px;">Tool:</label>
+        <select id="paint-tool" onchange="updatePaintTool()" style="margin-bottom: 15px;">
+          <option value="brush" selected>Brush</option>
+          <option value="rectangle">Rectangle Fill</option>
+        </select>
+
+        <label>Brush Size:</label>
+        <select id="brush-size" style="margin-bottom: 15px;">
+          <option value="4">4px</option>
+          <option value="8" selected>8px</option>
+          <option value="16">16px</option>
+          <option value="32">32px</option>
+          <option value="64">64px</option>
+        </select>
+
+        <button onclick="setMaskMode('add')" class="secondary">Paint Walkable</button>
+        <button onclick="setMaskMode('remove')" class="secondary">Paint Blocked</button>
+        <button onclick="setMaskMode('view')" class="secondary">View Only</button>
       </div>
     </div>
 
@@ -311,11 +332,17 @@
 
       <div style="margin-top: 20px;">
         <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Quick Actions</h3>
-        <button onclick="importWalkability()">📥 Import Walkability JSON</button>
-        <button onclick="autoDetectWalkability()">🤖 Auto-Detect Walkability</button>
-        <button onclick="markAllWalkable()">Mark All Walkable</button>
-        <button onclick="markAllBlocked()">Mark All Blocked</button>
-        <button onclick="clearWalkability()">Clear Walkability</button>
+        <button onclick="autoDetectWalkability()">🤖 Generate Walkability Mask</button>
+
+        <details style="margin-top: 15px; padding: 10px; background: #001a33; border: 1px solid #00ffff;">
+          <summary style="cursor: pointer; color: #ffff00; font-size: 12px; margin-bottom: 10px;">Advanced: Edit Prompt</summary>
+          <label style="font-size: 11px;">Segmentation Prompt:</label>
+          <input type="text" id="sam-prompt" value="walkable areas, floor, ground"
+                 style="width: 100%; padding: 8px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-size: 11px; margin-bottom: 10px;">
+          <div style="font-size: 10px; color: #888;">
+            Try: "floor tiles", "ground surface", "walkable floor", etc.
+          </div>
+        </details>
       </div>
     </div>
   </div>
@@ -330,12 +357,21 @@
     // State
     let sceneImage = null;
     let sceneImageData = null;
+    let maskImage = null; // SAM-generated mask
+    let maskImageData = null; // For editing mask pixels
+    let showMask = false;
+    let maskEditMode = 'view'; // 'add', 'remove', 'view'
+    let paintTool = 'brush'; // 'brush', 'rectangle'
+    let brushSize = 8;
+    let isDrawing = false;
+    let rectStart = null;
+    let rectEnd = null;
+
+    // Legacy tile grid (for backwards compatibility)
     let walkabilityGrid = [];
     let gridCols = 0;
     let gridRows = 0;
     let tileSize = 32;
-    let editMode = 'view'; // 'walkable', 'blocked', 'view'
-    let isDrawing = false;
 
     const sceneCanvas = document.getElementById('scene-canvas');
     const gridOverlay = document.getElementById('grid-overlay');
@@ -354,6 +390,12 @@
       const [width, height] = sizeStr.split('x').map(Number);
       tileSize = parseInt(document.getElementById('grid-size').value);
 
+      // Get prompt template and replace placeholder
+      const promptTemplate = document.getElementById('scene-prompt-template').value;
+      const fullPrompt = promptTemplate.replace('{USER_PROMPT}', prompt);
+
+      console.log('Full generation prompt:', fullPrompt);
+
       document.getElementById('loading').classList.add('active');
 
       try {
@@ -362,7 +404,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            prompt: `Pixel art top-down view: ${prompt}. Cyberpunk aesthetic, 16-bit style, clear details.`,
+            prompt: fullPrompt,
             width,
             height
           })
@@ -380,7 +422,7 @@
         console.log('✓ Scene URL:', imageUrl);
         console.log('✓ Mask URL:', maskUrl);
 
-        // Load image
+        // Load scene image
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onload = () => {
@@ -400,16 +442,37 @@
           gridOverlay.width = img.width;
           gridOverlay.height = img.height;
 
-          // Calculate grid
+          // Calculate grid (legacy)
           gridCols = Math.floor(img.width / tileSize);
           gridRows = Math.floor(img.height / tileSize);
-
-          // Initialize walkability grid (all blocked by default)
           walkabilityGrid = Array(gridRows).fill().map(() => Array(gridCols).fill(false));
 
-          renderScene();
-          updateStats();
-          updateSceneInfo();
+          // Load mask image
+          if (maskUrl) {
+            const maskImg = new Image();
+            maskImg.crossOrigin = 'anonymous';
+            maskImg.onload = () => {
+              maskImage = maskImg;
+
+              // Create editable mask canvas
+              const maskCanvas = document.createElement('canvas');
+              maskCanvas.width = maskImg.width;
+              maskCanvas.height = maskImg.height;
+              const maskCtx = maskCanvas.getContext('2d');
+              maskCtx.drawImage(maskImg, 0, 0);
+              maskImageData = maskCtx.getImageData(0, 0, maskImg.width, maskImg.height);
+
+              console.log('✓ Mask loaded and ready for editing');
+              renderScene();
+              updateStats();
+              updateSceneInfo();
+            };
+            maskImg.src = maskUrl;
+          } else {
+            renderScene();
+            updateStats();
+            updateSceneInfo();
+          }
 
           document.getElementById('loading').classList.remove('active');
         };
@@ -430,7 +493,7 @@
       }
     };
 
-    // Render scene and walkability overlay
+    // Render scene and mask overlay
     function renderScene() {
       if (!sceneImage) return;
 
@@ -438,39 +501,74 @@
       sceneCtx.clearRect(0, 0, sceneCanvas.width, sceneCanvas.height);
       sceneCtx.drawImage(sceneImage, 0, 0);
 
-      // Draw grid overlay
+      // Draw mask overlay if enabled
       gridCtx.clearRect(0, 0, gridOverlay.width, gridOverlay.height);
 
-      // Draw walkability
-      for (let y = 0; y < gridRows; y++) {
-        for (let x = 0; x < gridCols; x++) {
-          const isWalkable = walkabilityGrid[y][x];
-          if (isWalkable) {
-            gridCtx.fillStyle = 'rgba(0, 255, 0, 0.3)';
-            gridCtx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
-          } else {
-            gridCtx.fillStyle = 'rgba(255, 0, 0, 0.2)';
-            gridCtx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+      if (showMask && maskImageData) {
+        // Draw mask with transparency
+        // White pixels (walkable) = green overlay
+        // Black pixels (blocked) = red overlay
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = maskImageData.width;
+        tempCanvas.height = maskImageData.height;
+        const tempCtx = tempCanvas.getContext('2d');
+        tempCtx.putImageData(maskImageData, 0, 0);
+
+        // Draw colored overlay based on mask
+        // SAM with "walkable areas" prompt: WHITE = walkable, BLACK = blocked
+        for (let y = 0; y < maskImageData.height; y += 4) {
+          for (let x = 0; x < maskImageData.width; x += 4) {
+            const idx = (y * maskImageData.width + x) * 4;
+            const r = maskImageData.data[idx];
+
+            if (r > 128) {
+              // White = walkable = green
+              gridCtx.fillStyle = 'rgba(0, 255, 0, 0.3)';
+            } else {
+              // Black = blocked = red
+              gridCtx.fillStyle = 'rgba(255, 0, 0, 0.3)';
+            }
+            gridCtx.fillRect(x, y, 4, 4);
           }
         }
       }
 
-      // Draw grid lines
-      gridCtx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-      gridCtx.lineWidth = 1;
-      for (let x = 0; x <= gridCols; x++) {
-        gridCtx.beginPath();
-        gridCtx.moveTo(x * tileSize, 0);
-        gridCtx.lineTo(x * tileSize, gridRows * tileSize);
-        gridCtx.stroke();
-      }
-      for (let y = 0; y <= gridRows; y++) {
-        gridCtx.beginPath();
-        gridCtx.moveTo(0, y * tileSize);
-        gridCtx.lineTo(gridCols * tileSize, y * tileSize);
-        gridCtx.stroke();
+      // Draw rectangle selection preview
+      if (paintTool === 'rectangle' && rectStart && rectEnd) {
+        const x1 = Math.min(rectStart.x, rectEnd.x);
+        const y1 = Math.min(rectStart.y, rectEnd.y);
+        const x2 = Math.max(rectStart.x, rectEnd.x);
+        const y2 = Math.max(rectStart.y, rectEnd.y);
+
+        gridCtx.strokeStyle = maskEditMode === 'add' ? '#00ff00' : '#ff0000';
+        gridCtx.lineWidth = 2;
+        gridCtx.setLineDash([5, 5]);
+        gridCtx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        gridCtx.setLineDash([]);
       }
     }
+
+    // Toggle mask overlay visibility
+    window.toggleMaskOverlay = function() {
+      showMask = !showMask;
+      const btn = document.getElementById('toggle-mask-btn');
+      btn.textContent = showMask ? 'Hide Mask Overlay' : 'Show Mask Overlay';
+      renderScene();
+    };
+
+    // Set mask editing mode
+    window.setMaskMode = function(mode) {
+      maskEditMode = mode;
+      brushSize = parseInt(document.getElementById('brush-size').value);
+      paintTool = document.getElementById('paint-tool').value;
+      console.log('Mask mode:', mode, 'Tool:', paintTool, 'Brush:', brushSize + 'px');
+    };
+
+    // Update paint tool
+    window.updatePaintTool = function() {
+      paintTool = document.getElementById('paint-tool').value;
+      console.log('Paint tool changed to:', paintTool);
+    };
 
     // Set edit mode
     window.setMode = function(mode) {
@@ -478,36 +576,123 @@
       console.log('Edit mode:', mode);
     };
 
-    // Mouse handlers for marking walkability
+    // Mouse handlers for painting on mask
     gridOverlay.addEventListener('mousedown', (e) => {
-      if (editMode === 'view') return;
-      isDrawing = true;
-      markTile(e);
+      if (maskEditMode === 'view' || !maskImageData) return;
+
+      const rect = gridOverlay.getBoundingClientRect();
+      const x = Math.floor(e.clientX - rect.left);
+      const y = Math.floor(e.clientY - rect.top);
+
+      if (paintTool === 'brush') {
+        isDrawing = true;
+        paintMask(e);
+      } else if (paintTool === 'rectangle') {
+        rectStart = { x, y };
+        rectEnd = null;
+      }
     });
 
     gridOverlay.addEventListener('mousemove', (e) => {
-      if (!isDrawing || editMode === 'view') return;
-      markTile(e);
+      if (maskEditMode === 'view' || !maskImageData) return;
+
+      if (paintTool === 'brush' && isDrawing) {
+        paintMask(e);
+      } else if (paintTool === 'rectangle' && rectStart) {
+        const rect = gridOverlay.getBoundingClientRect();
+        rectEnd = {
+          x: Math.floor(e.clientX - rect.left),
+          y: Math.floor(e.clientY - rect.top)
+        };
+        renderScene(); // Show preview rectangle
+      }
     });
 
-    gridOverlay.addEventListener('mouseup', () => {
-      isDrawing = false;
+    gridOverlay.addEventListener('mouseup', (e) => {
+      if (paintTool === 'brush') {
+        isDrawing = false;
+      } else if (paintTool === 'rectangle' && rectStart) {
+        const rect = gridOverlay.getBoundingClientRect();
+        rectEnd = {
+          x: Math.floor(e.clientX - rect.left),
+          y: Math.floor(e.clientY - rect.top)
+        };
+        fillRectangle();
+        rectStart = null;
+        rectEnd = null;
+        renderScene();
+      }
     });
 
     gridOverlay.addEventListener('mouseleave', () => {
       isDrawing = false;
+      if (paintTool === 'rectangle') {
+        rectStart = null;
+        rectEnd = null;
+        renderScene();
+      }
     });
 
-    function markTile(e) {
-      const rect = gridOverlay.getBoundingClientRect();
-      const x = Math.floor((e.clientX - rect.left) / tileSize);
-      const y = Math.floor((e.clientY - rect.top) / tileSize);
+    function paintMask(e) {
+      if (!maskImageData) return;
 
-      if (x >= 0 && x < gridCols && y >= 0 && y < gridRows) {
-        walkabilityGrid[y][x] = editMode === 'walkable';
-        renderScene();
-        updateStats();
+      const rect = gridOverlay.getBoundingClientRect();
+      const x = Math.floor(e.clientX - rect.left);
+      const y = Math.floor(e.clientY - rect.top);
+
+      brushSize = parseInt(document.getElementById('brush-size').value);
+      const radius = Math.floor(brushSize / 2);
+
+      // Paint circle with brush size
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const px = x + dx;
+          const py = y + dy;
+
+          // Check if within circle
+          if (dx*dx + dy*dy > radius*radius) continue;
+
+          if (px >= 0 && px < maskImageData.width && py >= 0 && py < maskImageData.height) {
+            const idx = (py * maskImageData.width + px) * 4;
+
+            // Set pixel color: white (255) = walkable, black (0) = blocked
+            const color = maskEditMode === 'add' ? 255 : 0;
+            maskImageData.data[idx] = color;     // R
+            maskImageData.data[idx + 1] = color; // G
+            maskImageData.data[idx + 2] = color; // B
+            maskImageData.data[idx + 3] = 255;   // A
+          }
+        }
       }
+
+      renderScene();
+    }
+
+    // Fill rectangle selection on mask
+    function fillRectangle() {
+      if (!rectStart || !rectEnd || !maskImageData) return;
+
+      const x1 = Math.min(rectStart.x, rectEnd.x);
+      const y1 = Math.min(rectStart.y, rectEnd.y);
+      const x2 = Math.max(rectStart.x, rectEnd.x);
+      const y2 = Math.max(rectStart.y, rectEnd.y);
+
+      const color = maskEditMode === 'add' ? 255 : 0;
+
+      // Fill rectangle
+      for (let y = y1; y <= y2; y++) {
+        for (let x = x1; x <= x2; x++) {
+          if (x >= 0 && x < maskImageData.width && y >= 0 && y < maskImageData.height) {
+            const idx = (y * maskImageData.width + x) * 4;
+            maskImageData.data[idx] = color;
+            maskImageData.data[idx + 1] = color;
+            maskImageData.data[idx + 2] = color;
+            maskImageData.data[idx + 3] = 255;
+          }
+        }
+      }
+
+      console.log(`Filled rectangle: (${x1},${y1}) to (${x2},${y2})`);
     }
 
     // Import walkability from test scripts
@@ -850,25 +1035,39 @@
       return true; // For event propagation
     };
 
-    // Auto-detect walkability using vision model
+    // Generate walkability mask with SAM
     window.autoDetectWalkability = async function() {
       if (!sceneImage) {
         showNotification('No scene to analyze', 'warning');
         return;
       }
 
-      document.getElementById('loading').innerHTML = '<div class="spinner"></div><div>AI analyzing walkability...</div>';
+      const samPrompt = document.getElementById('sam-prompt').value.trim();
+      if (!samPrompt) {
+        showNotification('Enter a segmentation prompt', 'warning');
+        return;
+      }
+
+      document.getElementById('loading').innerHTML = '<div class="spinner"></div><div>Segmenting walkable areas...</div>';
       document.getElementById('loading').classList.add('active');
 
       try {
-        const response = await fetch('http://localhost:3001/api/analyze-walkability', {
+        console.log('🎯 Regenerating mask with prompt:', samPrompt);
+
+        // Convert scene image to base64
+        const canvas = document.createElement('canvas');
+        canvas.width = sceneImage.width;
+        canvas.height = sceneImage.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(sceneImage, 0, 0);
+        const base64Image = canvas.toDataURL('image/png');
+
+        const response = await fetch('http://localhost:3001/api/regenerate-mask', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            imageUrl: sceneImageData.url,
-            gridCols: gridCols,
-            gridRows: gridRows,
-            tileSize: tileSize
+            imageBase64: base64Image,
+            prompt: samPrompt
           })
         });
 
@@ -877,20 +1076,33 @@
         }
 
         const data = await response.json();
-        console.log('✓ Walkability analysis complete');
+        console.log('✓ New mask generated:', data.maskUrl);
 
-        // Apply walkability grid from AI
-        walkabilityGrid = data.walkability;
+        // Load new mask
+        const maskImg = new Image();
+        maskImg.crossOrigin = 'anonymous';
+        maskImg.onload = () => {
+          maskImage = maskImg;
 
-        renderScene();
-        updateStats();
+          // Update editable mask data
+          const maskCanvas = document.createElement('canvas');
+          maskCanvas.width = maskImg.width;
+          maskCanvas.height = maskImg.height;
+          const maskCtx = maskCanvas.getContext('2d');
+          maskCtx.drawImage(maskImg, 0, 0);
+          maskImageData = maskCtx.getImageData(0, 0, maskImg.width, maskImg.height);
 
-        document.getElementById('loading').classList.remove('active');
-        showNotification(`Auto-detected walkability! ${data.walkableCount} walkable, ${data.blockedCount} blocked`, 'success', 5000);
+          sceneImageData.maskUrl = data.maskUrl;
+
+          renderScene();
+          document.getElementById('loading').classList.remove('active');
+          showNotification('Walkability mask regenerated!', 'success', 3000);
+        };
+        maskImg.src = data.maskUrl;
 
       } catch (error) {
-        console.error('Auto-detect failed:', error);
-        showNotification('Auto-detect failed: ' + error.message, 'error');
+        console.error('Mask generation failed:', error);
+        showNotification('Mask generation failed: ' + error.message, 'error');
         document.getElementById('loading').classList.remove('active');
       }
     };
@@ -902,10 +1114,21 @@
         return;
       }
 
+      // Convert edited mask to data URL if modified
+      let maskDataUrl = sceneImageData.maskUrl;
+      if (maskImageData) {
+        const maskCanvas = document.createElement('canvas');
+        maskCanvas.width = maskImageData.width;
+        maskCanvas.height = maskImageData.height;
+        const maskCtx = maskCanvas.getContext('2d');
+        maskCtx.putImageData(maskImageData, 0, 0);
+        maskDataUrl = maskCanvas.toDataURL('image/png');
+      }
+
       // Store test scene with mask in localStorage
       const testScene = {
         scene: sceneImageData,
-        maskUrl: sceneImageData.maskUrl,  // Include mask for pixel-based collision
+        maskUrl: maskDataUrl,  // Use edited mask if modified
         useMaskCollision: true,  // Flag to use mask instead of grid
         // Legacy grid data (optional, for backwards compatibility)
         walkability: walkabilityGrid,

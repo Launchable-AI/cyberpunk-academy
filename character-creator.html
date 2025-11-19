@@ -4,11 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Character Creator - Hacker Academy</title>
-    <script type="module">
-        import { initNotifications, showNotification } from '/shared/cyberpunk-notifications.js';
-        initNotifications();
-        window.showNotification = showNotification;
-    </script>
+    <script src="/shared/cyberpunk-notifications.js"></script>
     <style>
         * {
             margin: 0;
@@ -243,10 +239,12 @@
                 <summary style="color: #ff00ff; cursor: pointer; font-size: 14px;">⚙️ Advanced: Edit Transformation Instructions</summary>
                 <div style="margin-top: 15px;">
                     <label style="color: #ffff00; display: block; margin-bottom: 10px;">Sprite Transformation Prompt:</label>
-                    <textarea id="transform-instructions" style="width: 100%; min-height: 150px; background: #000; color: #00ffff; border: 1px solid #00ffff; padding: 10px; font-family: 'Courier New', monospace; font-size: 12px;">Transform "{USER_INPUT}" into a sprite generation prompt.
+                    <textarea id="transform-instructions" style="width: 100%; min-height: 150px; background: #000; color: #00ffff; border: 1px solid #00ffff; padding: 10px; font-family: 'Courier New', monospace; font-size: 12px;">Transform "{USER_INPUT}" into a reference sprite prompt.
 
-Use positive language only.
-Include: pixel art sprite, high angle view from above, top-down perspective, arms straight down at sides, hands empty and resting, white background, 16-bit retro style, symmetrical design.
+Create a pixel art game sprite with face-forward view. Character facing camera head-on at eye level.
+Include: pixel art style, straight-on frontal view, arms straight down at sides, hands empty and relaxed, white background, 16-bit retro style, symmetrical design, full body visible from head to feet.
+
+This reference sprite will be used to generate 4-directional walking sprites.
 
 Return just the sprite prompt text.</textarea>
                     <div style="color: #666; font-size: 11px; margin-top: 5px;">
@@ -527,10 +525,11 @@ Return just the portrait prompt text.</textarea>
             }
         };
 
-        function resumeVariantSelection(char) {
-            // Load saved variants
+        async function resumeVariantSelection(char) {
+            // Load saved variants as http URLs
+            const baseUrl = await findApiServer();
             const variantUrls = char.assets.variants.map(v =>
-                `assets/characters/${char.id}/${v.localPath}`
+                `${baseUrl}/character-assets/${char.id}/${v.localPath}`
             );
 
             sessionId = char.id;
@@ -717,7 +716,8 @@ Return just the portrait prompt text.</textarea>
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        prompt: document.getElementById('char-prompt').value
+                        prompt: document.getElementById('char-prompt').value,
+                        spritePrompt: editedPrompt  // Use edited sprite prompt
                     })
                 });
 
@@ -933,8 +933,38 @@ Return just the portrait prompt text.</textarea>
         }
 
         window.regenerateVariants = async function() {
-            // Keep same prompt, transform and generate new variants
-            await transformPrompt();
+            // Regenerate variants, stay on Step 2
+            document.getElementById('loading').classList.add('active');
+            document.getElementById('loading-text').textContent = 'Generating new variants...';
+
+            try {
+                const baseUrl = await findApiServer();
+                const response = await fetch(`${baseUrl}/api/character-variants`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        prompt: document.getElementById('char-prompt').value
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Failed: ${response.status}`);
+                }
+
+                const data = await response.json();
+                currentCharacterId = data.characterId;
+
+                // Update variants on same page
+                displayVariants(data.variants);
+                selectedVariantIndex = null;
+                selectedVariantUrl = null;
+                document.getElementById('confirm-btn').disabled = true;
+
+            } catch (error) {
+                showNotification('Failed to regenerate: ' + error.message, 'error');
+            }
+
+            document.getElementById('loading').classList.remove('active');
         };
 
         window.goBackToPrompt = function() {

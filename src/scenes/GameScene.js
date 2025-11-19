@@ -144,8 +144,13 @@ export default class GameScene extends Phaser.Scene {
             console.log('🎮 Test scene detected, loading...');
             const loaded = await this.sceneLoader.loadTestScene();
             if (loaded) {
+                // Scale player up for scene mode (scenes are higher resolution)
+                this.player.setScale(2.5);
+                console.log('✓ Player scaled 2.5x for scene mode');
+
                 this.sceneLoader.addPlayerCollision(this.player);
                 this.notifications.show('Test scene loaded! Use WASD to explore', 3000, 'success');
+                return; // Skip normal map generation
             }
         }
 

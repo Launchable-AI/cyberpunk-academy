@@ -183,9 +183,6 @@
             <div class="nav-item active" onclick="showWelcome()">
                 <span class="nav-icon">🏠</span> Home
             </div>
-            <div class="nav-item" onclick="loadTool('map-editor')">
-                <span class="nav-icon">🗺️</span> Map Editor
-            </div>
             <div class="nav-item" onclick="loadTool('scene-generator')">
                 <span class="nav-icon">🎬</span> Scene Generator
             </div>
@@ -195,11 +192,18 @@
             <div class="nav-item" onclick="loadTool('story-editor')">
                 <span class="nav-icon">📖</span> Story Editor
             </div>
-            <div class="nav-item" onclick="loadTool('map-selector')">
-                <span class="nav-icon">📚</span> Map Library
-            </div>
             <div class="nav-item" onclick="loadTool('asset-browser')">
                 <span class="nav-icon">🖼️</span> Assets
+            </div>
+
+            <div style="margin-top: auto; padding-top: 20px; border-top: 1px solid #333;">
+                <div style="padding: 10px 20px; color: #666; font-size: 11px;">DEPRECATED</div>
+                <div class="nav-item" onclick="loadTool('map-editor')" style="opacity: 0.5;">
+                    <span class="nav-icon">🗺️</span> Map Editor (Legacy)
+                </div>
+                <div class="nav-item" onclick="loadTool('map-selector')" style="opacity: 0.5;">
+                    <span class="nav-icon">📚</span> Map Library (Legacy)
+                </div>
             </div>
         </div>
 
@@ -211,10 +215,10 @@
                 <p>Create maps, characters, and stories for Hacker Academy. Select a tool from the sidebar or quick-launch below.</p>
 
                 <div class="tool-grid">
-                    <div class="tool-card" onclick="loadTool('map-editor')">
-                        <div class="tool-icon">🗺️</div>
-                        <h3>Map Editor</h3>
-                        <p>Design cyberpunk city maps with AI assistance. Place tiles, add characters, create complete districts.</p>
+                    <div class="tool-card" onclick="loadTool('scene-generator')">
+                        <div class="tool-icon">🎬</div>
+                        <h3>Scene Generator</h3>
+                        <p>Generate full scene images with AI. Auto-detects walkable areas using segmentation. One-shot environment creation.</p>
                     </div>
 
                     <div class="tool-card" onclick="loadTool('character-creator')">
@@ -294,12 +298,12 @@
 
             const navItems = document.querySelectorAll('.nav-item');
             const toolMap = {
-                'map-editor': 1,
-                'scene-generator': 2,
-                'character-creator': 3,
-                'story-editor': 4,
-                'map-selector': 5,
-                'asset-browser': 6
+                'scene-generator': 1,
+                'character-creator': 2,
+                'story-editor': 3,
+                'asset-browser': 4,
+                'map-editor': 5,
+                'map-selector': 6
             };
 
             if (toolMap[toolName] !== undefined) {

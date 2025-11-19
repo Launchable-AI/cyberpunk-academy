@@ -63,8 +63,7 @@ export default class SceneLoader {
             const sceneHeight = this.sceneData.scene.height;
             this.scene.physics.world.setBounds(0, 0, sceneWidth, sceneHeight);
 
-            console.log(`✓ Test scene loaded: ${this.sceneData.grid.cols}×${this.sceneData.grid.rows} grid`);
-            console.log(`   Walkable tiles: ${this.countWalkable()}`);
+            console.log(`✓ Test scene loaded`);
 
             // Clear test scene flag (use once)
             localStorage.removeItem('hacker-academy-test-scene');
@@ -110,7 +109,7 @@ export default class SceneLoader {
                 const pixelIndex = (Math.floor(y) * maskCanvas.width + Math.floor(x)) * 4;
                 const r = imageData.data[pixelIndex];
 
-                // Black (r < 128) = blocked, White (r >= 128) = walkable
+                // SAM with "walkable areas" prompt: WHITE = walkable, BLACK = blocked
                 const isBlocked = r < 128;
 
                 if (isBlocked) {

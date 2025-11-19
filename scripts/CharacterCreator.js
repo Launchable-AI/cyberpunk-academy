@@ -33,7 +33,7 @@ export class CharacterCreator {
     /**
      * Stage 1-3: Create character variants from prompt
      */
-    async createVariants(userPrompt, count = 4, existingCharacterId = null) {
+    async createVariants(userPrompt, count = 4, existingCharacterId = null, providedSpritePrompt = null) {
         // Create or load character
         if (existingCharacterId) {
             this.currentCharacterId = existingCharacterId;
@@ -59,11 +59,20 @@ export class CharacterCreator {
         console.log('📝 Stage 1: User Input');
         console.log(`   Original: "${userPrompt}"`);
 
-        // Stage 2: Transform prompt
-        console.log('\n🔄 Stage 2: Prompt Transformation');
-        const transformed = await this.transformPrompt(userPrompt);
-        console.log(`   Concept: "${transformed.conceptPrompt.substring(0, 80)}..."`);
-        console.log(`   Sprite: "${transformed.spritePrompt.substring(0, 80)}..."`);
+        // Stage 2: Transform prompt (skip if sprite prompt provided)
+        let transformed;
+        if (providedSpritePrompt) {
+            console.log('\n✓ Using provided sprite prompt (skipping transformation)');
+            transformed = {
+                conceptPrompt: userPrompt,
+                spritePrompt: providedSpritePrompt
+            };
+        } else {
+            console.log('\n🔄 Stage 2: Prompt Transformation');
+            transformed = await this.transformPrompt(userPrompt);
+            console.log(`   Concept: "${transformed.conceptPrompt.substring(0, 80)}..."`);
+            console.log(`   Sprite: "${transformed.spritePrompt.substring(0, 80)}..."`);
+        }
 
         if (this.sessionData) {
             this.sessionData.stages.push({
@@ -356,22 +365,21 @@ Return ONLY valid JSON array:
      * Only need to generate 2 new poses (side + back), we already have front
      */
     async generatePoses(baseImageUrl, basePrompt) {
-        console.log('\n🎭 Stage 4: Generating Additional Poses with FLUX Kontext');
-        console.log('   Already have: front view (selected variant)');
-        console.log('   Generating: side view + back view');
+        console.log('\n🎭 Stage 4: Generating All 4 Directional Poses with FLUX Kontext');
+        console.log('   Using selected variant as reference');
+        console.log('   Generating: down, right, left, up');
 
         const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
 
-        // Generate 3 new directional views (we already have front/down from variant)
+        // Generate ALL 4 directional views from the selected variant
         const directionsToGenerate = {
-            right: 'Rotate to show character RIGHT SIDE VIEW, profile facing right, body turned 90 degrees',
-            left: 'Rotate to show character LEFT SIDE VIEW, profile facing left, body turned 90 degrees',
-            up: 'Rotate to show character BACK VIEW, facing away from camera, rear view, back visible'
+            down: 'High angle top-down view. Character facing camera, looking up at viewer. Front of body visible. Walking pose, one foot forward. Top-down game sprite perspective.',
+            right: 'Rotate 90 degrees clockwise. RIGHT SIDE PROFILE. Character facing right. Camera from right side. Walking pose, one foot forward. See right shoulder, arm, leg only.',
+            left: 'Rotate 90 degrees counter-clockwise. LEFT SIDE PROFILE. Character facing left. Camera from left side. Walking pose, one foot forward. See left shoulder, arm, leg only.',
+            up: 'Rotate 180 degrees. BACK VIEW. Character facing AWAY from camera. Walking pose, one foot forward. See back of head, back of body. Character walking away.'
         };
 
-        const poses = {
-            down: baseImageUrl  // Front-facing view from selected variant
-        };
+        const poses = {};
 
         for (const [dir, instruction] of Object.entries(directionsToGenerate)) {
             console.log(`   Generating ${dir} pose...`);
@@ -436,11 +444,11 @@ Return ONLY valid JSON array:
             });
         }
 
-        console.log(`\n✓ Generated 3 new poses + using selected variant`);
-        console.log(`   Down (front): ${poses.down ? 'from variant' : 'missing'}`);
-        console.log(`   Right (side): ${poses.right ? 'generated' : 'missing'}`);
-        console.log(`   Left (side): ${poses.left ? 'generated' : 'missing'}`);
-        console.log(`   Up (back): ${poses.up ? 'generated' : 'missing'}`);
+        console.log(`\n✓ Generated all 4 directional poses`);
+        console.log(`   Down (front walk): ${poses.down ? '✓' : '✗'}`);
+        console.log(`   Right (side walk): ${poses.right ? '✓' : '✗'}`);
+        console.log(`   Left (side walk): ${poses.left ? '✓' : '✗'}`);
+        console.log(`   Up (back walk): ${poses.up ? '✓' : '✗'}`);
 
         return poses;
     }

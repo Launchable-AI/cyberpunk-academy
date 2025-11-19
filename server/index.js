@@ -46,6 +46,35 @@ app.get('/health', (req, res) => {
 });
 
 /**
+ * Get all prompts
+ */
+app.get('/api/prompts', (req, res) => {
+    try {
+        const promptsPath = path.join(__dirname, '../prompts.json');
+        const prompts = JSON.parse(fs.readFileSync(promptsPath, 'utf8'));
+        return res.json(prompts);
+    } catch (error) {
+        console.error('Load prompts error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Save all prompts
+ */
+app.put('/api/prompts', (req, res) => {
+    try {
+        const promptsPath = path.join(__dirname, '../prompts.json');
+        fs.writeFileSync(promptsPath, JSON.stringify(req.body, null, 2));
+        console.log('✓ Prompts saved');
+        return res.json({ success: true });
+    } catch (error) {
+        console.error('Save prompts error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
  * Chat endpoint with SSE streaming
  */
 app.post('/api/chat', async (req, res) => {
@@ -231,7 +260,7 @@ app.post('/api/map-generate', async (req, res) => {
  * Character variant generation endpoint (Stages 1-3)
  */
 app.post('/api/character-variants', async (req, res) => {
-    const { prompt } = req.body;
+    const { prompt, spritePrompt } = req.body;
 
     if (!prompt) {
         return res.status(400).json({ error: 'Prompt required' });
@@ -241,7 +270,8 @@ app.post('/api/character-variants', async (req, res) => {
         const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
         const creator = new CharacterCreator();
 
-        const result = await creator.createVariants(prompt, 4);
+        // Pass sprite prompt if provided (skip transformation)
+        const result = await creator.createVariants(prompt, 4, null, spritePrompt);
 
         return res.json(result);
     } catch (error) {
@@ -425,7 +455,7 @@ app.post('/api/generate-scene', async (req, res) => {
             {
                 input: {
                     image: replicateUrl,
-                    text_prompt: "floor, ground, walkable surface, flooring"
+                    text_prompt: "walkable areas"
                 }
             }
         );
@@ -476,6 +506,62 @@ app.post('/api/character-video', async (req, res) => {
         return res.json(result);
     } catch (error) {
         console.error('Video generation error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Regenerate walkability mask with custom prompt
+ */
+app.post('/api/regenerate-mask', async (req, res) => {
+    const { imageBase64, prompt } = req.body;
+
+    if (!imageBase64 || !prompt) {
+        return res.status(400).json({ error: 'Image (base64) and prompt required' });
+    }
+
+    const apiKey = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+    if (!apiKey) {
+        return res.status(500).json({ error: 'Replicate API key not configured' });
+    }
+
+    try {
+        console.log('🎯 Regenerating mask...');
+        console.log('   Prompt:', prompt);
+        console.log('   Image: base64 (' + Math.round(imageBase64.length / 1024) + ' KB)');
+
+        const Replicate = (await import('replicate')).default;
+        const replicate = new Replicate({ auth: apiKey });
+
+        const maskOutput = await replicate.run(
+            "tmappdev/lang-segment-anything:891411c38a6ed2d44c004b7b9e44217df7a5b07848f29ddefd2e28bc7cbf93bc",
+            {
+                input: {
+                    image: imageBase64,
+                    text_prompt: prompt
+                }
+            }
+        );
+
+        console.log('✓ Mask generated');
+
+        // Download and save mask
+        const scenesDir = path.join(__dirname, '../public/scenes');
+        const timestamp = Date.now();
+        const maskFilename = `mask_${timestamp}.png`;
+        const maskFilepath = path.join(scenesDir, maskFilename);
+
+        const maskResponse = await fetch(maskOutput);
+        const maskBuffer = await maskResponse.arrayBuffer();
+        fs.writeFileSync(maskFilepath, Buffer.from(maskBuffer));
+
+        const maskUrl = `/scenes/${maskFilename}`;
+        console.log('✓ Mask saved:', maskUrl);
+
+        return res.json({ maskUrl });
+
+    } catch (error) {
+        console.error('Mask regeneration error:', error);
         return res.status(500).json({ error: error.message });
     }
 });
