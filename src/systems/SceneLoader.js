@@ -199,7 +199,7 @@ export default class SceneLoader {
         // DEBUGGING PARAMETERS - adjust these:
         const stepSize = 1;  // Smaller = more precise, slower
         const threshold = 128; // Pixel threshold for blocked
-        const tolerance = 2; // Polygon simplification tolerance
+        const tolerance = 0.5; // Polygon simplification tolerance (lower = keep more points)
 
         console.log(`   Algorithm params: step=${stepSize}, threshold=${threshold}, tolerance=${tolerance}`);
         console.log('   Tracing contours...');
@@ -250,8 +250,14 @@ export default class SceneLoader {
         }
 
         // Create collision bodies from contours
+        let skippedTooFewPoints = 0;
+        let skippedAfterSimplification = 0;
+
         contours.forEach((contour, i) => {
-            if (contour.length < 3) return;
+            if (contour.length < 3) {
+                skippedTooFewPoints++;
+                return;
+            }
 
             // Draw raw contour (blue)
             this.debugGraphics.lineStyle(1, 0x0000ff, 0.5);
@@ -263,6 +269,14 @@ export default class SceneLoader {
 
             // Simplify polygon
             const simplified = MarchingSquares.simplifyPolygon(contour, tolerance);
+
+            if (simplified.length < 3) {
+                skippedAfterSimplification++;
+                if (i < 5) { // Log first few
+                    console.log(`   Contour ${i}: ${contour.length} pts → ${simplified.length} pts after simplification (SKIPPED)`);
+                }
+                return;
+            }
 
             if (simplified.length >= 3) {
                 const points = simplified.map(p => new Phaser.Math.Vector2(p.x, p.y));
