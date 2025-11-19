@@ -640,8 +640,8 @@ Return ONLY valid JSON array:
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${apiToken}`,
-                    'Content-Type': 'application/json',
-                    'Prefer': 'wait=300'
+                    'Content-Type': 'application/json'
+                    // No Prefer header - async mode
                 },
                 body: JSON.stringify({
                     input: {
@@ -663,9 +663,52 @@ Return ONLY valid JSON array:
             }
 
             const prediction = await response.json();
-            const videoUrl = prediction.output;
 
-            console.log(`      ✓ Video generated: ${videoUrl}`);
+            console.log(`      Prediction started:`, prediction.id);
+            console.log(`      Status:`, prediction.status);
+            console.log(`      Prediction URL:`, prediction.urls.get);
+
+            // Return prediction ID for polling
+            return {
+                direction,
+                predictionId: prediction.id,
+                getUrl: prediction.urls.get,
+                status: prediction.status
+            };
+        } catch (error) {
+            console.error(`      ✗ Video generation failed:`, error.message);
+            throw error;
+        }
+    }
+
+    /**
+     * Check video generation status
+     */
+    async checkVideoStatus(predictionUrl) {
+        const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+
+        const response = await fetch(predictionUrl, {
+            headers: { 'Authorization': `Bearer ${apiToken}` }
+        });
+
+        const prediction = await response.json();
+
+        return {
+            status: prediction.status,
+            output: prediction.output,
+            error: prediction.error
+        };
+    }
+
+    /**
+     * Save completed video (legacy - kept for compatibility)
+     */
+    async saveCompletedVideo(characterId, direction, videoUrl) {
+        if (characterId) {
+            await this.persistence.saveVideo(characterId, direction, videoUrl, this.downloadVideo.bind(this));
+            console.log(`      ✓ Video saved`);
+        }
+    }
 
             // Save video
             if (characterId) {

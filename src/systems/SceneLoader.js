@@ -88,8 +88,8 @@ export default class SceneLoader {
         const maskTexture = this.scene.textures.get('test-scene-mask');
         const maskCanvas = maskTexture.getSourceImage();
 
-        // Sample mask at 4x4 resolution with majority voting
-        const sampleSize = 4;
+        // Sample mask at 8x8 resolution with majority voting
+        const sampleSize = 8;
         const cols = Math.floor(maskCanvas.width / sampleSize);
         const rows = Math.floor(maskCanvas.height / sampleSize);
 
