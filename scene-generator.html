@@ -699,11 +699,17 @@ Output: Background art only</textarea>
       list.innerHTML = '<div style="color: #666;">Loading characters...</div>';
 
       try {
-        // Load custom characters from localStorage
-        const charactersData = localStorage.getItem('hacker-academy-characters');
-        const characters = charactersData ? JSON.parse(charactersData) : [];
+        // Fetch characters from backend
+        const response = await fetch('http://localhost:3001/api/characters');
 
-        console.log(`✓ Loaded ${characters.length} custom characters`);
+        if (!response.ok) {
+          throw new Error(`Failed to fetch characters: ${response.status}`);
+        }
+
+        const data = await response.json();
+        const characters = data.characters || [];
+
+        console.log(`✓ Loaded ${characters.length} custom characters`, characters);
 
         if (characters.length === 0) {
           list.innerHTML = '<div style="color: #666;">No characters yet. Create one in Character Creator!</div>';
@@ -729,7 +735,8 @@ Output: Background art only</textarea>
           item.onclick = () => selectCharacterForPlacement({
             id: char.id,
             name: displayName,
-            spriteKey: char.spriteKey || char.id // Key for loading sprite in game
+            directory: char.directory,
+            directions: char.directions
           });
 
           item.onmouseenter = () => {
@@ -753,6 +760,8 @@ Output: Background art only</textarea>
     function selectCharacterForPlacement(char) {
       selectedCharacterForPlacement = char;
       placingCharacter = true;
+      console.log('Selected character for placement:', char);
+      console.log('placingCharacter:', placingCharacter, 'selectedCharacterForPlacement:', selectedCharacterForPlacement);
       showNotification(`Click on scene to place ${char.name}`, 'info', 3000);
     }
 
@@ -808,13 +817,16 @@ Output: Background art only</textarea>
       }
 
       // Placing character mode
+      console.log('Mousedown - placingCharacter:', placingCharacter, 'selectedCharacterForPlacement:', selectedCharacterForPlacement);
       if (placingCharacter && selectedCharacterForPlacement) {
+        console.log('Placing character at:', x, y);
         const character = {
           id: selectedCharacterForPlacement.id,
           name: selectedCharacterForPlacement.name,
           x: x,
           y: y,
-          direction: 'south'
+          direction: 'south',
+          spriteKey: selectedCharacterForPlacement.spriteKey
         };
         characters.push(character);
         placingCharacter = false;
