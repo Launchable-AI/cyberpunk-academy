@@ -337,6 +337,10 @@ export default class GameScene extends Phaser.Scene {
             spriteHeight - bodyHeight        // Position at bottom
         );
 
+        // Reduce bounce/push-back on collision
+        this.player.body.setBounce(0);        // No bounce
+        this.player.body.setMaxVelocity(this.playerSpeed, this.playerSpeed); // Cap velocity
+
         console.log(`✓ Player collision body: ${bodyWidth}×${bodyHeight} at feet (sprite: ${spriteWidth}×${spriteHeight})`);
 
         // Store player direction

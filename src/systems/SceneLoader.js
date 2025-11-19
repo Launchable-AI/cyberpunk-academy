@@ -185,28 +185,43 @@ export default class SceneLoader {
 
         // Direct grid sampling - no intermediate transforms!
         const cellSize = 4;  // 4×4 pixel cells for good balance
+        const blockThreshold = 0.6; // Require 60% black pixels to block a cell
         const gridWidth = Math.ceil(maskCanvas.width / cellSize);
         const gridHeight = Math.ceil(maskCanvas.height / cellSize);
 
         console.log(`   Sampling grid: ${gridWidth}×${gridHeight} cells (${cellSize}×${cellSize}px each)`);
+        console.log(`   Block threshold: ${Math.round(blockThreshold*100)}% of cell must be black to block`);
 
         let blockedCells = 0;
         let walkableCells = 0;
 
-        // Sample each cell directly from mask
+        // Sample each cell with majority voting to handle noisy masks
         for (let gy = 0; gy < gridHeight; gy++) {
             for (let gx = 0; gx < gridWidth; gx++) {
-                // Sample center pixel of this cell
-                const centerX = gx * cellSize + Math.floor(cellSize / 2);
-                const centerY = gy * cellSize + Math.floor(cellSize / 2);
+                // Sample ALL pixels in this cell for majority voting
+                let blockedPixels = 0;
+                let totalPixels = 0;
 
-                if (centerX >= maskCanvas.width || centerY >= maskCanvas.height) continue;
+                for (let py = 0; py < cellSize; py++) {
+                    for (let px = 0; px < cellSize; px++) {
+                        const x = gx * cellSize + px;
+                        const y = gy * cellSize + py;
 
-                const idx = (centerY * maskCanvas.width + centerX) * 4;
-                const r = imageData.data[idx];
+                        if (x >= maskCanvas.width || y >= maskCanvas.height) continue;
 
-                // Black (r < 128) = blocked, White (r >= 128) = walkable
-                const isBlocked = r < 128;
+                        const idx = (y * maskCanvas.width + x) * 4;
+                        const r = imageData.data[idx];
+
+                        totalPixels++;
+                        if (r < 128) blockedPixels++; // Black = blocked
+                    }
+                }
+
+                if (totalPixels === 0) continue;
+
+                // Only block if >60% of pixels are black
+                const blockedRatio = blockedPixels / totalPixels;
+                const isBlocked = blockedRatio > blockThreshold;
 
                 if (isBlocked) {
                     blockedCells++;

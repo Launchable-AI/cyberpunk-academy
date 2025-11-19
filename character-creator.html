@@ -365,8 +365,11 @@ Return just the portrait prompt text.</textarea>
             </div>
 
             <!-- Frame Animation Preview -->
-            <div id="frame-preview" style="display: none; margin-top: 40px;">
-                <h3 style="color: #ff00ff; margin-bottom: 20px;">Walking Animation Frames</h3>
+            <div id="frame-preview" style="margin-top: 40px;">
+                <h3 style="color: #ff00ff; margin-bottom: 20px;">🎞️ Walking Animation Frames</h3>
+                <div id="frame-placeholder" style="color: #888; margin-bottom: 20px; font-size: 14px; padding: 20px; background: #1a1a1a; border: 2px solid #333; text-align: center;">
+                    Click "Process Frames" on any video to see the extracted walk cycle animation here
+                </div>
                 <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px;">
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
                         <h4 style="color: #ffff00; margin-bottom: 10px;">Down</h4>
@@ -1211,7 +1214,6 @@ Return just the portrait prompt text.</textarea>
                 // Display frames
                 if (data.frames && data.frames.length > 0) {
                     await displayFrames(direction, data.frames);
-                    document.getElementById('frame-preview').style.display = 'block';
                 }
 
                 showNotification(`${direction} frames ready!`, 'success', 3000);
@@ -1312,6 +1314,12 @@ Return just the portrait prompt text.</textarea>
             const framesContainer = document.getElementById(`frames-${direction}`);
             const canvas = document.getElementById(`anim-${direction}`);
             const ctx = canvas.getContext('2d');
+
+            // Hide placeholder on first use
+            const placeholder = document.getElementById('frame-placeholder');
+            if (placeholder) {
+                placeholder.style.display = 'none';
+            }
 
             // Clear previous frames
             framesContainer.innerHTML = '';
