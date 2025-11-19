@@ -317,6 +317,66 @@ Return just the portrait prompt text.</textarea>
                 <div class="stage-item" id="stage-assemble">Assembling sprite sheet...</div>
             </div>
 
+            <!-- Base Sprite Reference -->
+            <div id="base-sprite-preview" style="display: none; margin-top: 30px; padding: 20px; background: #1a1a1a; border: 2px solid #00ffff;">
+                <h3 style="color: #00ffff; margin-bottom: 20px; text-align: center;">📐 Character References</h3>
+
+                <!-- Character Identity -->
+                <div style="margin-bottom: 20px; padding: 15px; background: #0a0a0a; border: 2px solid #ffff00;">
+                    <div style="display: grid; grid-template-columns: 1fr 2fr auto; gap: 15px; align-items: end;">
+                        <div>
+                            <label style="color: #ffff00; font-size: 14px; display: block; margin-bottom: 8px;">
+                                Character Name:
+                            </label>
+                            <input type="text" id="current-char-name"
+                                   style="width: 100%; padding: 10px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-family: 'Courier New', monospace; font-size: 14px;"
+                                   placeholder="e.g., Hero, Guard #1">
+                            <div style="color: #888; font-size: 11px; margin-top: 5px;">
+                                Display name
+                            </div>
+                        </div>
+                        <div>
+                            <label style="color: #ffff00; font-size: 14px; display: block; margin-bottom: 8px;">
+                                Generation Prompt:
+                            </label>
+                            <input type="text" id="current-user-prompt"
+                                   style="width: 100%; padding: 10px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-family: 'Courier New', monospace; font-size: 14px;"
+                                   placeholder="e.g., cyberpunk hacker with neon implants">
+                            <div style="color: #888; font-size: 11px; margin-top: 5px;">
+                                Used for regeneration
+                            </div>
+                        </div>
+                        <div>
+                            <button onclick="saveCharacterIdentity()" style="padding: 10px 20px; margin-bottom: 20px;">
+                                💾 Save Changes
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px;">
+                    <!-- Base Sprite -->
+                    <div style="text-align: center;">
+                        <h4 style="color: #ffff00; margin-bottom: 10px;">Base Sprite (Pixel Art)</h4>
+                        <img id="base-sprite-img" style="max-width: 300px; max-height: 300px; border: 3px solid #ffff00; background: #000; padding: 10px; image-rendering: pixelated; display: block; margin: 0 auto;">
+                        <div style="color: #888; font-size: 11px; margin: 10px 0;">Used for directional poses</div>
+                        <button onclick="regenerateBaseSprite()" style="padding: 8px 20px; font-size: 14px;">
+                            🔄 Regenerate Sprite
+                        </button>
+                    </div>
+
+                    <!-- Portrait -->
+                    <div style="text-align: center;">
+                        <h4 style="color: #ffff00; margin-bottom: 10px;">Portrait (Dialogue)</h4>
+                        <img id="portrait-img" style="max-width: 300px; max-height: 300px; border: 3px solid #ff00ff; background: #000; padding: 10px; display: block; margin: 0 auto;">
+                        <div style="color: #888; font-size: 11px; margin: 10px 0;">Used for dialogue boxes</div>
+                        <button onclick="regeneratePortrait()" style="padding: 8px 20px; font-size: 14px;">
+                            🔄 Regenerate Portrait
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <!-- Pose Preview -->
             <div id="pose-preview" style="display: none; margin-top: 30px;">
                 <h3 style="color: #ff00ff; margin-bottom: 15px;">Directional Poses Generated:</h3>
@@ -573,17 +633,21 @@ Return just the portrait prompt text.</textarea>
                     ? `<img src="assets/characters/${char.id}/variants/variant_${char.assets.selectedVariant + 1}.png" style="width: 100%; margin-bottom: 10px;">`
                     : '';
 
+                const displayName = char.name || char.userPrompt || char.prompt || 'Unnamed';
+                const displayPrompt = char.prompt || char.userPrompt || '';
+
                 card.innerHTML = `
                     ${preview}
                     <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 5px;">
-                        <div id="name-display-${char.id}" style="color: #ffff00; flex: 1;">${char.userPrompt}</div>
-                        <input type="text" id="name-edit-${char.id}" value="${char.userPrompt}" style="display: none; flex: 1; padding: 5px; background: #000; color: #ffff00; border: 1px solid #ffff00; font-family: monospace;">
+                        <div id="name-display-${char.id}" style="color: #ffff00; flex: 1;">${displayName}</div>
+                        <input type="text" id="name-edit-${char.id}" value="${displayName}" style="display: none; flex: 1; padding: 5px; background: #000; color: #ffff00; border: 1px solid #ffff00; font-family: monospace;">
                         <span id="edit-icon-${char.id}" onclick="editName('${char.id}')" style="cursor: pointer; color: #00ffff; font-size: 16px;">✏️</span>
                         <span id="save-icon-${char.id}" onclick="saveName('${char.id}')" style="display: none; cursor: pointer; color: #00ff00; font-size: 18px;">✓</span>
                         <span id="cancel-icon-${char.id}" onclick="cancelEdit('${char.id}')" style="display: none; cursor: pointer; color: #ff0000; font-size: 18px;">✗</span>
                     </div>
-                    <div style="color: #888; font-size: 12px; margin-bottom: 10px;">Stage: ${char.stage}</div>
-                    <div style="color: #666; font-size: 11px; margin-bottom: 10px;">${new Date(char.updatedAt).toLocaleString()}</div>
+                    <div style="color: #888; font-size: 11px; margin-bottom: 5px;">${displayPrompt}</div>
+                    <div style="color: #666; font-size: 10px; margin-bottom: 10px;">Stage: ${char.stage}</div>
+                    <div style="color: #555; font-size: 10px; margin-bottom: 10px;">${new Date(char.updatedAt).toLocaleString()}</div>
                     <button onclick="resumeCharacter('${char.id}')" style="width: 100%; margin-bottom: 5px;">Resume</button>
                     <button onclick="deleteCharacter('${char.id}')" class="danger" style="width: 100%;">Delete</button>
                 `;
@@ -657,9 +721,37 @@ Return just the portrait prompt text.</textarea>
         async function resumePoseStage(char) {
             currentCharacterId = char.id;
             spritePrompt = char.prompts?.sprite || '';
+            currentUserPrompt = char.prompt || char.userPrompt || ''; // Store generation prompt
+
+            // Load both name and prompt
+            const nameInput = document.getElementById('current-char-name');
+            const promptInput = document.getElementById('current-user-prompt');
+
+            // Name defaults to prompt if not set separately
+            if (nameInput) {
+                nameInput.value = char.name || char.userPrompt || '';
+            }
+            if (promptInput) {
+                promptInput.value = currentUserPrompt;
+            }
+
+            // Load base sprite (selected variant or saved base sprite)
+            const baseUrl = await findApiServer();
+            let baseSpriteUrl = null;
+            if (char.assets.baseSprite) {
+                baseSpriteUrl = `${baseUrl}/character-assets/${char.id}/${char.assets.baseSprite.localPath}`;
+            } else if (char.assets.selectedVariant !== null) {
+                baseSpriteUrl = `${baseUrl}/character-assets/${char.id}/variants/variant_${char.assets.selectedVariant + 1}.png`;
+            }
+            selectedVariantUrl = baseSpriteUrl; // Update global for regeneration
+
+            // Load portrait if saved
+            let portraitUrl = null;
+            if (char.assets.portrait) {
+                portraitUrl = `${baseUrl}/character-assets/${char.id}/${char.assets.portrait.localPath}`;
+            }
 
             // Load poses as URLs (served by Express)
-            const baseUrl = await findApiServer();
             const poses = {};
             for (const [dir, poseData] of Object.entries(char.assets.poses || {})) {
                 // Convert to http URL for API compatibility
@@ -744,8 +836,8 @@ Return just the portrait prompt text.</textarea>
             document.getElementById('step-0').classList.remove('active');
             document.getElementById('step-3').classList.add('active');
 
-            // Display poses
-            displayPoses(poses);
+            // Display poses with base sprite and portrait
+            displayPoses(poses, baseSpriteUrl, portraitUrl);
             updateProgress(100, 'Resumed - ready for video generation');
         }
 
@@ -787,6 +879,30 @@ Return just the portrait prompt text.</textarea>
             document.getElementById(`save-icon-${characterId}`).style.display = 'inline';
             document.getElementById(`cancel-icon-${characterId}`).style.display = 'inline';
             document.getElementById(`name-edit-${characterId}`).focus();
+        };
+
+        window.saveCharacterIdentity = async function() {
+            const name = document.getElementById('current-char-name').value.trim();
+            const prompt = document.getElementById('current-user-prompt').value.trim();
+
+            if (!name || !prompt) {
+                showNotification('Both name and prompt are required', 'warning');
+                return;
+            }
+
+            try {
+                const baseUrl = await findApiServer();
+                await fetch(`${baseUrl}/api/characters/${currentCharacterId}/update-identity`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, prompt })
+                });
+
+                currentUserPrompt = prompt;
+                showNotification('✓ Character identity saved!', 'success', 2000);
+            } catch (error) {
+                showNotification('Failed to save: ' + error.message, 'error');
+            }
         };
 
         window.saveName = async function(characterId) {
@@ -1088,6 +1204,7 @@ Return just the portrait prompt text.</textarea>
         let frameAnimations = {}; // Store animation intervals
         let allFrames = {}; // Store all original frames before sampling
         let sampledFrames = {}; // Store currently sampled frames
+        let currentUserPrompt = null; // Store user's character description
 
         async function loadWalkPrompts() {
             try {
@@ -1112,12 +1229,46 @@ Return just the portrait prompt text.</textarea>
             }
         }
 
-        async function displayPoses(poses) {
+        async function displayPoses(poses, baseSprite = null, portrait = null) {
             generatedPoses = poses;
 
             // Load prompts from central storage
             await loadWalkPrompts();
 
+            // Display name and prompt (when first generating, use char-prompt input)
+            const nameInput = document.getElementById('current-char-name');
+            const promptInput = document.getElementById('current-user-prompt');
+
+            if (!currentUserPrompt) {
+                // First time - get from Step 1 input
+                currentUserPrompt = document.getElementById('char-prompt')?.value || '';
+            }
+
+            if (nameInput && !nameInput.value) {
+                // Default name to prompt initially
+                nameInput.value = currentUserPrompt;
+            }
+            if (promptInput) {
+                promptInput.value = currentUserPrompt;
+            }
+
+            // Show base sprite if provided
+            if (baseSprite) {
+                document.getElementById('base-sprite-img').src = baseSprite;
+            } else if (selectedVariantUrl) {
+                // Use selected variant as base sprite
+                document.getElementById('base-sprite-img').src = selectedVariantUrl;
+            }
+
+            // Show portrait if provided, otherwise generate it
+            if (portrait) {
+                document.getElementById('portrait-img').src = portrait;
+            } else {
+                // Generate portrait on first display
+                await generatePortrait();
+            }
+
+            document.getElementById('base-sprite-preview').style.display = 'block';
             document.getElementById('pose-preview').style.display = 'block';
 
             if (poses.down) document.getElementById('pose-down').src = poses.down;
@@ -1127,6 +1278,116 @@ Return just the portrait prompt text.</textarea>
 
             document.getElementById('video-controls').style.display = 'block';
         }
+
+        async function generatePortrait() {
+            const portraitImg = document.getElementById('portrait-img');
+            const baseUrl = await findApiServer();
+
+            // Get prompt from current-user-prompt field, fallback to stored or input
+            const prompt = document.getElementById('current-user-prompt')?.value ||
+                          document.getElementById('char-prompt')?.value ||
+                          currentUserPrompt;
+
+            if (!prompt) {
+                console.warn('No prompt available for portrait generation');
+                return;
+            }
+
+            console.log('Generating portrait with prompt:', prompt);
+
+            try {
+                const response = await fetch(`${baseUrl}/api/generate-portrait`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        prompt: prompt
+                    })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || `Portrait generation failed: ${response.status}`);
+                }
+
+                const data = await response.json();
+                portraitImg.src = data.portraitUrl;
+
+                console.log('Portrait generated:', data.portraitUrl);
+            } catch (error) {
+                console.error('Portrait generation error:', error);
+                portraitImg.style.border = '3px solid #ff0000';
+            }
+        }
+
+        window.regenerateBaseSprite = async function() {
+            const baseUrl = await findApiServer();
+
+            showNotification('Regenerating base sprite...', 'info', 2000);
+
+            try {
+                const response = await fetch(`${baseUrl}/api/regenerate-base-sprite`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        prompt: spritePrompt
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Regeneration failed: ${response.status}`);
+                }
+
+                const data = await response.json();
+                document.getElementById('base-sprite-img').src = data.spriteUrl;
+                selectedVariantUrl = data.spriteUrl;
+
+                showNotification('Base sprite regenerated!', 'success', 3000);
+            } catch (error) {
+                showNotification('Failed to regenerate: ' + error.message, 'error');
+            }
+        };
+
+        window.regeneratePortrait = async function() {
+            const baseUrl = await findApiServer();
+
+            // Get prompt from current-user-prompt field, fallback to stored or input
+            const prompt = document.getElementById('current-user-prompt')?.value ||
+                          document.getElementById('char-prompt')?.value ||
+                          currentUserPrompt;
+
+            if (!prompt) {
+                showNotification('No character prompt available', 'error');
+                return;
+            }
+
+            console.log('Regenerating portrait with prompt:', prompt);
+            showNotification('Regenerating portrait...', 'info', 2000);
+
+            try {
+                const response = await fetch(`${baseUrl}/api/generate-portrait`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        prompt: prompt,
+                        regenerate: true
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Portrait regeneration failed: ${response.status}`);
+                }
+
+                const data = await response.json();
+                document.getElementById('portrait-img').src = data.portraitUrl;
+
+                showNotification('Portrait regenerated!', 'success', 3000);
+            } catch (error) {
+                showNotification('Failed to regenerate: ' + error.message, 'error');
+            }
+        };
 
         window.regeneratePose = async function(direction) {
             const promptText = document.getElementById(`prompt-walk-${direction}`).value;
@@ -1168,7 +1429,22 @@ Return just the portrait prompt text.</textarea>
                 document.getElementById(`pose-${direction}`).src = transparentData.transparentUrl;
                 generatedPoses[direction] = transparentData.transparentUrl;
 
-                showNotification(`✓ ${direction} pose regenerated with transparency!`, 'success');
+                // Save regenerated pose to disk
+                const saveResponse = await fetch(`${baseUrl}/api/save-regenerated-pose`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        direction: direction,
+                        poseUrl: transparentData.transparentUrl
+                    })
+                });
+
+                if (saveResponse.ok) {
+                    console.log(`✓ ${direction} pose saved to disk`);
+                }
+
+                showNotification(`✓ ${direction} pose regenerated and saved!`, 'success');
             } catch (error) {
                 showNotification(`Failed to regenerate: ${error.message}`, 'error');
             }

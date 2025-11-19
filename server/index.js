@@ -339,7 +339,40 @@ app.post('/api/character-transform', async (req, res) => {
 });
 
 /**
- * Rename character
+ * Update character name and prompt
+ */
+app.patch('/api/characters/:characterId/update-identity', async (req, res) => {
+    const { characterId } = req.params;
+    const { name, prompt } = req.body;
+
+    if (!name && !prompt) {
+        return res.status(400).json({ error: 'Name or prompt required' });
+    }
+
+    try {
+        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
+        const persistence = new CharacterPersistence();
+
+        const metadata = persistence.loadMetadata(characterId);
+        if (!metadata) {
+            return res.status(404).json({ error: 'Character not found' });
+        }
+
+        if (name) metadata.name = name;
+        if (prompt) metadata.prompt = prompt;
+
+        persistence.saveMetadata(characterId, metadata);
+
+        console.log(`✓ Updated ${characterId}: name="${name}", prompt="${prompt}"`);
+
+        return res.json({ success: true });
+    } catch (error) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Rename character (legacy - updates name only)
  */
 app.patch('/api/characters/:characterId/rename', async (req, res) => {
     const { characterId } = req.params;
@@ -353,11 +386,15 @@ app.patch('/api/characters/:characterId/rename', async (req, res) => {
         const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
         const persistence = new CharacterPersistence();
 
-        const success = persistence.renameCharacter(characterId, newName);
+        const metadata = persistence.loadMetadata(characterId);
+        if (!metadata) {
+            return res.status(404).json({ error: 'Character not found' });
+        }
 
-        return success
-            ? res.json({ success: true })
-            : res.status(404).json({ error: 'Not found' });
+        metadata.name = newName;
+        persistence.saveMetadata(characterId, metadata);
+
+        return res.json({ success: true });
     } catch (error) {
         return res.status(500).json({ error: error.message });
     }
@@ -887,6 +924,159 @@ Return ONLY JSON with ${gridRows} rows of ${gridCols} booleans each:
 });
 
 /**
+ * Save regenerated pose to disk
+ */
+app.post('/api/save-regenerated-pose', async (req, res) => {
+    const { characterId, direction, poseUrl } = req.body;
+
+    if (!characterId || !direction || !poseUrl) {
+        return res.status(400).json({ error: 'Missing required parameters' });
+    }
+
+    try {
+        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
+        const persistence = new CharacterPersistence();
+
+        const posesDir = path.join(process.cwd(), 'public/assets/characters', characterId, 'poses');
+        const filename = `${direction}.png`;
+        const filepath = path.join(posesDir, filename);
+
+        // Convert base64 data URL to file
+        if (poseUrl.startsWith('data:image')) {
+            const base64Data = poseUrl.split(',')[1];
+            const buffer = Buffer.from(base64Data, 'base64');
+            fs.writeFileSync(filepath, buffer);
+        } else {
+            // Download from URL
+            const response = await fetch(poseUrl);
+            const arrayBuffer = await response.arrayBuffer();
+            fs.writeFileSync(filepath, Buffer.from(arrayBuffer));
+        }
+
+        console.log(`✓ Saved regenerated ${direction} pose: ${filepath}`);
+
+        // Update metadata
+        const metadata = persistence.loadMetadata(characterId);
+        metadata.assets.poses[direction] = {
+            localPath: `poses/${filename}`,
+            url: poseUrl
+        };
+        persistence.saveMetadata(characterId, metadata);
+
+        return res.json({ success: true, savedPath: filepath });
+    } catch (error) {
+        console.error('Save regenerated pose error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Generate character portrait for dialogue boxes
+ */
+app.post('/api/generate-portrait', async (req, res) => {
+    const { characterId, prompt, customPortraitPrompt } = req.body;
+
+    if (!prompt) {
+        return res.status(400).json({ error: 'Prompt required' });
+    }
+
+    try {
+        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
+        const creator = new CharacterCreator();
+
+        // Transform portrait prompt using OpenRouter
+        let portraitPrompt = customPortraitPrompt;
+
+        if (!portraitPrompt) {
+            const apiKey = process.env.OPENROUTER_API_KEY;
+            if (!apiKey) {
+                throw new Error('OpenRouter API key not configured');
+            }
+
+            // Load portrait transformation instructions
+            const promptsPath = path.join(__dirname, '../config/prompts.json');
+            const prompts = JSON.parse(fs.readFileSync(promptsPath, 'utf8'));
+            const transformInstructions = prompts.character.portrait;
+
+            const fullPrompt = transformInstructions.replace('{USER_INPUT}', prompt);
+
+            const transformResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${apiKey}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    model: 'anthropic/claude-3-haiku',
+                    messages: [{ role: 'user', content: fullPrompt }]
+                })
+            });
+
+            const transformData = await transformResponse.json();
+
+            if (!transformData.choices || !transformData.choices[0]) {
+                console.error('OpenRouter API error:', transformData);
+                throw new Error('Failed to transform portrait prompt');
+            }
+
+            portraitPrompt = transformData.choices[0].message.content;
+        }
+
+        console.log(`Portrait prompt: ${portraitPrompt}`);
+
+        // Get base sprite for img2img generation
+        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
+        const persistence = new CharacterPersistence();
+        const metadata = persistence.loadMetadata(characterId);
+
+        let baseSpriteUrl = null;
+        if (metadata?.assets?.baseSprite) {
+            const spritePath = path.join(process.cwd(), 'public/assets/characters', characterId, metadata.assets.baseSprite.localPath);
+            if (fs.existsSync(spritePath)) {
+                const buffer = fs.readFileSync(spritePath);
+                baseSpriteUrl = `data:image/png;base64,${buffer.toString('base64')}`;
+            }
+        } else if (metadata?.assets?.selectedVariant !== null) {
+            const variantPath = path.join(process.cwd(), 'public/assets/characters', characterId, 'variants', `variant_${metadata.assets.selectedVariant + 1}.png`);
+            if (fs.existsSync(variantPath)) {
+                const buffer = fs.readFileSync(variantPath);
+                baseSpriteUrl = `data:image/png;base64,${buffer.toString('base64')}`;
+            }
+        }
+
+        const portraitUrl = await creator.generatePortraitImage(characterId, portraitPrompt, baseSpriteUrl);
+
+        return res.json({ portraitUrl });
+    } catch (error) {
+        console.error('Portrait generation error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Regenerate base sprite
+ */
+app.post('/api/regenerate-base-sprite', async (req, res) => {
+    const { characterId, prompt } = req.body;
+
+    if (!prompt) {
+        return res.status(400).json({ error: 'Prompt required' });
+    }
+
+    try {
+        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
+        const creator = new CharacterCreator();
+
+        const spriteUrl = await creator.regenerateBaseSprite(characterId, prompt);
+
+        return res.json({ spriteUrl });
+    } catch (error) {
+        console.error('Base sprite regeneration error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
  * Regenerate single pose with custom prompt
  */
 app.post('/api/character-pose-single', async (req, res) => {
@@ -899,6 +1089,28 @@ app.post('/api/character-pose-single', async (req, res) => {
     const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
 
     try {
+        // Convert localhost URL to base64 if needed
+        let imageForApi = baseImage;
+        if (baseImage && (baseImage.includes('localhost') || baseImage.startsWith('/character-assets'))) {
+            console.log(`Converting local image to base64 for pose regeneration...`);
+
+            let filePath;
+            if (baseImage.includes('localhost')) {
+                const urlPath = baseImage.split('/character-assets/')[1];
+                filePath = path.join(process.cwd(), 'public/assets/characters', urlPath);
+            } else {
+                const urlPath = baseImage.replace('/character-assets/', '');
+                filePath = path.join(process.cwd(), 'public/assets/characters', urlPath);
+            }
+
+            const imageBuffer = fs.readFileSync(filePath);
+            const base64 = imageBuffer.toString('base64');
+            imageForApi = `data:image/png;base64,${base64}`;
+
+            const sizeKb = Math.round(base64.length / 1024);
+            console.log(`✓ Converted to base64 (${sizeKb}kb)`);
+        }
+
         const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-kontext-dev/predictions', {
             method: 'POST',
             headers: {
@@ -908,7 +1120,7 @@ app.post('/api/character-pose-single', async (req, res) => {
             },
             body: JSON.stringify({
                 input: {
-                    input_image: baseImage,
+                    input_image: imageForApi,
                     prompt: `${customPrompt}. Maintain pixel art style, keep white background.`,
                     aspect_ratio: "1:1",
                     output_format: "png",
@@ -939,6 +1151,10 @@ app.post('/api/character-pose-single', async (req, res) => {
  */
 app.post('/api/remove-background', async (req, res) => {
     const { imageUrl, characterId, direction } = req.body;
+
+    if (!imageUrl) {
+        return res.status(400).json({ error: 'Image URL required' });
+    }
 
     try {
         const { CharacterCreator } = await import('../scripts/CharacterCreator.js');

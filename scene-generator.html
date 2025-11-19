@@ -333,6 +333,9 @@ Output: Background art only</textarea>
         <button onclick="setSpawnPoint()" class="secondary">📍 Set Player Spawn</button>
         <div id="spawn-info" style="margin: 5px 0 15px 0; font-size: 11px; color: #ffff00;"></div>
 
+        <button onclick="placeCharacter()" class="secondary">👤 Place Character</button>
+        <div id="character-list" style="margin: 10px 0; font-size: 11px; max-height: 150px; overflow-y: auto;"></div>
+
         <button onclick="autoDetectWalkability()">🤖 Generate Walkability Mask</button>
 
         <details style="margin-top: 15px; padding: 10px; background: #001a33; border: 1px solid #00ffff;">
@@ -370,6 +373,10 @@ Output: Background art only</textarea>
     let spawnPoint = null; // {x, y} for player spawn
     let settingSpawn = false;
     let currentSceneId = null; // Track which library scene is currently loaded
+    let characters = []; // {id, name, x, y, direction} - characters placed in scene
+    let placingCharacter = false;
+    let selectedCharacterForPlacement = null;
+    let cursorPos = null; // {x, y} for brush preview
 
     // Legacy tile grid (for backwards compatibility)
     let walkabilityGrid = [];
@@ -428,6 +435,7 @@ Output: Background art only</textarea>
         // Clear current scene ID when generating new scene
         currentSceneId = null;
         spawnPoint = null;
+        characters = [];
         document.getElementById('spawn-info').textContent = '';
 
         // Load scene image
@@ -575,6 +583,53 @@ Output: Background art only</textarea>
         gridCtx.lineTo(spawnPoint.x, spawnPoint.y + 12);
         gridCtx.stroke();
       }
+
+      // Draw character markers
+      characters.forEach((char, index) => {
+        // Draw character circle
+        gridCtx.fillStyle = '#ff00ff';
+        gridCtx.strokeStyle = '#ffffff';
+        gridCtx.lineWidth = 2;
+        gridCtx.beginPath();
+        gridCtx.arc(char.x, char.y, 12, 0, Math.PI * 2);
+        gridCtx.fill();
+        gridCtx.stroke();
+
+        // Draw character label
+        gridCtx.fillStyle = '#ffffff';
+        gridCtx.font = '10px monospace';
+        gridCtx.textAlign = 'center';
+        gridCtx.fillText(char.name, char.x, char.y - 18);
+
+        // Draw number
+        gridCtx.fillStyle = '#000000';
+        gridCtx.font = 'bold 10px monospace';
+        gridCtx.fillText((index + 1).toString(), char.x, char.y + 4);
+      });
+
+      // Draw brush preview cursor
+      if (cursorPos && paintTool === 'brush' && maskEditMode !== 'view' && maskImageData) {
+        const radius = Math.floor(parseInt(document.getElementById('brush-size').value) / 2);
+
+        // Draw brush circle preview
+        gridCtx.strokeStyle = maskEditMode === 'add' ? '#00ff00' : '#ff0000';
+        gridCtx.fillStyle = maskEditMode === 'add' ? 'rgba(0, 255, 0, 0.2)' : 'rgba(255, 0, 0, 0.2)';
+        gridCtx.lineWidth = 2;
+        gridCtx.beginPath();
+        gridCtx.arc(cursorPos.x, cursorPos.y, radius, 0, Math.PI * 2);
+        gridCtx.fill();
+        gridCtx.stroke();
+
+        // Draw center crosshair
+        gridCtx.strokeStyle = maskEditMode === 'add' ? '#00ff00' : '#ff0000';
+        gridCtx.lineWidth = 1;
+        gridCtx.beginPath();
+        gridCtx.moveTo(cursorPos.x - 4, cursorPos.y);
+        gridCtx.lineTo(cursorPos.x + 4, cursorPos.y);
+        gridCtx.moveTo(cursorPos.x, cursorPos.y - 4);
+        gridCtx.lineTo(cursorPos.x, cursorPos.y + 4);
+        gridCtx.stroke();
+      }
     }
 
     // Toggle mask overlay visibility
@@ -634,6 +689,98 @@ Output: Background art only</textarea>
       console.log('✓ Spawn point auto-saved to library scene');
     }
 
+    // ============================================
+    // Character Placement
+    // ============================================
+
+    // Load available custom characters
+    async function loadAvailableCharacters() {
+      const list = document.getElementById('character-list');
+      list.innerHTML = '<div style="color: #666;">Loading characters...</div>';
+
+      try {
+        // Load custom characters from localStorage
+        const charactersData = localStorage.getItem('hacker-academy-characters');
+        const characters = charactersData ? JSON.parse(charactersData) : [];
+
+        console.log(`✓ Loaded ${characters.length} custom characters`);
+
+        if (characters.length === 0) {
+          list.innerHTML = '<div style="color: #666;">No characters yet. Create one in Character Creator!</div>';
+          return;
+        }
+
+        list.innerHTML = '';
+        characters.forEach(char => {
+          const item = document.createElement('div');
+          item.style.cssText = `
+            padding: 5px;
+            margin-bottom: 5px;
+            background: #001a33;
+            border: 1px solid #00ffff;
+            cursor: pointer;
+            transition: all 0.2s;
+          `;
+
+          // Show character name
+          const displayName = char.name || char.id || 'Unnamed Character';
+          item.textContent = displayName;
+
+          item.onclick = () => selectCharacterForPlacement({
+            id: char.id,
+            name: displayName,
+            spriteKey: char.spriteKey || char.id // Key for loading sprite in game
+          });
+
+          item.onmouseenter = () => {
+            item.style.borderColor = '#00ff00';
+            item.style.background = '#002a44';
+          };
+          item.onmouseleave = () => {
+            item.style.borderColor = '#00ffff';
+            item.style.background = '#001a33';
+          };
+          list.appendChild(item);
+        });
+
+      } catch (error) {
+        list.innerHTML = '<div style="color: #ff0000;">Failed to load characters</div>';
+        console.error('Failed to load characters:', error);
+      }
+    }
+
+    // Select character for placement
+    function selectCharacterForPlacement(char) {
+      selectedCharacterForPlacement = char;
+      placingCharacter = true;
+      showNotification(`Click on scene to place ${char.name}`, 'info', 3000);
+    }
+
+    // Place character button handler
+    window.placeCharacter = function() {
+      if (!sceneImage) {
+        showNotification('Load a scene first', 'warning');
+        return;
+      }
+      loadAvailableCharacters();
+    };
+
+    // Auto-save characters to library scene
+    function autoSaveCharacters() {
+      if (!currentSceneId) return;
+
+      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+      const sceneIndex = scenes.findIndex(s => s.id === currentSceneId);
+
+      if (sceneIndex === -1) return;
+
+      scenes[sceneIndex].data.characters = characters;
+      scenes[sceneIndex].updatedAt = new Date().toISOString();
+
+      localStorage.setItem('hacker-academy-scenes', JSON.stringify(scenes));
+      console.log('✓ Characters auto-saved to library scene');
+    }
+
     // Set edit mode
     window.setMode = function(mode) {
       editMode = mode;
@@ -660,6 +807,29 @@ Output: Background art only</textarea>
         return;
       }
 
+      // Placing character mode
+      if (placingCharacter && selectedCharacterForPlacement) {
+        const character = {
+          id: selectedCharacterForPlacement.id,
+          name: selectedCharacterForPlacement.name,
+          x: x,
+          y: y,
+          direction: 'south'
+        };
+        characters.push(character);
+        placingCharacter = false;
+        selectedCharacterForPlacement = null;
+
+        renderScene();
+        showNotification(`${character.name} placed at (${x}, ${y})`, 'success', 2000);
+        console.log('Character placed:', character);
+
+        // Auto-save characters
+        autoSaveCharacters();
+
+        return;
+      }
+
       if (maskEditMode === 'view' || !maskImageData) return;
 
       if (paintTool === 'brush') {
@@ -672,12 +842,23 @@ Output: Background art only</textarea>
     });
 
     gridOverlay.addEventListener('mousemove', (e) => {
-      if (maskEditMode === 'view' || !maskImageData) return;
+      const rect = gridOverlay.getBoundingClientRect();
+      cursorPos = {
+        x: Math.floor(e.clientX - rect.left),
+        y: Math.floor(e.clientY - rect.top)
+      };
 
-      if (paintTool === 'brush' && isDrawing) {
-        paintMask(e);
+      if (maskEditMode === 'view' || !maskImageData) {
+        renderScene(); // Update cursor preview
+        return;
+      }
+
+      if (paintTool === 'brush') {
+        renderScene(); // Update brush preview
+        if (isDrawing) {
+          paintMask(e);
+        }
       } else if (paintTool === 'rectangle' && rectStart) {
-        const rect = gridOverlay.getBoundingClientRect();
         rectEnd = {
           x: Math.floor(e.clientX - rect.left),
           y: Math.floor(e.clientY - rect.top)
@@ -703,11 +884,36 @@ Output: Background art only</textarea>
     });
 
     gridOverlay.addEventListener('mouseleave', () => {
+      cursorPos = null; // Clear cursor preview
       isDrawing = false;
       if (paintTool === 'rectangle') {
         rectStart = null;
         rectEnd = null;
-        renderScene();
+      }
+      renderScene();
+    });
+
+    // Right-click to remove characters
+    gridOverlay.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+
+      const rect = gridOverlay.getBoundingClientRect();
+      const x = Math.floor(e.clientX - rect.left);
+      const y = Math.floor(e.clientY - rect.top);
+
+      // Check if clicking on a character marker
+      for (let i = characters.length - 1; i >= 0; i--) {
+        const char = characters[i];
+        const dist = Math.sqrt((x - char.x) ** 2 + (y - char.y) ** 2);
+
+        if (dist <= 12) { // Within character marker radius
+          const removed = characters.splice(i, 1)[0];
+          showNotification(`Removed ${removed.name}`, 'info', 2000);
+          console.log('Character removed:', removed);
+          autoSaveCharacters();
+          renderScene();
+          return;
+        }
       }
     });
 
@@ -1142,6 +1348,10 @@ Output: Background art only</textarea>
         } else {
           document.getElementById('spawn-info').textContent = '';
         }
+
+        // Restore characters
+        characters = scene.data.characters || [];
+        console.log(`✓ Restored ${characters.length} characters from scene`);
 
         sceneCanvas.width = img.width;
         sceneCanvas.height = img.height;

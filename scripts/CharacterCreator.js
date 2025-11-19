@@ -494,6 +494,12 @@ Return ONLY valid JSON array:
         for (const [dir, imageUrl] of Object.entries(poses)) {
             console.log(`      Processing ${dir} pose...`);
 
+            // Skip if imageUrl is null or undefined
+            if (!imageUrl) {
+                console.warn(`      ⚠️ Skipping ${dir} - no image URL`);
+                continue;
+            }
+
             try {
                 // Download image
                 const inputPath = path.join(tempDir, `${dir}_input.png`);
@@ -599,6 +605,101 @@ Return ONLY valid JSON array:
         console.log(`\n✓ Processed ${Object.keys(cleanPoses).length} poses with clean backgrounds`);
 
         return cleanPoses;
+    }
+
+    /**
+     * Generate character portrait image (img2img from base sprite)
+     */
+    async generatePortraitImage(characterId, portraitPrompt, baseSpriteUrl) {
+        console.log(`\n🖼️ Generating character portrait...`);
+        console.log(`   Portrait prompt: ${portraitPrompt.substring(0, 100)}...`);
+        console.log(`   Using base sprite: ${baseSpriteUrl ? 'Yes' : 'No'}`);
+
+        const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+
+        try {
+            if (!baseSpriteUrl) {
+                throw new Error('Base sprite required for portrait generation');
+            }
+
+            // Use FLUX Kontext for img2img portrait generation
+            const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-kontext-dev/predictions', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${apiToken}`,
+                    'Content-Type': 'application/json',
+                    'Prefer': 'wait'
+                },
+                body: JSON.stringify({
+                    input: {
+                        input_image: baseSpriteUrl,
+                        prompt: portraitPrompt,
+                        aspect_ratio: "1:1",
+                        output_format: "png",
+                        guidance: 3.5,
+                        num_inference_steps: 28
+                    }
+                })
+            });
+
+            const prediction = await response.json();
+            const portraitUrl = Array.isArray(prediction.output) ? prediction.output[0] : prediction.output;
+
+            console.log(`   ✓ Portrait generated: ${portraitUrl}`);
+
+            // Save portrait to character directory
+            if (characterId) {
+                await this.persistence.savePortrait(characterId, portraitUrl, this.downloadImage.bind(this));
+            }
+
+            return portraitUrl;
+        } catch (error) {
+            console.error(`   ✗ Portrait generation failed:`, error.message);
+            throw error;
+        }
+    }
+
+    /**
+     * Regenerate base sprite
+     */
+    async regenerateBaseSprite(characterId, spritePrompt) {
+        console.log(`\n🔄 Regenerating base sprite...`);
+
+        const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+
+        try {
+            const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${apiToken}`,
+                    'Content-Type': 'application/json',
+                    'Prefer': 'wait'
+                },
+                body: JSON.stringify({
+                    input: {
+                        prompt: spritePrompt,
+                        aspect_ratio: "1:1",
+                        num_outputs: 1,
+                        output_format: "png"
+                    }
+                })
+            });
+
+            const prediction = await response.json();
+            const spriteUrl = Array.isArray(prediction.output) ? prediction.output[0] : prediction.output;
+
+            console.log(`   ✓ Base sprite regenerated`);
+
+            // Save to character directory
+            if (characterId) {
+                await this.persistence.saveBaseSprite(characterId, spriteUrl, this.downloadImage.bind(this));
+            }
+
+            return spriteUrl;
+        } catch (error) {
+            console.error(`   ✗ Base sprite regeneration failed:`, error.message);
+            throw error;
+        }
     }
 
     /**

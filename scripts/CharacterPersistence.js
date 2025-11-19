@@ -244,6 +244,48 @@ export class CharacterPersistence {
     }
 
     /**
+     * Save character portrait
+     */
+    async savePortrait(characterId, portraitUrl, downloadImage) {
+        const metadata = this.loadMetadata(characterId);
+        const portraitDir = path.join(this.charactersDir, characterId);
+
+        const filename = 'portrait.png';
+        const filepath = path.join(portraitDir, filename);
+
+        await downloadImage(portraitUrl, filepath);
+
+        metadata.assets.portrait = {
+            localPath: filename,
+            url: portraitUrl
+        };
+
+        this.saveMetadata(characterId, metadata);
+        return filepath;
+    }
+
+    /**
+     * Save base sprite
+     */
+    async saveBaseSprite(characterId, spriteUrl, downloadImage) {
+        const metadata = this.loadMetadata(characterId);
+        const spriteDir = path.join(this.charactersDir, characterId);
+
+        const filename = 'base_sprite.png';
+        const filepath = path.join(spriteDir, filename);
+
+        await downloadImage(spriteUrl, filepath);
+
+        metadata.assets.baseSprite = {
+            localPath: filename,
+            url: spriteUrl
+        };
+
+        this.saveMetadata(characterId, metadata);
+        return filepath;
+    }
+
+    /**
      * Rename character
      */
     renameCharacter(characterId, newName) {
