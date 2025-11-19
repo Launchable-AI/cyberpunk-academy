@@ -778,8 +778,24 @@ Output: Background art only</textarea>
         return;
       }
 
+      // Convert edited mask to data URL if modified
+      let exportMaskUrl = sceneImageData.maskUrl;
+      if (maskImageData) {
+        const maskCanvas = document.createElement('canvas');
+        maskCanvas.width = maskImageData.width;
+        maskCanvas.height = maskImageData.height;
+        const maskCtx = maskCanvas.getContext('2d');
+        maskCtx.putImageData(maskImageData, 0, 0);
+        exportMaskUrl = maskCanvas.toDataURL('image/png');
+      }
+
       const exportData = {
-        scene: sceneImageData,
+        scene: {
+          ...sceneImageData,
+          maskUrl: exportMaskUrl
+        },
+        maskUrl: exportMaskUrl,
+        useMaskCollision: true,
         walkability: walkabilityGrid,
         grid: {
           cols: gridCols,
@@ -890,11 +906,28 @@ Output: Background art only</textarea>
 
       const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
 
+      // Convert edited mask to data URL if modified
+      let savedMaskUrl = sceneImageData.maskUrl;
+      if (maskImageData) {
+        const maskCanvas = document.createElement('canvas');
+        maskCanvas.width = maskImageData.width;
+        maskCanvas.height = maskImageData.height;
+        const maskCtx = maskCanvas.getContext('2d');
+        maskCtx.putImageData(maskImageData, 0, 0);
+        savedMaskUrl = maskCanvas.toDataURL('image/png');
+      }
+
       const sceneData = {
         id: Date.now().toString(),
         name: name,
         data: {
-          scene: sceneImageData,
+          scene: {
+            ...sceneImageData,
+            maskUrl: savedMaskUrl  // Include mask!
+          },
+          maskUrl: savedMaskUrl,  // Also at top level for easy access
+          useMaskCollision: true,
+          // Legacy data (optional)
           walkability: walkabilityGrid,
           grid: {
             cols: gridCols,
@@ -1005,19 +1038,43 @@ Output: Background art only</textarea>
       img.onload = () => {
         sceneImage = img;
         sceneImageData = scene.data.scene;
-        walkabilityGrid = scene.data.walkability;
-        gridCols = scene.data.grid.cols;
-        gridRows = scene.data.grid.rows;
-        tileSize = scene.data.grid.tileSize;
+        walkabilityGrid = scene.data.walkability || [];
+        gridCols = scene.data.grid?.cols || 0;
+        gridRows = scene.data.grid?.rows || 0;
+        tileSize = scene.data.grid?.tileSize || 32;
 
         sceneCanvas.width = img.width;
         sceneCanvas.height = img.height;
         gridOverlay.width = img.width;
         gridOverlay.height = img.height;
 
-        renderScene();
-        updateStats();
-        updateSceneInfo();
+        // Load mask if available
+        if (scene.data.maskUrl || scene.data.scene.maskUrl) {
+          const maskUrl = scene.data.maskUrl || scene.data.scene.maskUrl;
+          const maskImg = new Image();
+          maskImg.crossOrigin = 'anonymous';
+          maskImg.onload = () => {
+            maskImage = maskImg;
+
+            // Create editable mask data
+            const maskCanvas = document.createElement('canvas');
+            maskCanvas.width = maskImg.width;
+            maskCanvas.height = maskImg.height;
+            const maskCtx = maskCanvas.getContext('2d');
+            maskCtx.drawImage(maskImg, 0, 0);
+            maskImageData = maskCtx.getImageData(0, 0, maskImg.width, maskImg.height);
+
+            console.log('✓ Mask loaded from library');
+            renderScene();
+            updateStats();
+            updateSceneInfo();
+          };
+          maskImg.src = maskUrl;
+        } else {
+          renderScene();
+          updateStats();
+          updateSceneInfo();
+        }
 
         console.log('✓ Loaded scene from library:', scene.name);
       };

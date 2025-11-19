@@ -339,6 +339,31 @@ app.post('/api/character-transform', async (req, res) => {
 });
 
 /**
+ * Rename character
+ */
+app.patch('/api/characters/:characterId/rename', async (req, res) => {
+    const { characterId } = req.params;
+    const { newName } = req.body;
+
+    if (!newName) {
+        return res.status(400).json({ error: 'New name required' });
+    }
+
+    try {
+        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
+        const persistence = new CharacterPersistence();
+
+        const success = persistence.renameCharacter(characterId, newName);
+
+        return success
+            ? res.json({ success: true })
+            : res.status(404).json({ error: 'Not found' });
+    } catch (error) {
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
  * Delete character
  */
 app.delete('/api/characters/:characterId', async (req, res) => {
@@ -707,6 +732,25 @@ app.post('/api/character-pose-single', async (req, res) => {
         return res.json({ direction, poseUrl });
     } catch (error) {
         console.error('Single pose generation error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Remove background from single image
+ */
+app.post('/api/remove-background', async (req, res) => {
+    const { imageUrl, characterId, direction } = req.body;
+
+    try {
+        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
+        const creator = new CharacterCreator();
+
+        const result = await creator.removeWhiteBackground({ [direction]: imageUrl });
+
+        return res.json({ transparentUrl: result[direction] });
+    } catch (error) {
+        console.error('Background removal error:', error);
         return res.status(500).json({ error: error.message });
     }
 });

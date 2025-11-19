@@ -494,12 +494,23 @@ Return just the portrait prompt text.</textarea>
 
                 card.innerHTML = `
                     ${preview}
-                    <div style="color: #ffff00; margin-bottom: 5px;">${char.userPrompt}</div>
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 5px;">
+                        <div id="name-display-${char.id}" style="color: #ffff00; flex: 1;">${char.userPrompt}</div>
+                        <input type="text" id="name-edit-${char.id}" value="${char.userPrompt}" style="display: none; flex: 1; padding: 5px; background: #000; color: #ffff00; border: 1px solid #ffff00; font-family: monospace;">
+                        <span id="edit-icon-${char.id}" onclick="editName('${char.id}')" style="cursor: pointer; color: #00ffff; font-size: 16px;">✏️</span>
+                        <span id="save-icon-${char.id}" onclick="saveName('${char.id}')" style="display: none; cursor: pointer; color: #00ff00; font-size: 18px;">✓</span>
+                        <span id="cancel-icon-${char.id}" onclick="cancelEdit('${char.id}')" style="display: none; cursor: pointer; color: #ff0000; font-size: 18px;">✗</span>
+                    </div>
                     <div style="color: #888; font-size: 12px; margin-bottom: 10px;">Stage: ${char.stage}</div>
                     <div style="color: #666; font-size: 11px; margin-bottom: 10px;">${new Date(char.updatedAt).toLocaleString()}</div>
                     <button onclick="resumeCharacter('${char.id}')" style="width: 100%; margin-bottom: 5px;">Resume</button>
                     <button onclick="deleteCharacter('${char.id}')" class="danger" style="width: 100%;">Delete</button>
                 `;
+
+                // Prevent card click from triggering on icons
+                card.querySelector(`#edit-icon-${char.id}`)?.addEventListener('click', (e) => e.stopPropagation());
+                card.querySelector(`#save-icon-${char.id}`)?.addEventListener('click', (e) => e.stopPropagation());
+                card.querySelector(`#cancel-icon-${char.id}`)?.addEventListener('click', (e) => e.stopPropagation());
 
                 library.appendChild(card);
             });
@@ -618,6 +629,44 @@ Return just the portrait prompt text.</textarea>
 
         window.closeAlert = function() {
             document.getElementById('alert-dialog').style.display = 'none';
+        };
+
+        window.editName = function(characterId) {
+            document.getElementById(`name-display-${characterId}`).style.display = 'none';
+            document.getElementById(`name-edit-${characterId}`).style.display = 'block';
+            document.getElementById(`edit-icon-${characterId}`).style.display = 'none';
+            document.getElementById(`save-icon-${characterId}`).style.display = 'inline';
+            document.getElementById(`cancel-icon-${characterId}`).style.display = 'inline';
+            document.getElementById(`name-edit-${characterId}`).focus();
+        };
+
+        window.saveName = async function(characterId) {
+            const newName = document.getElementById(`name-edit-${characterId}`).value.trim();
+            if (!newName) return;
+
+            try {
+                const baseUrl = await findApiServer();
+                await fetch(`${baseUrl}/api/characters/${characterId}/rename`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ newName })
+                });
+
+                // Update display
+                document.getElementById(`name-display-${characterId}`).textContent = newName;
+                cancelEdit(characterId);
+                showNotification('✓ Renamed!', 'success', 2000);
+            } catch (error) {
+                showNotification('Failed to rename: ' + error.message, 'error');
+            }
+        };
+
+        window.cancelEdit = function(characterId) {
+            document.getElementById(`name-display-${characterId}`).style.display = 'block';
+            document.getElementById(`name-edit-${characterId}`).style.display = 'none';
+            document.getElementById(`edit-icon-${characterId}`).style.display = 'inline';
+            document.getElementById(`save-icon-${characterId}`).style.display = 'none';
+            document.getElementById(`cancel-icon-${characterId}`).style.display = 'none';
         };
 
         window.deleteCharacter = function(characterId) {
@@ -814,7 +863,19 @@ Return just the portrait prompt text.</textarea>
         window.confirmSelection = async function() {
             if (selectedVariantIndex === null) return;
 
-            console.log('Selected variant:', selectedVariantIndex);
+            // Check if this character already has poses
+            if (currentCharacterId) {
+                const baseUrl = await findApiServer();
+                const response = await fetch(`${baseUrl}/api/characters`);
+                const data = await response.json();
+                const char = data.characters.find(c => c.id === currentCharacterId);
+
+                if (char && char.stage === 'poses-saved') {
+                    showNotification('Poses already generated. Going to video generation...', 'info', 2000);
+                    await resumePoseStage(char);
+                    return;
+                }
+            }
 
             // Move to progress screen
             document.getElementById('step-2').classList.remove('active');
@@ -927,10 +988,27 @@ Return just the portrait prompt text.</textarea>
                 });
 
                 const data = await response.json();
-                document.getElementById(`pose-${direction}`).src = data.poseUrl;
-                generatedPoses[direction] = data.poseUrl;
 
-                showNotification(`✓ ${direction} pose regenerated!`, 'success');
+                // Remove background from regenerated pose
+                showNotification(`Processing background removal...`, 'info', 2000);
+
+                const bgRemovalResponse = await fetch(`${baseUrl}/api/remove-background`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        imageUrl: data.poseUrl,
+                        characterId: currentCharacterId,
+                        direction: direction
+                    })
+                });
+
+                const transparentData = await bgRemovalResponse.json();
+
+                // Display transparent version
+                document.getElementById(`pose-${direction}`).src = transparentData.transparentUrl;
+                generatedPoses[direction] = transparentData.transparentUrl;
+
+                showNotification(`✓ ${direction} pose regenerated with transparency!`, 'success');
             } catch (error) {
                 showNotification(`Failed to regenerate: ${error.message}`, 'error');
             }
