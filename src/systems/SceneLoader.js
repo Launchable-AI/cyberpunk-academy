@@ -88,7 +88,7 @@ export default class SceneLoader {
         const maskTexture = this.scene.textures.get('test-scene-mask');
         const maskCanvas = maskTexture.getSourceImage();
 
-        // Sample mask at lower resolution for performance (every 8x8 pixels)
+        // Sample mask at 8x8 resolution with majority voting
         const sampleSize = 8;
         const cols = Math.floor(maskCanvas.width / sampleSize);
         const rows = Math.floor(maskCanvas.height / sampleSize);
@@ -101,22 +101,37 @@ export default class SceneLoader {
         tempCtx.drawImage(maskCanvas, 0, 0);
         const imageData = tempCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
 
-        // Create collision bodies for black (blocked) pixels
+        // Create collision bodies for blocked regions (majority vote)
         for (let row = 0; row < rows; row++) {
             for (let col = 0; col < cols; col++) {
-                const x = col * sampleSize + sampleSize / 2;
-                const y = row * sampleSize + sampleSize / 2;
+                const regionX = col * sampleSize;
+                const regionY = row * sampleSize;
 
-                // Sample center pixel
-                const pixelIndex = (Math.floor(y) * maskCanvas.width + Math.floor(x)) * 4;
-                const r = imageData.data[pixelIndex];
+                // Sample multiple pixels in this 8x8 region (every 2px)
+                let blackPixels = 0;
+                let totalSamples = 0;
 
-                // SAM with "walkable areas" prompt: WHITE = walkable, BLACK = blocked
-                const isBlocked = r < 128;
+                for (let dy = 0; dy < sampleSize; dy += 2) {
+                    for (let dx = 0; dx < sampleSize; dx += 2) {
+                        const px = regionX + dx;
+                        const py = regionY + dy;
+                        if (px < maskCanvas.width && py < maskCanvas.height) {
+                            const idx = (py * maskCanvas.width + px) * 4;
+                            const r = imageData.data[idx];
+                            if (r < 128) blackPixels++; // Black = blocked
+                            totalSamples++;
+                        }
+                    }
+                }
+
+                // Only block if >60% of sampled pixels are black
+                const isBlocked = blackPixels / totalSamples > 0.6;
 
                 if (isBlocked) {
+                    const x = regionX + sampleSize / 2;
+                    const y = regionY + sampleSize / 2;
                     const rect = this.scene.add.rectangle(x, y, sampleSize, sampleSize, 0xff0000, 0);
-                    rect.setDepth(1000); // Above most objects
+                    rect.setDepth(1000);
                     this.scene.physics.add.existing(rect, true);
                     this.collisionBodies.push(rect);
                 }

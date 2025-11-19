@@ -199,6 +199,23 @@ export class CharacterPersistence {
     }
 
     /**
+     * Rename character
+     */
+    renameCharacter(characterId, newName) {
+        const metadata = this.loadMetadata(characterId);
+
+        if (!metadata) {
+            return false;
+        }
+
+        metadata.userPrompt = newName;
+        this.saveMetadata(characterId, metadata);
+
+        console.log(`✓ Renamed ${characterId} to: ${newName}`);
+        return true;
+    }
+
+    /**
      * Delete character completely
      */
     deleteCharacter(characterId) {

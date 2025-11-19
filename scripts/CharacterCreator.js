@@ -381,6 +381,17 @@ Return ONLY valid JSON array:
 
         const poses = {};
 
+        // Convert localhost URL to data URL if needed (Replicate can't access localhost)
+        let imageForApi = baseImageUrl;
+        if (baseImageUrl.includes('localhost') || baseImageUrl.includes('127.0.0.1')) {
+            console.log(`   Converting localhost URL to data URL...`);
+            // Fetch from localhost and convert to base64
+            const imgResponse = await fetch(baseImageUrl);
+            const buffer = await imgResponse.arrayBuffer();
+            const base64 = Buffer.from(buffer).toString('base64');
+            imageForApi = `data:image/png;base64,${base64}`;
+        }
+
         for (const [dir, instruction] of Object.entries(directionsToGenerate)) {
             console.log(`   Generating ${dir} pose...`);
 
@@ -394,7 +405,7 @@ Return ONLY valid JSON array:
                     },
                     body: JSON.stringify({
                         input: {
-                            input_image: baseImageUrl,
+                            input_image: imageForApi,
                             prompt: `${instruction}. Maintain pixel art style, keep white background, preserve character design. Top-down game sprite perspective.`,
                             aspect_ratio: "1:1",
                             output_format: "png",
@@ -417,11 +428,14 @@ Return ONLY valid JSON array:
                 console.log(`      Prediction status: ${prediction.status}`);
                 console.log(`      Prediction output: ${prediction.output}`);
 
-                const url = prediction.output;
-
-                if (!url) {
-                    throw new Error(`No output URL for ${dir} pose. Status: ${prediction.status}`);
+                // Log full prediction if failed
+                if (prediction.status === 'failed' || !prediction.output) {
+                    console.error(`      Full prediction:`, JSON.stringify(prediction, null, 2));
+                    console.error(`      Error:`, prediction.error);
+                    throw new Error(`${dir} pose failed: ${prediction.error || 'No output'}`);
                 }
+
+                const url = prediction.output;
 
                 poses[dir] = url;
                 console.log(`      ✓ ${dir} pose FULL URL: ${url}`);
