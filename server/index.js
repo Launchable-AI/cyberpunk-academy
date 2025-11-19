@@ -759,7 +759,7 @@ app.post('/api/remove-background', async (req, res) => {
  * Character pose generation endpoint (Stage 4)
  */
 app.post('/api/character-poses', async (req, res) => {
-    const { variantUrl, variantIndex, spritePrompt } = req.body;
+    const { variantUrl, variantIndex, spritePrompt, characterId } = req.body;
 
     if (!variantUrl) {
         return res.status(400).json({ error: 'Variant URL required' });
@@ -773,7 +773,7 @@ app.post('/api/character-poses', async (req, res) => {
         const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
         const creator = new CharacterCreator();
 
-        const result = await creator.continueWithVariant(variantUrl, variantIndex, spritePrompt);
+        const result = await creator.continueWithVariant(variantUrl, variantIndex, spritePrompt, characterId);
 
         return res.json(result);
     } catch (error) {

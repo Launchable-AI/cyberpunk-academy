@@ -172,6 +172,8 @@ export default class SceneLoader {
         const maskTexture = this.scene.textures.get('test-scene-mask');
         const maskCanvas = maskTexture.getSourceImage();
 
+        console.log(`   Mask size: ${maskCanvas.width}×${maskCanvas.height}`);
+
         // Get mask pixel data
         const tempCanvas = document.createElement('canvas');
         tempCanvas.width = maskCanvas.width;
@@ -180,38 +182,71 @@ export default class SceneLoader {
         tempCtx.drawImage(maskCanvas, 0, 0);
         const imageData = tempCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
 
+        // Store for debugging
+        this.maskImageData = imageData;
+
+        // Sample a few pixels to verify mask data
+        console.log('   Mask pixel samples:');
+        for (let i = 0; i < 5; i++) {
+            const x = Math.floor(Math.random() * maskCanvas.width);
+            const y = Math.floor(Math.random() * maskCanvas.height);
+            const idx = (y * maskCanvas.width + x) * 4;
+            const r = imageData.data[idx];
+            console.log(`     (${x},${y}): r=${r} ${r > 128 ? '(walkable/white)' : '(blocked/black)'}`);
+        }
+
         // Use marching squares to trace contours
+        // DEBUGGING PARAMETERS - adjust these:
+        const stepSize = 4;  // Smaller = more precise, slower
+        const threshold = 128; // Pixel threshold for blocked
+        const tolerance = 2; // Polygon simplification tolerance
+
+        console.log(`   Algorithm params: step=${stepSize}, threshold=${threshold}, tolerance=${tolerance}`);
         console.log('   Tracing contours...');
-        const marcher = new MarchingSquares(imageData, 128);
-        const contours = marcher.traceContours(8); // Step size for tracing
+
+        const marcher = new MarchingSquares(imageData, threshold);
+        const contours = marcher.traceContours(stepSize);
 
         console.log(`   Found ${contours.length} contours`);
 
+        // Debug graphics for visualization
+        this.debugGraphics = this.scene.add.graphics();
+        this.debugGraphics.setDepth(2001);
+        this.debugGraphics.setVisible(false);
+
         // Create collision bodies from contours
         contours.forEach((contour, i) => {
-            if (contour.length < 3) return; // Need at least 3 points for polygon
+            if (contour.length < 3) return;
+
+            // Draw raw contour (blue)
+            this.debugGraphics.lineStyle(1, 0x0000ff, 0.5);
+            this.debugGraphics.beginPath();
+            this.debugGraphics.moveTo(contour[0].x, contour[0].y);
+            contour.forEach(p => this.debugGraphics.lineTo(p.x, p.y));
+            this.debugGraphics.closePath();
+            this.debugGraphics.strokePath();
 
             // Simplify polygon
-            const simplified = MarchingSquares.simplifyPolygon(contour, 4);
+            const simplified = MarchingSquares.simplifyPolygon(contour, tolerance);
 
             if (simplified.length >= 3) {
-                // Create polygon collision body
                 const points = simplified.map(p => new Phaser.Math.Vector2(p.x, p.y));
 
-                // Create a graphics object for the polygon
-                const graphics = this.scene.add.graphics();
-                graphics.setDepth(1000);
-                graphics.fillStyle(0xff0000, 0); // Invisible
-                graphics.beginPath();
-                graphics.moveTo(points[0].x, points[0].y);
-                points.forEach(p => graphics.lineTo(p.x, p.y));
-                graphics.closePath();
-                graphics.fillPath();
+                // Draw simplified polygon (green)
+                this.debugGraphics.lineStyle(2, 0x00ff00, 0.8);
+                this.debugGraphics.beginPath();
+                this.debugGraphics.moveTo(points[0].x, points[0].y);
+                points.forEach(p => this.debugGraphics.lineTo(p.x, p.y));
+                this.debugGraphics.closePath();
+                this.debugGraphics.strokePath();
 
-                // Create physics body
-                // Note: Arcade physics doesn't support arbitrary polygons well
-                // Fall back to rectangles for complex shapes
+                // Create bounding box collision body
                 const bounds = this.getPolygonBounds(points);
+
+                // Draw bounding box (red)
+                this.debugGraphics.lineStyle(2, 0xff0000, 1.0);
+                this.debugGraphics.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
+
                 const rect = this.scene.add.rectangle(
                     bounds.x + bounds.width / 2,
                     bounds.y + bounds.height / 2,
@@ -224,11 +259,15 @@ export default class SceneLoader {
                 this.scene.physics.add.existing(rect, true);
                 this.collisionBodies.push(rect);
 
-                console.log(`   Contour ${i}: ${simplified.length} points → ${bounds.width}×${bounds.height}px`);
+                console.log(`   Contour ${i}: ${contour.length} raw pts → ${simplified.length} simplified → bbox ${bounds.width}×${bounds.height}px at (${bounds.x},${bounds.y})`);
             }
         });
 
         console.log(`✓ Created ${this.collisionBodies.length} polygon collision bodies`);
+
+        if (this.collisionBodies.length === 0) {
+            console.warn('⚠️  WARNING: No collision bodies created! Player can walk anywhere!');
+        }
 
         // Load mask overlay for debugging
         if (this.sceneData.maskUrl) {
@@ -236,9 +275,18 @@ export default class SceneLoader {
             this.maskOverlay.setOrigin(0, 0);
             this.maskOverlay.setDepth(2000);
             this.maskOverlay.setAlpha(0.5);
-            this.maskOverlay.setVisible(false); // Hidden by default
+            this.maskOverlay.setVisible(false);
             console.log('✓ Mask overlay loaded (press M to toggle)');
         }
+
+        console.log('\n📊 DEBUGGING HELP:');
+        console.log('   Press M - Toggle mask overlay + collision boxes');
+        console.log('   Press N - Toggle contour visualization (blue=raw, green=simplified, red=bbox)');
+        console.log('   Press R - Regenerate collision with new parameters');
+        console.log('\n   To adjust algorithm:');
+        console.log('   - Decrease stepSize (4→2) for more precision');
+        console.log('   - Adjust threshold (128) if mask colors seem wrong');
+        console.log('   - Decrease tolerance (2→1) for less simplification\n');
     }
 
     /**
@@ -247,9 +295,16 @@ export default class SceneLoader {
     toggleDebug() {
         this.debugVisible = !this.debugVisible;
 
+        console.log(`\n${'='.repeat(50)}`);
+        console.log('Collision debug:', this.debugVisible ? 'ON' : 'OFF');
+        console.log(`Collision bodies: ${this.collisionBodies.length}`);
+
         // Toggle collision body visibility
-        this.collisionBodies.forEach(body => {
-            body.setAlpha(this.debugVisible ? 0.3 : 0);
+        this.collisionBodies.forEach((body, i) => {
+            body.setAlpha(this.debugVisible ? 0.5 : 0);
+            if (this.debugVisible) {
+                console.log(`  Body ${i}: pos=(${Math.round(body.x)},${Math.round(body.y)}) size=${body.width}×${body.height} static=${body.body?.immovable}`);
+            }
         });
 
         // Toggle mask overlay
@@ -257,8 +312,28 @@ export default class SceneLoader {
             this.maskOverlay.setVisible(this.debugVisible);
         }
 
-        console.log('Collision debug:', this.debugVisible ? 'ON' : 'OFF');
+        console.log(`${'='.repeat(50)}\n`);
         return this.debugVisible;
+    }
+
+    /**
+     * Toggle contour visualization
+     */
+    toggleContours() {
+        if (!this.debugGraphics) return false;
+
+        const visible = !this.debugGraphics.visible;
+        this.debugGraphics.setVisible(visible);
+
+        console.log('\n🔍 Contour visualization:', visible ? 'ON' : 'OFF');
+        if (visible) {
+            console.log('   Blue lines = Raw contours from marching squares');
+            console.log('   Green lines = Simplified polygons');
+            console.log('   Red boxes = Collision bounding boxes');
+        }
+        console.log('');
+
+        return visible;
     }
 
     /**
@@ -321,7 +396,11 @@ export default class SceneLoader {
     addPlayerCollision(player) {
         if (this.collisionBodies.length > 0) {
             this.scene.physics.add.collider(player, this.collisionBodies);
-            console.log('✓ Player collision added for scene');
+            console.log(`✓ Player collision added for ${this.collisionBodies.length} bodies`);
+            console.log(`  Player position: (${Math.round(player.x)}, ${Math.round(player.y)})`);
+            console.log(`  Player body: size=${player.body.width}×${player.body.height}`);
+        } else {
+            console.error('❌ No collision bodies to add! Player will walk through everything!');
         }
     }
 

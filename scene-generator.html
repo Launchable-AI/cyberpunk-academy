@@ -1272,11 +1272,20 @@ Output: Background art only</textarea>
           cursor: pointer;
           transition: all 0.2s;
           font-size: 11px;
+          display: flex;
+          gap: 10px;
+          align-items: center;
         `;
 
+        const thumbnailUrl = scene.data.scene.url || '';
         item.innerHTML = `
-          <div style="color: #00ffff; margin-bottom: 3px;">${scene.name}</div>
-          <div style="color: #666; font-size: 10px;">${new Date(scene.createdAt).toLocaleDateString()}</div>
+          <img src="${thumbnailUrl}"
+               style="width: 60px; height: 60px; object-fit: cover; border: 1px solid #00ffff; image-rendering: pixelated;"
+               onerror="this.style.display='none'">
+          <div style="flex: 1;">
+            <div style="color: #00ffff; margin-bottom: 3px;">${scene.name}</div>
+            <div style="color: #666; font-size: 10px;">${new Date(scene.createdAt).toLocaleDateString()}</div>
+          </div>
         `;
 
         item.addEventListener('mouseenter', () => {

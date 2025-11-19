@@ -541,23 +541,17 @@ Return just the portrait prompt text.</textarea>
 
             console.log('Character data:', char);
 
-            // Resume based on stage
-            switch(char.stage) {
-                case 'variants-saved':
-                    // Show variant selection
-                    resumeVariantSelection(char);
-                    break;
-
-                case 'variant-selected':
-                case 'poses-saved':
-                    // Show poses and video generation
-                    resumePoseStage(char);
-                    break;
-
-                default:
-                    showNotification(`Resuming from stage: ${char.stage}`, 'info', 3000);
-                    // For now, go to pose stage
-                    resumePoseStage(char);
+            // Resume based on whether variant has been selected
+            if (char.assets.selectedVariant !== null) {
+                // Variant already selected - skip directly to poses/videos
+                resumePoseStage(char);
+            } else if (char.stage === 'variants-saved') {
+                // Variants generated but not selected yet - show selection
+                resumeVariantSelection(char);
+            } else {
+                // Default: go to pose stage
+                showNotification(`Resuming from stage: ${char.stage}`, 'info', 3000);
+                resumePoseStage(char);
             }
         };
 
@@ -904,7 +898,7 @@ Return just the portrait prompt text.</textarea>
                 body: JSON.stringify({
                     variantUrl: selectedVariantUrl,
                     variantIndex: selectedVariantIndex,
-                    sessionId: sessionId,
+                    characterId: currentCharacterId,
                     spritePrompt: spritePrompt  // Pass sprite prompt for pose generation
                 })
             });

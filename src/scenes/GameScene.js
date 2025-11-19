@@ -545,7 +545,8 @@ export default class GameScene extends Phaser.Scene {
             e: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E),
             enter: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER),
             shift: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT),
-            m: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.M)
+            m: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.M),
+            n: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.N)
         };
 
         // Handle interaction keys
@@ -558,6 +559,14 @@ export default class GameScene extends Phaser.Scene {
             if (this.sceneLoader) {
                 const debugOn = this.sceneLoader.toggleDebug();
                 this.hud.setStatus(debugOn ? 'Collision Debug: ON (M to hide)' : 'Collision Debug: OFF', debugOn ? '#00ff00' : '#888');
+            }
+        });
+
+        // Contour debug toggle (N key) - shows polygon tracing visualization
+        this.keys.n.on('down', () => {
+            if (this.sceneLoader) {
+                const contoursOn = this.sceneLoader.toggleContours();
+                this.hud.setStatus(contoursOn ? 'Contour Viz: ON (N to hide)' : 'Contour Viz: OFF', contoursOn ? '#00ffff' : '#888');
             }
         });
     }
