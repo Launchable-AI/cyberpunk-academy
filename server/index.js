@@ -621,6 +621,10 @@ app.post('/api/process-video-frames', async (req, res) => {
             .sort()
             .map(f => `/character-assets/${characterId}/frames/${direction}/${f}`);
 
+        // Save frame metadata
+        await creator.persistence.saveFrameMetadata(characterId, direction, transparentFrames.length);
+        console.log(`   ✓ Frame metadata saved`);
+
         return res.json({
             success: true,
             framesDir,
@@ -629,6 +633,41 @@ app.post('/api/process-video-frames', async (req, res) => {
         });
     } catch (error) {
         console.error('Frame processing error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Get list of processed frames for a direction
+ */
+app.post('/api/get-frame-list', async (req, res) => {
+    const { characterId, direction } = req.body;
+
+    if (!characterId || !direction) {
+        return res.status(400).json({ error: 'characterId and direction required' });
+    }
+
+    try {
+        const framesDir = path.join(
+            process.cwd(),
+            'public/assets/characters',
+            characterId,
+            'frames',
+            direction
+        );
+
+        if (!fs.existsSync(framesDir)) {
+            return res.json({ frames: [] });
+        }
+
+        const frameFiles = fs.readdirSync(framesDir)
+            .filter(f => f.includes('transparent'))
+            .sort()
+            .map(f => `/character-assets/${characterId}/frames/${direction}/${f}`);
+
+        return res.json({ frames: frameFiles });
+    } catch (error) {
+        console.error('Get frame list error:', error);
         return res.status(500).json({ error: error.message });
     }
 });

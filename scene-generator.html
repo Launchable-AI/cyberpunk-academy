@@ -369,6 +369,7 @@ Output: Background art only</textarea>
     let rectEnd = null;
     let spawnPoint = null; // {x, y} for player spawn
     let settingSpawn = false;
+    let currentSceneId = null; // Track which library scene is currently loaded
 
     // Legacy tile grid (for backwards compatibility)
     let walkabilityGrid = [];
@@ -423,6 +424,11 @@ Output: Background art only</textarea>
         console.log('✓ Received from API:', data);
         console.log('✓ Scene URL:', imageUrl);
         console.log('✓ Mask URL:', maskUrl);
+
+        // Clear current scene ID when generating new scene
+        currentSceneId = null;
+        spawnPoint = null;
+        document.getElementById('spawn-info').textContent = '';
 
         // Load scene image
         const img = new Image();
@@ -603,6 +609,31 @@ Output: Background art only</textarea>
       showNotification('Click on the scene to set player spawn point', 'info', 3000);
     };
 
+    // Auto-save spawn point to library scene
+    function autoSaveSpawnPoint() {
+      if (!currentSceneId) {
+        showNotification('Spawn point set (save scene to persist)', 'info', 2000);
+        return;
+      }
+
+      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+      const sceneIndex = scenes.findIndex(s => s.id === currentSceneId);
+
+      if (sceneIndex === -1) {
+        console.warn('Current scene not found in library');
+        return;
+      }
+
+      // Update spawn point in the scene
+      scenes[sceneIndex].data.spawnPoint = spawnPoint;
+      scenes[sceneIndex].updatedAt = new Date().toISOString();
+
+      localStorage.setItem('hacker-academy-scenes', JSON.stringify(scenes));
+
+      showNotification(`Spawn point saved! (${spawnPoint.x}, ${spawnPoint.y})`, 'success', 2000);
+      console.log('✓ Spawn point auto-saved to library scene');
+    }
+
     // Set edit mode
     window.setMode = function(mode) {
       editMode = mode;
@@ -622,6 +653,10 @@ Output: Background art only</textarea>
         document.getElementById('spawn-info').textContent = `Spawn: (${x}, ${y})`;
         renderScene();
         console.log('Spawn point set:', spawnPoint);
+
+        // Auto-save spawn point to current scene if editing from library
+        autoSaveSpawnPoint();
+
         return;
       }
 
@@ -1085,6 +1120,9 @@ Output: Background art only</textarea>
         showNotification('Scene not found', 'error');
         return;
       }
+
+      // Track which scene is currently loaded
+      currentSceneId = sceneId;
 
       // Load scene data
       const img = new Image();

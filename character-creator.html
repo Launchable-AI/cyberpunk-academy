@@ -370,6 +370,33 @@ Return just the portrait prompt text.</textarea>
                 <div id="frame-placeholder" style="color: #888; margin-bottom: 20px; font-size: 14px; padding: 20px; background: #1a1a1a; border: 2px solid #333; text-align: center;">
                     Click "Process Frames" on any video to see the extracted walk cycle animation here
                 </div>
+
+                <!-- Global Frame Rate Control -->
+                <div id="frame-controls" style="display: none; margin-bottom: 20px; padding: 20px; background: #1a1a1a; border: 2px solid #00ffff;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                        <div style="flex: 1;">
+                            <label style="color: #00ffff; font-size: 16px; display: block; margin-bottom: 10px;">
+                                Animation Frame Count: <span id="global-frame-count" style="color: #ffff00; font-size: 20px;">8</span> frames
+                                (<span id="global-fps-display">8</span> fps)
+                            </label>
+                            <input type="range" id="global-fps-slider" min="1" max="60" value="8"
+                                   style="width: 100%; height: 30px; cursor: pointer;" oninput="updateGlobalFrameRate(this.value)">
+                            <div style="color: #888; font-size: 12px; margin-top: 10px;">
+                                Adjust to sample fewer frames from the original video. Lower = smoother but fewer unique poses.
+                            </div>
+                        </div>
+                        <div style="margin-left: 20px;">
+                            <button onclick="compileSpriteSheet()" id="btn-compile-sprite"
+                                    style="padding: 15px 30px; background: #00ff00; color: #000; font-size: 16px; font-weight: bold;">
+                                📦 Export Sprite Sheet
+                            </button>
+                            <div id="sprite-status" style="color: #888; font-size: 12px; margin-top: 10px; text-align: center;">
+                                Compile all directions into one image
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px;">
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
                         <h4 style="color: #ffff00; margin-bottom: 10px;">Down</h4>
@@ -676,6 +703,7 @@ Return just the portrait prompt text.</textarea>
                     if (video && videoData.localPath) {
                         // Display the saved video
                         video.src = `${baseUrl}/character-assets/${char.id}/${videoData.localPath}`;
+                        video.load();
                         video.style.display = 'block';
 
                         // Update status and buttons
@@ -687,6 +715,28 @@ Return just the portrait prompt text.</textarea>
 
                 if (Object.keys(char.assets.videos).length > 0) {
                     console.log('Restored videos:', Object.keys(char.assets.videos));
+                }
+            }
+
+            // Restore processed frames if any
+            if (char.assets.frames) {
+                console.log('Loading saved frames:', Object.keys(char.assets.frames));
+
+                // Load frames for each direction
+                for (const [dir, frameData] of Object.entries(char.assets.frames)) {
+                    // Fetch frame file list from server
+                    fetch(`${baseUrl}/api/get-frame-list`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ characterId: char.id, direction: dir })
+                    })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.frames && data.frames.length > 0) {
+                            displayFrames(dir, data.frames);
+                        }
+                    })
+                    .catch(err => console.error(`Failed to load ${dir} frames:`, err));
                 }
             }
 
@@ -1036,6 +1086,8 @@ Return just the portrait prompt text.</textarea>
         let videoPrompts = {};
         let videoPredictions = {}; // Store prediction URLs for polling
         let frameAnimations = {}; // Store animation intervals
+        let allFrames = {}; // Store all original frames before sampling
+        let sampledFrames = {}; // Store currently sampled frames
 
         async function loadWalkPrompts() {
             try {
@@ -1262,10 +1314,14 @@ Return just the portrait prompt text.</textarea>
 
                 if (data.status === 'succeeded') {
                     // Video ready - display it
-                    video.src = data.videoUrl;
+                    const baseUrl = await findApiServer();
+                    video.src = `${baseUrl}${data.videoUrl}`;
+                    video.load(); // Force video element to load the new source
                     video.style.display = 'block';
                     status.textContent = '✓ Video saved! Ready to process frames.';
                     status.style.color = '#00ff00';
+
+                    console.log(`Video loaded: ${video.src}`);
 
                     // Show process frames button
                     const processBtn = document.getElementById(`btn-process-${direction}`);
@@ -1315,10 +1371,14 @@ Return just the portrait prompt text.</textarea>
             const canvas = document.getElementById(`anim-${direction}`);
             const ctx = canvas.getContext('2d');
 
-            // Hide placeholder on first use
+            // Hide placeholder and show controls on first use
             const placeholder = document.getElementById('frame-placeholder');
+            const controls = document.getElementById('frame-controls');
             if (placeholder) {
                 placeholder.style.display = 'none';
+            }
+            if (controls && controls.style.display === 'none') {
+                controls.style.display = 'block';
             }
 
             // Clear previous frames
@@ -1343,8 +1403,27 @@ Return just the portrait prompt text.</textarea>
 
             console.log(`Loaded ${frameImages.length} frame images`);
 
-            // Display thumbnails
-            frameImages.forEach((img, i) => {
+            // Store all original frames
+            allFrames[direction] = frameImages;
+
+            // Initial sampling (8 frames by default)
+            const targetFrames = 8;
+            sampledFrames[direction] = sampleFrames(frameImages, targetFrames);
+
+            // Update global slider max to largest frame count
+            const slider = document.getElementById('global-fps-slider');
+            if (slider) {
+                const maxFrames = Math.max(...Object.values(allFrames).map(f => f.length));
+                slider.max = maxFrames;
+                slider.value = targetFrames;
+            }
+
+            // Update global display
+            document.getElementById('global-frame-count').textContent = targetFrames;
+            document.getElementById('global-fps-display').textContent = targetFrames;
+
+            // Display thumbnails (of sampled frames)
+            sampledFrames[direction].forEach((img, i) => {
                 const thumb = document.createElement('img');
                 thumb.src = img.src;
                 thumb.style.cssText = 'width: 100%; border: 1px solid #00ffff; cursor: pointer; image-rendering: pixelated;';
@@ -1359,29 +1438,95 @@ Return just the portrait prompt text.</textarea>
                 framesContainer.appendChild(thumb);
             });
 
-            // Setup canvas
-            if (frameImages.length > 0) {
-                const firstImg = frameImages[0];
+            // Setup canvas and start animation
+            if (sampledFrames[direction].length > 0) {
+                const firstImg = sampledFrames[direction][0];
                 canvas.width = firstImg.width;
                 canvas.height = firstImg.height;
 
-                // Start animation
-                let frameIndex = 0;
-                const fps = 8; // Match the extraction fps
-
-                const animate = () => {
-                    const img = frameImages[frameIndex];
-                    drawFrameOnCanvas(canvas, img);
-                    frameIndex = (frameIndex + 1) % frameImages.length;
-                };
-
-                // Initial draw
-                animate();
-
-                // Start loop
-                frameAnimations[direction] = setInterval(animate, 1000 / fps);
+                // Start animation with sampled frames
+                startAnimation(direction, sampledFrames[direction], targetFrames);
             }
         }
+
+        function sampleFrames(frames, targetCount) {
+            if (frames.length <= targetCount) {
+                return frames; // Return all if target is >= available
+            }
+
+            // Evenly sample frames
+            const sampled = [];
+            const step = frames.length / targetCount;
+
+            for (let i = 0; i < targetCount; i++) {
+                const index = Math.floor(i * step);
+                sampled.push(frames[index]);
+            }
+
+            return sampled;
+        }
+
+        function startAnimation(direction, frames, fps) {
+            const canvas = document.getElementById(`anim-${direction}`);
+
+            // Stop existing animation
+            if (frameAnimations[direction]) {
+                clearInterval(frameAnimations[direction]);
+            }
+
+            let frameIndex = 0;
+
+            const animate = () => {
+                const img = frames[frameIndex];
+                drawFrameOnCanvas(canvas, img);
+                frameIndex = (frameIndex + 1) % frames.length;
+            };
+
+            // Initial draw
+            animate();
+
+            // Start loop
+            frameAnimations[direction] = setInterval(animate, 1000 / fps);
+        }
+
+        window.updateGlobalFrameRate = function(targetFrames) {
+            targetFrames = parseInt(targetFrames);
+
+            // Update global display
+            document.getElementById('global-frame-count').textContent = targetFrames;
+            document.getElementById('global-fps-display').textContent = targetFrames;
+
+            // Update all directions
+            ['down', 'right', 'left', 'up'].forEach(direction => {
+                if (!allFrames[direction]) return;
+
+                // Resample frames
+                sampledFrames[direction] = sampleFrames(allFrames[direction], targetFrames);
+
+                // Update thumbnails
+                const framesContainer = document.getElementById(`frames-${direction}`);
+                if (!framesContainer) return;
+
+                framesContainer.innerHTML = '';
+                sampledFrames[direction].forEach((img, i) => {
+                    const thumb = document.createElement('img');
+                    thumb.src = img.src;
+                    thumb.style.cssText = 'width: 100%; border: 1px solid #00ffff; cursor: pointer; image-rendering: pixelated;';
+                    thumb.title = `Frame ${i + 1}`;
+                    thumb.onclick = () => {
+                        if (frameAnimations[direction]) {
+                            clearInterval(frameAnimations[direction]);
+                        }
+                        const canvas = document.getElementById(`anim-${direction}`);
+                        drawFrameOnCanvas(canvas, img);
+                    };
+                    framesContainer.appendChild(thumb);
+                });
+
+                // Restart animation with new frame rate
+                startAnimation(direction, sampledFrames[direction], targetFrames);
+            });
+        };
 
         function drawFrameOnCanvas(canvas, img) {
             const ctx = canvas.getContext('2d');

@@ -224,6 +224,26 @@ export class CharacterPersistence {
     }
 
     /**
+     * Save frame processing metadata
+     */
+    saveFrameMetadata(characterId, direction, frameCount) {
+        const metadata = this.loadMetadata(characterId);
+
+        if (!metadata.assets.frames) {
+            metadata.assets.frames = {};
+        }
+
+        metadata.assets.frames[direction] = {
+            count: frameCount,
+            directory: `frames/${direction}`,
+            processedAt: new Date().toISOString()
+        };
+
+        this.saveMetadata(characterId, metadata);
+        return metadata;
+    }
+
+    /**
      * Rename character
      */
     renameCharacter(characterId, newName) {
