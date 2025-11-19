@@ -103,11 +103,20 @@ export default class GameScene extends Phaser.Scene {
         this.assetManager.createPlayerAnimations();
         this.assetManager.createNPCAnimations();
 
-        // Create the game world
-        await this.createWorld();
-        this.createPlayer();
-        this.createNPCs();
-        this.createObjects();
+        // Check for test scene BEFORE creating world
+        this.sceneLoader = new SceneLoader(this);
+        const hasTestScene = this.sceneLoader.hasTestScene();
+
+        if (!hasTestScene) {
+            // Only create procedural world if not using test scene
+            await this.createWorld();
+            this.createPlayer();
+            this.createNPCs();
+            this.createObjects();
+        } else {
+            // Create player only (no world/NPCs for test scene)
+            this.createPlayer();
+        }
 
         // Create quest system
         this.questManager = new QuestManager(this);
@@ -138,9 +147,8 @@ export default class GameScene extends Phaser.Scene {
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
         this.cameras.main.setZoom(2.5);
 
-        // Check for test scene first
-        this.sceneLoader = new SceneLoader(this);
-        if (this.sceneLoader.hasTestScene()) {
+        // Load test scene if present
+        if (hasTestScene) {
             console.log('🎮 Test scene detected, loading...');
             const loaded = await this.sceneLoader.loadTestScene();
             if (loaded) {
@@ -150,7 +158,8 @@ export default class GameScene extends Phaser.Scene {
 
                 this.sceneLoader.addPlayerCollision(this.player);
                 this.notifications.show('Test scene loaded! Use WASD to explore', 3000, 'success');
-                return; // Skip normal map generation
+                // Don't create atmosphere/UI for test scenes - keep it minimal
+                return;
             }
         }
 

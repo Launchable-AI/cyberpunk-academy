@@ -455,7 +455,7 @@ app.post('/api/generate-scene', async (req, res) => {
             {
                 input: {
                     image: replicateUrl,
-                    text_prompt: "walkable areas"
+                    text_prompt: "walkable areas, floor, ground"
                 }
             }
         );
@@ -659,6 +659,54 @@ Return ONLY JSON with ${gridRows} rows of ${gridCols} booleans each:
 
     } catch (error) {
         console.error('Walkability analysis error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Regenerate single pose with custom prompt
+ */
+app.post('/api/character-pose-single', async (req, res) => {
+    const { characterId, direction, baseImage, customPrompt } = req.body;
+
+    if (!direction || !baseImage || !customPrompt) {
+        return res.status(400).json({ error: 'Missing parameters' });
+    }
+
+    const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+
+    try {
+        const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-kontext-dev/predictions', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${apiToken}`,
+                'Content-Type': 'application/json',
+                'Prefer': 'wait'
+            },
+            body: JSON.stringify({
+                input: {
+                    input_image: baseImage,
+                    prompt: `${customPrompt}. Maintain pixel art style, keep white background.`,
+                    aspect_ratio: "1:1",
+                    output_format: "png",
+                    guidance: 2.5,
+                    num_inference_steps: 30,
+                    go_fast: true
+                }
+            })
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`Pose generation failed: ${response.status}`);
+        }
+
+        const prediction = await response.json();
+        const poseUrl = prediction.output;
+
+        return res.json({ direction, poseUrl });
+    } catch (error) {
+        console.error('Single pose generation error:', error);
         return res.status(500).json({ error: error.message });
     }
 });

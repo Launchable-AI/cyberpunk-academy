@@ -320,22 +320,46 @@ Return just the portrait prompt text.</textarea>
             <!-- Pose Preview -->
             <div id="pose-preview" style="display: none; margin-top: 30px;">
                 <h3 style="color: #ff00ff; margin-bottom: 15px;">Directional Poses Generated:</h3>
-                <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px;">
-                    <div>
-                        <img id="pose-down" style="width: 100%; border: 2px solid #00ffff;">
-                        <div style="text-align: center; color: #00ffff; margin-top: 5px;">Down (Front)</div>
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px;">
+                    <!-- Each pose with editable prompt -->
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00; margin-bottom: 10px;">Down (Front Walk)</h4>
+                        <img id="pose-down" style="width: 100%; border: 2px solid #00ffff; margin-bottom: 10px;">
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Prompt</summary>
+                            <textarea id="prompt-walk-down" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
+                        </details>
+                        <button onclick="regeneratePose('down')" style="width: 100%; padding: 8px;">Regenerate</button>
                     </div>
-                    <div>
-                        <img id="pose-right" style="width: 100%; border: 2px solid #00ffff;">
-                        <div style="text-align: center; color: #00ffff; margin-top: 5px;">Right</div>
+
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00; margin-bottom: 10px;">Right Walk</h4>
+                        <img id="pose-right" style="width: 100%; border: 2px solid #00ffff; margin-bottom: 10px;">
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Prompt</summary>
+                            <textarea id="prompt-walk-right" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
+                        </details>
+                        <button onclick="regeneratePose('right')" style="width: 100%; padding: 8px;">Regenerate</button>
                     </div>
-                    <div>
-                        <img id="pose-left" style="width: 100%; border: 2px solid #00ffff;">
-                        <div style="text-align: center; color: #00ffff; margin-top: 5px;">Left</div>
+
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00; margin-bottom: 10px;">Left Walk</h4>
+                        <img id="pose-left" style="width: 100%; border: 2px solid #00ffff; margin-bottom: 10px;">
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Prompt</summary>
+                            <textarea id="prompt-walk-left" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
+                        </details>
+                        <button onclick="regeneratePose('left')" style="width: 100%; padding: 8px;">Regenerate</button>
                     </div>
-                    <div>
-                        <img id="pose-up" style="width: 100%; border: 2px solid #00ffff;">
-                        <div style="text-align: center; color: #00ffff; margin-top: 5px;">Up (Back)</div>
+
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00; margin-bottom: 10px;">Up (Back Walk)</h4>
+                        <img id="pose-up" style="width: 100%; border: 2px solid #00ffff; margin-bottom: 10px;">
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Prompt</summary>
+                            <textarea id="prompt-walk-up" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
+                        </details>
+                        <button onclick="regeneratePose('up')" style="width: 100%; padding: 8px;">Regenerate</button>
                     </div>
                 </div>
             </div>
@@ -847,25 +871,70 @@ Return just the portrait prompt text.</textarea>
             return data.poses;
         }
 
-        let generatedPoses = null;  // Store poses for video generation
+        let generatedPoses = null;
+        let walkPrompts = {};
 
-        function displayPoses(poses) {
-            console.log('Displaying directional poses:', poses);
+        async function loadWalkPrompts() {
+            try {
+                const baseUrl = await findApiServer();
+                const response = await fetch(`${baseUrl}/api/prompts`);
+                const allPrompts = await response.json();
+                walkPrompts = allPrompts.character || {};
 
-            generatedPoses = poses;  // Store for video generation
+                // Populate textareas
+                document.getElementById('prompt-walk-down').value = walkPrompts.walk_down || '';
+                document.getElementById('prompt-walk-right').value = walkPrompts.walk_right || '';
+                document.getElementById('prompt-walk-left').value = walkPrompts.walk_left || '';
+                document.getElementById('prompt-walk-up').value = walkPrompts.walk_up || '';
+            } catch (error) {
+                console.error('Load prompts error:', error);
+            }
+        }
 
-            // Show pose preview section
+        async function displayPoses(poses) {
+            generatedPoses = poses;
+
+            // Load prompts from central storage
+            await loadWalkPrompts();
+
             document.getElementById('pose-preview').style.display = 'block';
 
-            // Display each directional pose
             if (poses.down) document.getElementById('pose-down').src = poses.down;
             if (poses.right) document.getElementById('pose-right').src = poses.right;
             if (poses.left) document.getElementById('pose-left').src = poses.left;
             if (poses.up) document.getElementById('pose-up').src = poses.up;
 
-            // Show video generation controls
             document.getElementById('video-controls').style.display = 'block';
         }
+
+        window.regeneratePose = async function(direction) {
+            const promptText = document.getElementById(`prompt-walk-${direction}`).value;
+            const baseUrl = await findApiServer();
+
+            showNotification(`Regenerating ${direction} pose...`, 'info', 2000);
+
+            try {
+                // Call pose generation with custom prompt
+                const response = await fetch(`${baseUrl}/api/character-pose-single`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        direction,
+                        baseImage: generatedPoses.down,
+                        customPrompt: promptText
+                    })
+                });
+
+                const data = await response.json();
+                document.getElementById(`pose-${direction}`).src = data.poseUrl;
+                generatedPoses[direction] = data.poseUrl;
+
+                showNotification(`✓ ${direction} pose regenerated!`, 'success');
+            } catch (error) {
+                showNotification(`Failed to regenerate: ${error.message}`, 'error');
+            }
+        };
 
         window.generateVideo = async function(direction) {
             if (!generatedPoses || !generatedPoses[direction]) {
