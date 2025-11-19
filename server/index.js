@@ -50,7 +50,7 @@ app.get('/health', (req, res) => {
  */
 app.get('/api/prompts', (req, res) => {
     try {
-        const promptsPath = path.join(__dirname, '../prompts.json');
+        const promptsPath = path.join(__dirname, '../config/prompts.json');
         const prompts = JSON.parse(fs.readFileSync(promptsPath, 'utf8'));
         return res.json(prompts);
     } catch (error) {
@@ -64,7 +64,7 @@ app.get('/api/prompts', (req, res) => {
  */
 app.put('/api/prompts', (req, res) => {
     try {
-        const promptsPath = path.join(__dirname, '../prompts.json');
+        const promptsPath = path.join(__dirname, '../config/prompts.json');
         fs.writeFileSync(promptsPath, JSON.stringify(req.body, null, 2));
         console.log('✓ Prompts saved');
         return res.json({ success: true });
@@ -633,6 +633,67 @@ app.post('/api/process-video-frames', async (req, res) => {
         });
     } catch (error) {
         console.error('Frame processing error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Finalize character - prepare for use in game scenes
+ */
+app.post('/api/finalize-character', async (req, res) => {
+    const { characterId, frameCount } = req.body;
+
+    if (!characterId) {
+        return res.status(400).json({ error: 'characterId required' });
+    }
+
+    try {
+        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
+        const persistence = new CharacterPersistence();
+
+        const characterDir = path.join(process.cwd(), 'public/assets/characters', characterId);
+        const metadata = persistence.loadMetadata(characterId);
+
+        // Create game-ready metadata
+        const gameMetadata = {
+            id: characterId,
+            name: metadata.userPrompt,
+            frameCount: frameCount,
+            directions: {
+                down: `/assets/characters/${characterId}/frames/down/`,
+                right: `/assets/characters/${characterId}/frames/right/`,
+                left: `/assets/characters/${characterId}/frames/left/`,
+                up: `/assets/characters/${characterId}/frames/up/`
+            },
+            fps: frameCount,
+            animation: {
+                type: 'walk-cycle',
+                framesPerDirection: frameCount
+            },
+            finalized: true,
+            finalizedAt: new Date().toISOString()
+        };
+
+        // Save game metadata
+        const gameMetadataPath = path.join(characterDir, 'game-ready.json');
+        fs.writeFileSync(gameMetadataPath, JSON.stringify(gameMetadata, null, 2));
+
+        // Update character stage
+        metadata.stage = 'finalized';
+        metadata.gameReady = true;
+        metadata.finalFrameCount = frameCount;
+        persistence.saveMetadata(characterId, metadata);
+
+        console.log(`✓ Character ${characterId} finalized with ${frameCount} frames`);
+
+        return res.json({
+            success: true,
+            characterId,
+            metadata: gameMetadata
+        });
+
+    } catch (error) {
+        console.error('Character finalization error:', error);
         return res.status(500).json({ error: error.message });
     }
 });

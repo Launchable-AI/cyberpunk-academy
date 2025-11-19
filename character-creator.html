@@ -386,12 +386,12 @@ Return just the portrait prompt text.</textarea>
                             </div>
                         </div>
                         <div style="margin-left: 20px;">
-                            <button onclick="compileSpriteSheet()" id="btn-compile-sprite"
+                            <button onclick="finalizeCharacter()" id="btn-finalize-character"
                                     style="padding: 15px 30px; background: #00ff00; color: #000; font-size: 16px; font-weight: bold;">
-                                📦 Export Sprite Sheet
+                                ✓ Finalize Character
                             </button>
-                            <div id="sprite-status" style="color: #888; font-size: 12px; margin-top: 10px; text-align: center;">
-                                Compile all directions into one image
+                            <div id="finalize-status" style="color: #888; font-size: 12px; margin-top: 10px; text-align: center;">
+                                Make ready for game scenes
                             </div>
                         </div>
                     </div>
@@ -1538,6 +1538,66 @@ Return just the portrait prompt text.</textarea>
 
             ctx.drawImage(img, x, y);
         }
+
+        window.finalizeCharacter = async function() {
+            if (!currentCharacterId) {
+                showNotification('No character loaded', 'error');
+                return;
+            }
+
+            // Check if we have sampled frames
+            const directions = ['down', 'right', 'left', 'up'];
+            const hasFrames = directions.some(dir => sampledFrames[dir] && sampledFrames[dir].length > 0);
+
+            if (!hasFrames) {
+                showNotification('Process frames first before finalizing', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('btn-finalize-character');
+            const status = document.getElementById('finalize-status');
+
+            btn.disabled = true;
+            status.textContent = 'Finalizing character...';
+            status.style.color = '#ffff00';
+
+            try {
+                const baseUrl = await findApiServer();
+
+                // Get current frame count
+                const frameCount = parseInt(document.getElementById('global-frame-count').textContent);
+
+                const response = await fetch(`${baseUrl}/api/finalize-character`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        frameCount: frameCount
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Finalization failed: ${response.status}`);
+                }
+
+                const data = await response.json();
+                console.log('Character finalized:', data);
+
+                status.textContent = '✓ Ready for scenes!';
+                status.style.color = '#00ff00';
+                btn.textContent = '✓ Character Ready';
+
+                showNotification('Character is ready to use in game!', 'success', 3000);
+
+            } catch (error) {
+                console.error('Character finalization error:', error);
+                status.textContent = '✗ Finalization failed';
+                status.style.color = '#ff0000';
+                showNotification('Failed to finalize: ' + error.message, 'error');
+            }
+
+            btn.disabled = false;
+        };
 
         window.regenerateVariants = async function() {
             // Regenerate variants, stay on Step 2
