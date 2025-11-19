@@ -371,6 +371,10 @@ Return just the portrait prompt text.</textarea>
                     <!-- Down Direction -->
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
                         <h4 style="color: #ffff00;">Down (Front Walk)</h4>
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Video Prompt</summary>
+                            <textarea id="prompt-video-down" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
+                        </details>
                         <button onclick="generateVideo('down')" id="btn-video-down" style="width: 100%; margin: 5px 0;">Start Generation</button>
                         <button onclick="checkVideo('down')" id="btn-check-down" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
                         <div id="status-down" style="color: #888; font-size: 12px;">Not started</div>
@@ -380,7 +384,12 @@ Return just the portrait prompt text.</textarea>
                     <!-- Right Direction -->
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
                         <h4 style="color: #ffff00;">Right Walk</h4>
-                        <button onclick="generateVideo('right')" id="btn-video-right" style="width: 100%; margin: 10px 0;">Generate Video (~90s)</button>
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Video Prompt</summary>
+                            <textarea id="prompt-video-right" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
+                        </details>
+                        <button onclick="generateVideo('right')" id="btn-video-right" style="width: 100%; margin: 5px 0;">Start Generation</button>
+                        <button onclick="checkVideo('right')" id="btn-check-right" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
                         <div id="status-right" style="color: #888; font-size: 12px;">Not started</div>
                         <video id="video-right" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
@@ -388,7 +397,12 @@ Return just the portrait prompt text.</textarea>
                     <!-- Left Direction -->
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
                         <h4 style="color: #ffff00;">Left Walk</h4>
-                        <button onclick="generateVideo('left')" id="btn-video-left" style="width: 100%; margin: 10px 0;">Generate Video (~90s)</button>
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Video Prompt</summary>
+                            <textarea id="prompt-video-left" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
+                        </details>
+                        <button onclick="generateVideo('left')" id="btn-video-left" style="width: 100%; margin: 5px 0;">Start Generation</button>
+                        <button onclick="checkVideo('left')" id="btn-check-left" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
                         <div id="status-left" style="color: #888; font-size: 12px;">Not started</div>
                         <video id="video-left" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
@@ -396,7 +410,12 @@ Return just the portrait prompt text.</textarea>
                     <!-- Up Direction -->
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
                         <h4 style="color: #ffff00;">Up (Back Walk)</h4>
-                        <button onclick="generateVideo('up')" id="btn-video-up" style="width: 100%; margin: 10px 0;">Generate Video (~90s)</button>
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Video Prompt</summary>
+                            <textarea id="prompt-video-up" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
+                        </details>
+                        <button onclick="generateVideo('up')" id="btn-video-up" style="width: 100%; margin: 5px 0;">Start Generation</button>
+                        <button onclick="checkVideo('up')" id="btn-check-up" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
                         <div id="status-up" style="color: #888; font-size: 12px;">Not started</div>
                         <video id="video-up" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
@@ -584,6 +603,32 @@ Return just the portrait prompt text.</textarea>
             for (const [dir, poseData] of Object.entries(char.assets.poses || {})) {
                 // Convert to http URL for API compatibility
                 poses[dir] = `${baseUrl}/character-assets/${char.id}/${poseData.localPath}`;
+            }
+
+            // Restore video predictions if any
+            if (char.videoPredictions) {
+                for (const [dir, pred] of Object.entries(char.videoPredictions)) {
+                    if (pred.status === 'processing') {
+                        // Restore prediction URL
+                        videoPredictions[dir] = pred.url;
+
+                        // Update UI to show check button
+                        const btn = document.getElementById(`btn-video-${dir}`);
+                        const checkBtn = document.getElementById(`btn-check-${dir}`);
+                        const status = document.getElementById(`status-${dir}`);
+
+                        if (btn && checkBtn && status) {
+                            btn.style.display = 'none';
+                            checkBtn.style.display = 'block';
+                            status.textContent = `⏳ Video generating... (Click "Check Status")`;
+                            status.style.color = '#ffff00';
+                        }
+                    }
+                }
+
+                if (Object.keys(char.videoPredictions).length > 0) {
+                    console.log('Restored video predictions:', Object.keys(char.videoPredictions));
+                }
             }
 
             // Go to step 3
@@ -929,6 +974,8 @@ Return just the portrait prompt text.</textarea>
 
         let generatedPoses = null;
         let walkPrompts = {};
+        let videoPrompts = {};
+        let videoPredictions = {}; // Store prediction URLs for polling
 
         async function loadWalkPrompts() {
             try {
@@ -937,11 +984,17 @@ Return just the portrait prompt text.</textarea>
                 const allPrompts = await response.json();
                 walkPrompts = allPrompts.character || {};
 
-                // Populate textareas
+                // Populate pose textareas
                 document.getElementById('prompt-walk-down').value = walkPrompts.walk_down || '';
                 document.getElementById('prompt-walk-right').value = walkPrompts.walk_right || '';
                 document.getElementById('prompt-walk-left').value = walkPrompts.walk_left || '';
                 document.getElementById('prompt-walk-up').value = walkPrompts.walk_up || '';
+
+                // Populate video textareas
+                document.getElementById('prompt-video-down').value = walkPrompts.video_walk_down || '';
+                document.getElementById('prompt-video-right').value = walkPrompts.video_walk_right || '';
+                document.getElementById('prompt-video-left').value = walkPrompts.video_walk_left || '';
+                document.getElementById('prompt-video-up').value = walkPrompts.video_walk_up || '';
             } catch (error) {
                 console.error('Load prompts error:', error);
             }
@@ -1016,12 +1069,13 @@ Return just the portrait prompt text.</textarea>
             }
 
             const poseUrl = generatedPoses[direction];
+            const customPrompt = document.getElementById(`prompt-video-${direction}`).value.trim();
             const btn = document.getElementById(`btn-video-${direction}`);
+            const checkBtn = document.getElementById(`btn-check-${direction}`);
             const status = document.getElementById(`status-${direction}`);
-            const video = document.getElementById(`video-${direction}`);
 
             btn.disabled = true;
-            status.textContent = 'Generating... (~90s)';
+            status.textContent = 'Starting generation...';
             status.style.color = '#ffff00';
 
             try {
@@ -1032,7 +1086,8 @@ Return just the portrait prompt text.</textarea>
                     body: JSON.stringify({
                         characterId: currentCharacterId,
                         direction: direction,
-                        poseUrl: poseUrl
+                        poseUrl: poseUrl,
+                        customPrompt: customPrompt || undefined
                     })
                 });
 
@@ -1041,21 +1096,89 @@ Return just the portrait prompt text.</textarea>
                 }
 
                 const data = await response.json();
-                console.log(`${direction} video generated:`, data.videoUrl);
+                console.log(`${direction} video started:`, data);
 
-                // Display video
-                video.src = data.videoUrl;
-                video.style.display = 'block';
-                status.textContent = '✓ Video generated!';
-                status.style.color = '#00ff00';
-                btn.textContent = 'Regenerate';
-                btn.disabled = false;
+                // Store prediction URL for polling
+                videoPredictions[direction] = data.getUrl;
+
+                // Show check button, hide generate button
+                btn.style.display = 'none';
+                checkBtn.style.display = 'block';
+                status.textContent = `⏳ Generating... (Click "Check Status" to poll)`;
+                status.style.color = '#ffff00';
 
             } catch (error) {
                 console.error(`Video generation error:`, error);
                 status.textContent = '✗ Failed: ' + error.message;
                 status.style.color = '#ff0000';
                 btn.disabled = false;
+            }
+        };
+
+        window.checkVideo = async function(direction) {
+            const predictionUrl = videoPredictions[direction];
+            if (!predictionUrl) {
+                showNotification('No prediction URL found', 'warning');
+                return;
+            }
+
+            const status = document.getElementById(`status-${direction}`);
+            const video = document.getElementById(`video-${direction}`);
+            const btn = document.getElementById(`btn-video-${direction}`);
+            const checkBtn = document.getElementById(`btn-check-${direction}`);
+
+            status.textContent = 'Checking status...';
+            status.style.color = '#00ffff';
+
+            try {
+                const baseUrl = await findApiServer();
+                const response = await fetch(`${baseUrl}/api/check-video-status`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        predictionUrl,
+                        characterId: currentCharacterId,
+                        direction
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Status check failed: ${response.status}`);
+                }
+
+                const data = await response.json();
+                console.log(`${direction} video status:`, data.status);
+
+                if (data.status === 'succeeded') {
+                    // Video ready - display it
+                    video.src = data.videoUrl;
+                    video.style.display = 'block';
+                    status.textContent = '✓ Video complete!';
+                    status.style.color = '#00ff00';
+
+                    // Reset buttons
+                    checkBtn.style.display = 'none';
+                    btn.style.display = 'block';
+                    btn.disabled = false;
+                    btn.textContent = 'Regenerate';
+
+                    showNotification(`${direction} video ready!`, 'success', 3000);
+                } else if (data.status === 'failed') {
+                    status.textContent = '✗ Generation failed';
+                    status.style.color = '#ff0000';
+                    checkBtn.style.display = 'none';
+                    btn.style.display = 'block';
+                    btn.disabled = false;
+                } else {
+                    // Still processing
+                    status.textContent = `⏳ Status: ${data.status}`;
+                    status.style.color = '#ffff00';
+                }
+
+            } catch (error) {
+                console.error(`Status check error:`, error);
+                status.textContent = '✗ Check failed: ' + error.message;
+                status.style.color = '#ff0000';
             }
         };
 

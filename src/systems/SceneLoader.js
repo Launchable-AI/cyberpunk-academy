@@ -197,7 +197,7 @@ export default class SceneLoader {
 
         // Use marching squares to trace contours
         // DEBUGGING PARAMETERS - adjust these:
-        const stepSize = 4;  // Smaller = more precise, slower
+        const stepSize = 1;  // Smaller = more precise, slower
         const threshold = 128; // Pixel threshold for blocked
         const tolerance = 2; // Polygon simplification tolerance
 
@@ -205,14 +205,49 @@ export default class SceneLoader {
         console.log('   Tracing contours...');
 
         const marcher = new MarchingSquares(imageData, threshold);
+
+        // Debug: Count boundary cells before tracing
+        let boundaryCells = 0;
+        let totalCells = 0;
+        let solidBlackCells = 0;
+        let solidWhiteCells = 0;
+
+        for (let y = 0; y < maskCanvas.height - 1; y += stepSize) {
+            for (let x = 0; x < maskCanvas.width - 1; x += stepSize) {
+                totalCells++;
+                const value = marcher.getSquareValue(x, y);
+
+                if (value === 15) solidBlackCells++; // All corners blocked
+                else if (value === 0) solidWhiteCells++; // All corners walkable
+                else boundaryCells++; // Mixed - this is a boundary!
+            }
+        }
+
+        console.log(`   Scanning ${totalCells} cells (step=${stepSize}):`);
+        console.log(`     ${solidWhiteCells} all-walkable (${Math.round(solidWhiteCells/totalCells*100)}%)`);
+        console.log(`     ${solidBlackCells} all-blocked (${Math.round(solidBlackCells/totalCells*100)}%)`);
+        console.log(`     ${boundaryCells} boundary cells (${Math.round(boundaryCells/totalCells*100)}%)`);
+
         const contours = marcher.traceContours(stepSize);
 
-        console.log(`   Found ${contours.length} contours`);
+        console.log(`   Found ${contours.length} contours from ${boundaryCells} boundary cells`);
 
         // Debug graphics for visualization
         this.debugGraphics = this.scene.add.graphics();
         this.debugGraphics.setDepth(2001);
         this.debugGraphics.setVisible(false);
+
+        // Draw boundary cells (yellow dots) to show what algorithm detects
+        this.debugGraphics.fillStyle(0xffff00, 0.6);
+        for (let y = 0; y < maskCanvas.height - 1; y += stepSize) {
+            for (let x = 0; x < maskCanvas.width - 1; x += stepSize) {
+                const value = marcher.getSquareValue(x, y);
+                if (value !== 0 && value !== 15) {
+                    // This is a boundary cell!
+                    this.debugGraphics.fillRect(x, y, stepSize, stepSize);
+                }
+            }
+        }
 
         // Create collision bodies from contours
         contours.forEach((contour, i) => {

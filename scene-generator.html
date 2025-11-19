@@ -838,6 +838,7 @@ Output: Background art only</textarea>
           maskUrl: exportMaskUrl
         },
         maskUrl: exportMaskUrl,
+        spawnPoint: spawnPoint || { x: 100, y: 100 },
         useMaskCollision: true,
         walkability: walkabilityGrid,
         grid: {
@@ -881,6 +882,14 @@ Output: Background art only</textarea>
               gridCols = data.grid.cols;
               gridRows = data.grid.rows;
               tileSize = data.grid.tileSize;
+
+              // Restore spawn point
+              spawnPoint = data.spawnPoint || null;
+              if (spawnPoint) {
+                document.getElementById('spawn-info').textContent = `Spawn: (${spawnPoint.x}, ${spawnPoint.y})`;
+              } else {
+                document.getElementById('spawn-info').textContent = '';
+              }
 
               sceneCanvas.width = img.width;
               sceneCanvas.height = img.height;
@@ -969,6 +978,7 @@ Output: Background art only</textarea>
             maskUrl: savedMaskUrl  // Include mask!
           },
           maskUrl: savedMaskUrl,  // Also at top level for easy access
+          spawnPoint: spawnPoint || { x: 100, y: 100 },  // Save spawn point!
           useMaskCollision: true,
           // Legacy data (optional)
           walkability: walkabilityGrid,
@@ -1086,6 +1096,14 @@ Output: Background art only</textarea>
         gridCols = scene.data.grid?.cols || 0;
         gridRows = scene.data.grid?.rows || 0;
         tileSize = scene.data.grid?.tileSize || 32;
+
+        // Restore spawn point
+        spawnPoint = scene.data.spawnPoint || null;
+        if (spawnPoint) {
+          document.getElementById('spawn-info').textContent = `Spawn: (${spawnPoint.x}, ${spawnPoint.y})`;
+        } else {
+          document.getElementById('spawn-info').textContent = '';
+        }
 
         sceneCanvas.width = img.width;
         sceneCanvas.height = img.height;

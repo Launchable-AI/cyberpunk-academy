@@ -647,11 +647,41 @@ Return ONLY valid JSON array:
     /**
      * Stage 6: Generate walking video for one direction
      */
-    async generateWalkVideo(characterId, direction, poseUrl) {
+    async generateWalkVideo(characterId, direction, poseUrl, customPrompt = null) {
         console.log(`\n🎬 Stage 6: Generating ${direction} walk video`);
         console.log(`   Using SeeDance 1 Lite with pose: ${poseUrl}`);
 
         const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+
+        // Use custom prompt if provided, otherwise use default
+        const videoPrompt = customPrompt || `character walking ${direction}, smooth walk cycle, steady walking pace, game sprite animation, natural walking motion`;
+        console.log(`   Video prompt: ${videoPrompt}`);
+
+        // Convert localhost/relative URLs to base64 (Replicate can't access localhost)
+        let imageForApi = poseUrl;
+        if (poseUrl.includes('localhost') || poseUrl.startsWith('/character-assets')) {
+            console.log(`   Converting local path to base64...`);
+
+            // Convert URL to filesystem path
+            let filePath;
+            if (poseUrl.includes('localhost')) {
+                // Extract path from localhost URL
+                const urlPath = poseUrl.split('/character-assets/')[1];
+                filePath = path.join(process.cwd(), 'public/assets/characters', urlPath);
+            } else {
+                // Already a relative path
+                const urlPath = poseUrl.replace('/character-assets/', '');
+                filePath = path.join(process.cwd(), 'public/assets/characters', urlPath);
+            }
+
+            console.log(`   Reading from: ${filePath}`);
+            const imageBuffer = fs.readFileSync(filePath);
+            const base64 = imageBuffer.toString('base64');
+            imageForApi = `data:image/png;base64,${base64}`;
+
+            const sizeKb = Math.round(base64.length / 1024);
+            console.log(`   ✓ Converted to base64 (${sizeKb}kb)`);
+        }
 
         try {
             const response = await fetch('https://api.replicate.com/v1/models/bytedance/seedance-1-lite/predictions', {
@@ -663,8 +693,8 @@ Return ONLY valid JSON array:
                 },
                 body: JSON.stringify({
                     input: {
-                        image: poseUrl,
-                        prompt: `character walking ${direction}, smooth walk cycle, steady walking pace, game sprite animation, natural walking motion`,
+                        image: imageForApi,
+                        prompt: videoPrompt,
                         duration: 5,
                         resolution: "480p",
                         aspect_ratio: "1:1",
@@ -685,6 +715,12 @@ Return ONLY valid JSON array:
             console.log(`      Prediction started:`, prediction.id);
             console.log(`      Status:`, prediction.status);
             console.log(`      Prediction URL:`, prediction.urls.get);
+
+            // Save prediction URL to metadata for persistence
+            if (characterId) {
+                this.persistence.saveVideoPrediction(characterId, direction, prediction.urls.get);
+                console.log(`      ✓ Prediction URL saved to metadata`);
+            }
 
             // Return prediction ID for polling
             return {
@@ -738,6 +774,120 @@ Return ONLY valid JSON array:
         }
         const fileStream = fs.createWriteStream(filepath);
         await pipeline(response.body, fileStream);
+    }
+
+    /**
+     * Save video, extract frames, remove backgrounds, and compile sprite sheet
+     */
+    async saveAndProcessVideo(characterId, direction, videoUrl) {
+        console.log(`\n📼 Processing ${direction} video...`);
+        console.log(`   Video URL: ${videoUrl}`);
+
+        // Save video to disk
+        const videoPath = await this.persistence.saveVideo(characterId, direction, videoUrl, this.downloadVideo.bind(this));
+        console.log(`   ✓ Video saved: ${videoPath}`);
+
+        // Extract frames from video
+        console.log(`\n🎞️ Extracting frames from video...`);
+        const framesDir = await this.extractFrames(characterId, direction, videoPath);
+        console.log(`   ✓ Frames extracted to: ${framesDir}`);
+
+        // Remove white backgrounds from frames
+        console.log(`\n🧹 Removing white backgrounds from frames...`);
+        const transparentFrames = await this.removeBackgroundsFromFrames(framesDir);
+        console.log(`   ✓ ${transparentFrames.length} frames processed`);
+
+        // Return paths
+        return {
+            videoUrl: `/character-assets/${characterId}/videos/${direction}.mp4`,
+            framesDir,
+            frames: transparentFrames
+        };
+    }
+
+    /**
+     * Extract frames from video using ffmpeg
+     */
+    async extractFrames(characterId, direction, videoPath) {
+        const framesDir = path.join(
+            process.cwd(),
+            'public/assets/characters',
+            characterId,
+            'frames',
+            direction
+        );
+
+        // Create frames directory
+        if (!fs.existsSync(framesDir)) {
+            fs.mkdirSync(framesDir, { recursive: true });
+        }
+
+        // Use ffmpeg to extract frames
+        const { exec } = await import('child_process');
+        const { promisify } = await import('util');
+        const execAsync = promisify(exec);
+
+        const outputPattern = path.join(framesDir, 'frame_%04d.png');
+        const command = `ffmpeg -i "${videoPath}" -vf "fps=8" "${outputPattern}" -y`;
+
+        console.log(`   Running: ${command}`);
+        await execAsync(command);
+
+        return framesDir;
+    }
+
+    /**
+     * Remove white backgrounds from all frames
+     */
+    async removeBackgroundsFromFrames(framesDir) {
+        const files = fs.readdirSync(framesDir)
+            .filter(f => f.endsWith('.png'))
+            .sort();
+
+        console.log(`   Processing ${files.length} frames...`);
+
+        const processedFrames = [];
+
+        for (const file of files) {
+            const inputPath = path.join(framesDir, file);
+            const outputPath = path.join(framesDir, file.replace('.png', '_transparent.png'));
+
+            await this.removeWhiteBackgroundFromFile(inputPath, outputPath);
+            processedFrames.push(outputPath);
+        }
+
+        return processedFrames;
+    }
+
+    /**
+     * Remove white background from a single file
+     */
+    async removeWhiteBackgroundFromFile(inputPath, outputPath) {
+        const image = sharp(inputPath);
+        const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
+
+        const pixels = new Uint8Array(data);
+        const threshold = 240;
+
+        for (let i = 0; i < pixels.length; i += 4) {
+            const r = pixels[i];
+            const g = pixels[i + 1];
+            const b = pixels[i + 2];
+
+            if (r > threshold && g > threshold && b > threshold) {
+                pixels[i + 3] = 0; // Make transparent
+            }
+        }
+
+        await sharp(Buffer.from(pixels), {
+            raw: {
+                width: info.width,
+                height: info.height,
+                channels: 4
+            }
+        })
+            .png()
+            .toFile(outputPath);
     }
 
     /**

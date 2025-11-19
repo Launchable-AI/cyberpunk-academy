@@ -183,7 +183,7 @@ export class CharacterPersistence {
         const metadata = this.loadMetadata(characterId);
         const videosDir = path.join(this.charactersDir, characterId, 'videos');
 
-        const filename = `walk_${direction}.mp4`;
+        const filename = `${direction}.mp4`;
         const filepath = path.join(videosDir, filename);
 
         await downloadVideo(videoUrl, filepath);
@@ -193,9 +193,34 @@ export class CharacterPersistence {
             url: videoUrl
         };
 
+        // Clear video prediction since it's now complete
+        if (metadata.videoPredictions && metadata.videoPredictions[direction]) {
+            delete metadata.videoPredictions[direction];
+        }
+
         this.saveMetadata(characterId, metadata);
 
         return filepath;
+    }
+
+    /**
+     * Save video prediction URL for polling
+     */
+    saveVideoPrediction(characterId, direction, predictionUrl) {
+        const metadata = this.loadMetadata(characterId);
+
+        if (!metadata.videoPredictions) {
+            metadata.videoPredictions = {};
+        }
+
+        metadata.videoPredictions[direction] = {
+            url: predictionUrl,
+            status: 'processing',
+            startedAt: new Date().toISOString()
+        };
+
+        this.saveMetadata(characterId, metadata);
+        return metadata;
     }
 
     /**

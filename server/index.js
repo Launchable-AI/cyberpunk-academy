@@ -516,7 +516,7 @@ app.post('/api/generate-scene', async (req, res) => {
  * Generate walk video for one direction (Stage 6)
  */
 app.post('/api/character-video', async (req, res) => {
-    const { characterId, direction, poseUrl } = req.body;
+    const { characterId, direction, poseUrl, customPrompt } = req.body;
 
     if (!characterId || !direction || !poseUrl) {
         return res.status(400).json({ error: 'Missing required parameters' });
@@ -526,11 +526,48 @@ app.post('/api/character-video', async (req, res) => {
         const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
         const creator = new CharacterCreator();
 
-        const result = await creator.generateWalkVideo(characterId, direction, poseUrl);
+        const result = await creator.generateWalkVideo(characterId, direction, poseUrl, customPrompt);
 
         return res.json(result);
     } catch (error) {
         console.error('Video generation error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Check video generation status and save when complete
+ */
+app.post('/api/check-video-status', async (req, res) => {
+    const { predictionUrl, characterId, direction } = req.body;
+
+    if (!predictionUrl) {
+        return res.status(400).json({ error: 'Prediction URL required' });
+    }
+
+    try {
+        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
+        const creator = new CharacterCreator();
+
+        const status = await creator.checkVideoStatus(predictionUrl);
+
+        // If succeeded and we have characterId, save the video
+        if (status.status === 'succeeded' && characterId && direction) {
+            const videoUrl = Array.isArray(status.output) ? status.output[0] : status.output;
+
+            // Save video to disk and extract frames
+            const savedData = await creator.saveAndProcessVideo(characterId, direction, videoUrl);
+
+            return res.json({
+                ...status,
+                videoUrl: savedData.videoUrl,
+                frames: savedData.frames
+            });
+        }
+
+        return res.json(status);
+    } catch (error) {
+        console.error('Video status check error:', error);
         return res.status(500).json({ error: error.message });
     }
 });
