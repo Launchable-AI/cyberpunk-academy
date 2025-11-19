@@ -364,6 +364,33 @@ Return just the portrait prompt text.</textarea>
                 </div>
             </div>
 
+            <!-- Frame Animation Preview -->
+            <div id="frame-preview" style="display: none; margin-top: 40px;">
+                <h3 style="color: #ff00ff; margin-bottom: 20px;">Walking Animation Frames</h3>
+                <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px;">
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00; margin-bottom: 10px;">Down</h4>
+                        <canvas id="anim-down" style="width: 100%; height: 200px; background: #000; border: 2px solid #00ffff; image-rendering: pixelated;"></canvas>
+                        <div id="frames-down" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px;"></div>
+                    </div>
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00; margin-bottom: 10px;">Right</h4>
+                        <canvas id="anim-right" style="width: 100%; height: 200px; background: #000; border: 2px solid #00ffff; image-rendering: pixelated;"></canvas>
+                        <div id="frames-right" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px;"></div>
+                    </div>
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00; margin-bottom: 10px;">Left</h4>
+                        <canvas id="anim-left" style="width: 100%; height: 200px; background: #000; border: 2px solid #00ffff; image-rendering: pixelated;"></canvas>
+                        <div id="frames-left" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px;"></div>
+                    </div>
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00; margin-bottom: 10px;">Up</h4>
+                        <canvas id="anim-up" style="width: 100%; height: 200px; background: #000; border: 2px solid #00ffff; image-rendering: pixelated;"></canvas>
+                        <div id="frames-up" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px;"></div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Video Generation -->
             <div id="video-controls" style="display: none; margin-top: 40px;">
                 <h3 style="color: #ff00ff; margin-bottom: 20px;">Manual Video Generation</h3>
@@ -1005,6 +1032,7 @@ Return just the portrait prompt text.</textarea>
         let walkPrompts = {};
         let videoPrompts = {};
         let videoPredictions = {}; // Store prediction URLs for polling
+        let frameAnimations = {}; // Store animation intervals
 
         async function loadWalkPrompts() {
             try {
@@ -1180,6 +1208,12 @@ Return just the portrait prompt text.</textarea>
                 btn.disabled = false;
                 btn.textContent = 'Regenerate';
 
+                // Display frames
+                if (data.frames && data.frames.length > 0) {
+                    await displayFrames(direction, data.frames);
+                    document.getElementById('frame-preview').style.display = 'block';
+                }
+
                 showNotification(`${direction} frames ready!`, 'success', 3000);
 
             } catch (error) {
@@ -1269,6 +1303,87 @@ Return just the portrait prompt text.</textarea>
         function updateProgress(percent, text) {
             document.getElementById('progress-fill').style.width = percent + '%';
             document.getElementById('progress-text').textContent = text;
+        }
+
+        async function displayFrames(direction, framePaths) {
+            console.log(`Displaying ${framePaths.length} frames for ${direction}`);
+
+            const baseUrl = await findApiServer();
+            const framesContainer = document.getElementById(`frames-${direction}`);
+            const canvas = document.getElementById(`anim-${direction}`);
+            const ctx = canvas.getContext('2d');
+
+            // Clear previous frames
+            framesContainer.innerHTML = '';
+
+            // Stop any existing animation
+            if (frameAnimations[direction]) {
+                clearInterval(frameAnimations[direction]);
+            }
+
+            // Load all frame images
+            const frameImages = await Promise.all(
+                framePaths.map(path => {
+                    return new Promise((resolve, reject) => {
+                        const img = new Image();
+                        img.onload = () => resolve(img);
+                        img.onerror = reject;
+                        img.src = `${baseUrl}${path}`;
+                    });
+                })
+            );
+
+            console.log(`Loaded ${frameImages.length} frame images`);
+
+            // Display thumbnails
+            frameImages.forEach((img, i) => {
+                const thumb = document.createElement('img');
+                thumb.src = img.src;
+                thumb.style.cssText = 'width: 100%; border: 1px solid #00ffff; cursor: pointer; image-rendering: pixelated;';
+                thumb.title = `Frame ${i + 1}`;
+                thumb.onclick = () => {
+                    // Stop animation and show single frame
+                    if (frameAnimations[direction]) {
+                        clearInterval(frameAnimations[direction]);
+                    }
+                    drawFrameOnCanvas(canvas, img);
+                };
+                framesContainer.appendChild(thumb);
+            });
+
+            // Setup canvas
+            if (frameImages.length > 0) {
+                const firstImg = frameImages[0];
+                canvas.width = firstImg.width;
+                canvas.height = firstImg.height;
+
+                // Start animation
+                let frameIndex = 0;
+                const fps = 8; // Match the extraction fps
+
+                const animate = () => {
+                    const img = frameImages[frameIndex];
+                    drawFrameOnCanvas(canvas, img);
+                    frameIndex = (frameIndex + 1) % frameImages.length;
+                };
+
+                // Initial draw
+                animate();
+
+                // Start loop
+                frameAnimations[direction] = setInterval(animate, 1000 / fps);
+            }
+        }
+
+        function drawFrameOnCanvas(canvas, img) {
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Center the image on canvas
+            const x = (canvas.width - img.width) / 2;
+            const y = (canvas.height - img.height) / 2;
+
+            ctx.drawImage(img, x, y);
         }
 
         window.regenerateVariants = async function() {

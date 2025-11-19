@@ -615,10 +615,17 @@ app.post('/api/process-video-frames', async (req, res) => {
         const transparentFrames = await creator.removeBackgroundsFromFrames(framesDir);
         console.log(`   ✓ ${transparentFrames.length} frames processed`);
 
+        // Get list of transparent frame files for display
+        const frameFiles = fs.readdirSync(framesDir)
+            .filter(f => f.includes('transparent'))
+            .sort()
+            .map(f => `/character-assets/${characterId}/frames/${direction}/${f}`);
+
         return res.json({
             success: true,
             framesDir,
-            frameCount: transparentFrames.length
+            frameCount: transparentFrames.length,
+            frames: frameFiles
         });
     } catch (error) {
         console.error('Frame processing error:', error);

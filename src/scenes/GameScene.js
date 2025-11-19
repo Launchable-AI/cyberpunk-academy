@@ -323,6 +323,22 @@ export default class GameScene extends Phaser.Scene {
         this.player.setCollideWorldBounds(true);
         this.player.setDepth(10);
 
+        // Adjust collision body to only cover feet (for top-down depth)
+        // This allows head/body to overlap obstacles while feet are blocked
+        const spriteWidth = this.player.width;
+        const spriteHeight = this.player.height;
+        const bodyWidth = spriteWidth * 0.6;   // 60% of sprite width
+        const bodyHeight = spriteHeight * 0.3; // 30% of sprite height (just the feet)
+
+        this.player.body.setSize(bodyWidth, bodyHeight);
+        // Offset to position body at bottom center (the feet)
+        this.player.body.setOffset(
+            (spriteWidth - bodyWidth) / 2,  // Center horizontally
+            spriteHeight - bodyHeight        // Position at bottom
+        );
+
+        console.log(`✓ Player collision body: ${bodyWidth}×${bodyHeight} at feet (sprite: ${spriteWidth}×${spriteHeight})`);
+
         // Store player direction
         this.player.currentDirection = 'south';
     }
