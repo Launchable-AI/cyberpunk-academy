@@ -251,7 +251,6 @@ export default class SceneLoader {
 
         // Create collision bodies from contours
         let skippedTooFewPoints = 0;
-        let skippedAfterSimplification = 0;
 
         contours.forEach((contour, i) => {
             if (contour.length < 3) {
@@ -267,19 +266,11 @@ export default class SceneLoader {
             this.debugGraphics.closePath();
             this.debugGraphics.strokePath();
 
-            // Simplify polygon
-            const simplified = MarchingSquares.simplifyPolygon(contour, tolerance);
+            // Skip simplification - use raw contour points
+            // (simplifyPolygon was too aggressive, reducing 10k points to 2)
+            const points = contour.map(p => new Phaser.Math.Vector2(p.x, p.y));
 
-            if (simplified.length < 3) {
-                skippedAfterSimplification++;
-                if (i < 5) { // Log first few
-                    console.log(`   Contour ${i}: ${contour.length} pts → ${simplified.length} pts after simplification (SKIPPED)`);
-                }
-                return;
-            }
-
-            if (simplified.length >= 3) {
-                const points = simplified.map(p => new Phaser.Math.Vector2(p.x, p.y));
+            if (points.length >= 3) {
 
                 // Draw simplified polygon (green)
                 this.debugGraphics.lineStyle(2, 0x00ff00, 0.8);
@@ -308,11 +299,14 @@ export default class SceneLoader {
                 this.scene.physics.add.existing(rect, true);
                 this.collisionBodies.push(rect);
 
-                console.log(`   Contour ${i}: ${contour.length} raw pts → ${simplified.length} simplified → bbox ${bounds.width}×${bounds.height}px at (${bounds.x},${bounds.y})`);
+                console.log(`   Contour ${i}: ${contour.length} pts → bbox ${bounds.width}×${bounds.height}px at (${bounds.x},${bounds.y})`);
             }
         });
 
         console.log(`✓ Created ${this.collisionBodies.length} polygon collision bodies`);
+        if (skippedTooFewPoints > 0) {
+            console.log(`   Skipped: ${skippedTooFewPoints} contours with <3 points`);
+        }
 
         if (this.collisionBodies.length === 0) {
             console.warn('⚠️  WARNING: No collision bodies created! Player can walk anywhere!');

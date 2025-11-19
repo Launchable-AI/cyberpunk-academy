@@ -863,27 +863,41 @@ Return ONLY valid JSON array:
      * Remove white background from a single file
      */
     async removeWhiteBackgroundFromFile(inputPath, outputPath) {
-        const image = sharp(inputPath);
-        const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
+        // First, ensure the image has an alpha channel
+        const image = sharp(inputPath).ensureAlpha();
 
-        const pixels = new Uint8Array(data);
+        // Get image info
+        const metadata = await image.metadata();
+
+        // Get raw pixel data with alpha channel
+        const { data, info } = await image
+            .raw()
+            .toBuffer({ resolveWithObject: true });
+
+        // Process pixels
+        const pixels = new Uint8Array(data.length);
+        pixels.set(data);
+
         const threshold = 240;
+        const channels = info.channels;
 
-        for (let i = 0; i < pixels.length; i += 4) {
+        for (let i = 0; i < pixels.length; i += channels) {
             const r = pixels[i];
             const g = pixels[i + 1];
             const b = pixels[i + 2];
 
+            // Make white pixels transparent
             if (r > threshold && g > threshold && b > threshold) {
-                pixels[i + 3] = 0; // Make transparent
+                pixels[i + 3] = 0; // Set alpha to 0
             }
         }
 
-        await sharp(Buffer.from(pixels), {
+        // Save the processed image
+        await sharp(Buffer.from(pixels.buffer), {
             raw: {
                 width: info.width,
                 height: info.height,
-                channels: 4
+                channels: info.channels
             }
         })
             .png()

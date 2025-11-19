@@ -551,23 +551,77 @@ app.post('/api/check-video-status', async (req, res) => {
 
         const status = await creator.checkVideoStatus(predictionUrl);
 
-        // If succeeded and we have characterId, save the video
+        // If succeeded and we have characterId, save the video (but don't process frames yet)
         if (status.status === 'succeeded' && characterId && direction) {
             const videoUrl = Array.isArray(status.output) ? status.output[0] : status.output;
 
-            // Save video to disk and extract frames
-            const savedData = await creator.saveAndProcessVideo(characterId, direction, videoUrl);
+            // Just save the video, don't process frames
+            const videoPath = await creator.persistence.saveVideo(
+                characterId,
+                direction,
+                videoUrl,
+                creator.downloadVideo.bind(creator)
+            );
+
+            console.log(`✓ Video saved: ${videoPath}`);
 
             return res.json({
                 ...status,
-                videoUrl: savedData.videoUrl,
-                frames: savedData.frames
+                videoUrl: `/character-assets/${characterId}/videos/${direction}.mp4`,
+                saved: true
             });
         }
 
         return res.json(status);
     } catch (error) {
         console.error('Video status check error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Process video frames - extract and remove backgrounds
+ */
+app.post('/api/process-video-frames', async (req, res) => {
+    const { characterId, direction } = req.body;
+
+    if (!characterId || !direction) {
+        return res.status(400).json({ error: 'characterId and direction required' });
+    }
+
+    try {
+        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
+        const creator = new CharacterCreator();
+
+        const videoPath = path.join(
+            process.cwd(),
+            'public/assets/characters',
+            characterId,
+            'videos',
+            `${direction}.mp4`
+        );
+
+        if (!fs.existsSync(videoPath)) {
+            return res.status(404).json({ error: 'Video not found' });
+        }
+
+        // Extract frames
+        console.log(`\n🎞️ Extracting frames from ${direction} video...`);
+        const framesDir = await creator.extractFrames(characterId, direction, videoPath);
+        console.log(`   ✓ Frames extracted to: ${framesDir}`);
+
+        // Remove backgrounds
+        console.log(`\n🧹 Removing backgrounds from frames...`);
+        const transparentFrames = await creator.removeBackgroundsFromFrames(framesDir);
+        console.log(`   ✓ ${transparentFrames.length} frames processed`);
+
+        return res.json({
+            success: true,
+            framesDir,
+            frameCount: transparentFrames.length
+        });
+    } catch (error) {
+        console.error('Frame processing error:', error);
         return res.status(500).json({ error: error.message });
     }
 });

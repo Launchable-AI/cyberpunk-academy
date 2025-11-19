@@ -377,6 +377,7 @@ Return just the portrait prompt text.</textarea>
                         </details>
                         <button onclick="generateVideo('down')" id="btn-video-down" style="width: 100%; margin: 5px 0;">Start Generation</button>
                         <button onclick="checkVideo('down')" id="btn-check-down" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
+                        <button onclick="processFrames('down')" id="btn-process-down" style="width: 100%; margin: 5px 0; display: none;">Process Frames</button>
                         <div id="status-down" style="color: #888; font-size: 12px;">Not started</div>
                         <video id="video-down" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
@@ -390,6 +391,7 @@ Return just the portrait prompt text.</textarea>
                         </details>
                         <button onclick="generateVideo('right')" id="btn-video-right" style="width: 100%; margin: 5px 0;">Start Generation</button>
                         <button onclick="checkVideo('right')" id="btn-check-right" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
+                        <button onclick="processFrames('right')" id="btn-process-right" style="width: 100%; margin: 5px 0; display: none;">Process Frames</button>
                         <div id="status-right" style="color: #888; font-size: 12px;">Not started</div>
                         <video id="video-right" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
@@ -403,6 +405,7 @@ Return just the portrait prompt text.</textarea>
                         </details>
                         <button onclick="generateVideo('left')" id="btn-video-left" style="width: 100%; margin: 5px 0;">Start Generation</button>
                         <button onclick="checkVideo('left')" id="btn-check-left" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
+                        <button onclick="processFrames('left')" id="btn-process-left" style="width: 100%; margin: 5px 0; display: none;">Process Frames</button>
                         <div id="status-left" style="color: #888; font-size: 12px;">Not started</div>
                         <video id="video-left" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
@@ -416,6 +419,7 @@ Return just the portrait prompt text.</textarea>
                         </details>
                         <button onclick="generateVideo('up')" id="btn-video-up" style="width: 100%; margin: 5px 0;">Start Generation</button>
                         <button onclick="checkVideo('up')" id="btn-check-up" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
+                        <button onclick="processFrames('up')" id="btn-process-up" style="width: 100%; margin: 5px 0; display: none;">Process Frames</button>
                         <div id="status-up" style="color: #888; font-size: 12px;">Not started</div>
                         <video id="video-up" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
@@ -1115,6 +1119,52 @@ Return just the portrait prompt text.</textarea>
             }
         };
 
+        window.processFrames = async function(direction) {
+            const status = document.getElementById(`status-${direction}`);
+            const processBtn = document.getElementById(`btn-process-${direction}`);
+            const btn = document.getElementById(`btn-video-${direction}`);
+
+            processBtn.disabled = true;
+            status.textContent = 'Extracting frames...';
+            status.style.color = '#ffff00';
+
+            try {
+                const baseUrl = await findApiServer();
+                const response = await fetch(`${baseUrl}/api/process-video-frames`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        direction
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Frame processing failed: ${response.status}`);
+                }
+
+                const data = await response.json();
+                console.log(`${direction} frames processed:`, data);
+
+                status.textContent = `✓ ${data.frameCount} frames extracted & processed!`;
+                status.style.color = '#00ff00';
+
+                // Reset buttons
+                processBtn.style.display = 'none';
+                btn.style.display = 'block';
+                btn.disabled = false;
+                btn.textContent = 'Regenerate';
+
+                showNotification(`${direction} frames ready!`, 'success', 3000);
+
+            } catch (error) {
+                console.error(`Frame processing error:`, error);
+                status.textContent = '✗ Processing failed: ' + error.message;
+                status.style.color = '#ff0000';
+                processBtn.disabled = false;
+            }
+        };
+
         window.checkVideo = async function(direction) {
             const predictionUrl = videoPredictions[direction];
             if (!predictionUrl) {
@@ -1153,14 +1203,13 @@ Return just the portrait prompt text.</textarea>
                     // Video ready - display it
                     video.src = data.videoUrl;
                     video.style.display = 'block';
-                    status.textContent = '✓ Video complete!';
+                    status.textContent = '✓ Video saved! Ready to process frames.';
                     status.style.color = '#00ff00';
 
-                    // Reset buttons
+                    // Show process frames button
+                    const processBtn = document.getElementById(`btn-process-${direction}`);
                     checkBtn.style.display = 'none';
-                    btn.style.display = 'block';
-                    btn.disabled = false;
-                    btn.textContent = 'Regenerate';
+                    processBtn.style.display = 'block';
 
                     showNotification(`${direction} video ready!`, 'success', 3000);
                 } else if (data.status === 'failed') {
