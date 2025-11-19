@@ -4,6 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Character Creator - Hacker Academy</title>
+    <script type="module">
+        import { initNotifications, showNotification } from '/shared/cyberpunk-notifications.js';
+        initNotifications();
+        window.showNotification = showNotification;
+    </script>
     <style>
         * {
             margin: 0;
@@ -237,7 +242,7 @@
             <details style="margin: 20px 0;">
                 <summary style="color: #ff00ff; cursor: pointer; font-size: 14px;">⚙️ Advanced: Edit Transformation Instructions</summary>
                 <div style="margin-top: 15px;">
-                    <label style="color: #ffff00; display: block; margin-bottom: 10px;">LLM Transformation Prompt:</label>
+                    <label style="color: #ffff00; display: block; margin-bottom: 10px;">Sprite Transformation Prompt:</label>
                     <textarea id="transform-instructions" style="width: 100%; min-height: 150px; background: #000; color: #00ffff; border: 1px solid #00ffff; padding: 10px; font-family: 'Courier New', monospace; font-size: 12px;">Transform "{USER_INPUT}" into a sprite generation prompt.
 
 Use positive language only.
@@ -246,6 +251,18 @@ Include: pixel art sprite, high angle view from above, top-down perspective, arm
 Return just the sprite prompt text.</textarea>
                     <div style="color: #666; font-size: 11px; margin-top: 5px;">
                         {USER_INPUT} will be replaced with your character description
+                    </div>
+
+                    <label style="color: #ffff00; display: block; margin: 20px 0 10px;">Portrait Transformation Prompt:</label>
+                    <textarea id="portrait-transform-instructions" style="width: 100%; min-height: 150px; background: #000; color: #00ffff; border: 1px solid #00ffff; padding: 10px; font-family: 'Courier New', monospace; font-size: 12px;">Transform "{USER_INPUT}" into a portrait generation prompt.
+
+Create a close-up headshot portrait.
+Include: detailed face, cyberpunk aesthetic, dramatic lighting, clean background.
+Style: anime art, digital painting, high quality.
+
+Return just the portrait prompt text.</textarea>
+                    <div style="color: #666; font-size: 11px; margin-top: 5px;">
+                        Used for generating character portrait (displayed in library)
                     </div>
                 </div>
             </details>
@@ -272,7 +289,10 @@ Return just the sprite prompt text.</textarea>
 
         <!-- Step 2: Variant Selection -->
         <div class="step" id="step-2">
-            <h2>Step 2: Select Your Favorite Variant</h2>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h2 style="margin: 0;">Step 2: Select Your Favorite Variant</h2>
+                <button onclick="backToLibrary()" class="secondary">← Back to Library</button>
+            </div>
             <div class="variant-grid" id="variant-grid"></div>
             <div style="display: flex; gap: 10px; margin-top: 20px;">
                 <button onclick="confirmSelection()" id="confirm-btn" disabled>Continue with Selected</button>
@@ -501,7 +521,7 @@ Return just the sprite prompt text.</textarea>
                     break;
 
                 default:
-                    alert(`Character at stage: ${char.stage}\n\nResuming from this stage...`);
+                    showNotification(`Resuming from stage: ${char.stage}`, 'info', 3000);
                     // For now, go to pose stage
                     resumePoseStage(char);
             }
@@ -849,7 +869,7 @@ Return just the sprite prompt text.</textarea>
 
         window.generateVideo = async function(direction) {
             if (!generatedPoses || !generatedPoses[direction]) {
-                alert(`Pose for ${direction} not available`);
+                showNotification(`Pose for ${direction} not available`, 'warning');
                 return;
             }
 
@@ -913,8 +933,8 @@ Return just the sprite prompt text.</textarea>
         }
 
         window.regenerateVariants = async function() {
-            // Keep same prompt, generate new variants
-            await generateVariants();
+            // Keep same prompt, transform and generate new variants
+            await transformPrompt();
         };
 
         window.goBackToPrompt = function() {
@@ -923,6 +943,13 @@ Return just the sprite prompt text.</textarea>
             document.getElementById('step-1').classList.add('active');
             selectedVariantIndex = null;
             selectedVariantUrl = null;
+        };
+
+        window.backToLibrary = function() {
+            // Go back to library
+            document.querySelectorAll('.step').forEach(step => step.classList.remove('active'));
+            document.getElementById('step-0').classList.add('active');
+            loadCharacterLibrary();
         };
 
         window.startOver = function() {

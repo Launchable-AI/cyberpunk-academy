@@ -213,6 +213,12 @@
   </style>
 </head>
 <body>
+  <script type="module">
+    import { initNotifications, showNotification } from '/shared/cyberpunk-notifications.js';
+    initNotifications();
+    window.showNotification = showNotification;
+  </script>
+
   <div id="app">
     <!-- Header -->
     <div id="header">
@@ -340,7 +346,7 @@
     window.generateScene = async function() {
       const prompt = document.getElementById('scene-prompt').value.trim();
       if (!prompt) {
-        alert('Please enter a scene description');
+        showNotification('Please enter a scene description', 'warning');
         return;
       }
 
@@ -412,14 +418,14 @@
           console.error('❌ Image load error:', e);
           console.error('❌ Failed URL:', imageUrl);
           document.getElementById('loading').classList.remove('active');
-          alert('Failed to load image. Check console for URL. It might be a CORS issue or the URL format is wrong.');
+          showNotification('Failed to load image - check console for details', 'error');
         };
 
         img.src = imageUrl;
 
       } catch (error) {
         console.error('Scene generation failed:', error);
-        alert('Scene generation failed: ' + error.message);
+        showNotification('Scene generation failed: ' + error.message, 'error');
         document.getElementById('loading').classList.remove('active');
       }
     };
@@ -507,7 +513,7 @@
     // Import walkability from test scripts
     window.importWalkability = function() {
       if (!sceneImage) {
-        alert('Load a scene first');
+        showNotification('Load a scene first', 'warning');
         return;
       }
 
@@ -526,13 +532,13 @@
 
             // Validate dimensions
             if (!Array.isArray(newGrid) || newGrid.length !== gridRows) {
-              alert(`Invalid grid: expected ${gridRows} rows, got ${newGrid.length}`);
+              showNotification(`Invalid grid: expected ${gridRows} rows, got ${newGrid.length}`, 'error');
               return;
             }
 
             const colCount = newGrid[0]?.length;
             if (colCount !== gridCols) {
-              alert(`Invalid grid: expected ${gridCols} columns, got ${colCount}`);
+              showNotification(`Invalid grid: expected ${gridCols} columns, got ${colCount}`, 'error');
               return;
             }
 
@@ -542,7 +548,7 @@
             updateStats();
 
             const stats = data.stats || {};
-            alert(`✓ Walkability imported!\n${stats.walkablePercent || '?'}% walkable`);
+            showNotification(`Walkability imported! ${stats.walkablePercent || '?'}% walkable`, 'success');
 
             console.log('✓ Walkability imported');
             if (data.reasoning) {
@@ -550,7 +556,7 @@
             }
 
           } catch (error) {
-            alert('Failed to import: ' + error.message);
+            showNotification('Failed to import: ' + error.message, 'error');
           }
         };
         reader.readAsText(file);
@@ -583,7 +589,7 @@
     // Export scene + walkability
     window.exportScene = function() {
       if (!sceneImage) {
-        alert('No scene to export');
+        showNotification('No scene to export', 'warning');
         return;
       }
 
@@ -644,7 +650,7 @@
             img.src = data.scene.url;
 
           } catch (error) {
-            alert('Failed to import scene: ' + error.message);
+            showNotification('Failed to import scene: ' + error.message, 'error');
           }
         };
         reader.readAsText(file);
@@ -690,7 +696,7 @@
 
     window.saveToLibrary = function() {
       if (!sceneImage) {
-        alert('No scene to save');
+        showNotification('No scene to save', 'warning');
         return;
       }
 
@@ -718,7 +724,7 @@
       scenes.push(sceneData);
       localStorage.setItem('hacker-academy-scenes', JSON.stringify(scenes));
 
-      alert(`✓ Saved "${name}" to library!`);
+      showNotification(`Saved "${name}" to library!`, 'success');
       console.log('✓ Scene saved to library');
     };
 
@@ -726,7 +732,7 @@
       const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
 
       if (scenes.length === 0) {
-        alert('No scenes in library');
+        showNotification('No scenes in library', 'info');
         return;
       }
 
@@ -804,7 +810,7 @@
       const scene = scenes.find(s => s.id === sceneId);
 
       if (!scene) {
-        alert('Scene not found');
+        showNotification('Scene not found', 'error');
         return;
       }
 
@@ -847,7 +853,7 @@
     // Auto-detect walkability using vision model
     window.autoDetectWalkability = async function() {
       if (!sceneImage) {
-        alert('No scene to analyze');
+        showNotification('No scene to analyze', 'warning');
         return;
       }
 
@@ -880,11 +886,11 @@
         updateStats();
 
         document.getElementById('loading').classList.remove('active');
-        alert(`✓ Auto-detected walkability!\nWalkable: ${data.walkableCount}, Blocked: ${data.blockedCount}`);
+        showNotification(`Auto-detected walkability! ${data.walkableCount} walkable, ${data.blockedCount} blocked`, 'success', 5000);
 
       } catch (error) {
         console.error('Auto-detect failed:', error);
-        alert('Auto-detect failed: ' + error.message);
+        showNotification('Auto-detect failed: ' + error.message, 'error');
         document.getElementById('loading').classList.remove('active');
       }
     };
@@ -892,7 +898,7 @@
     // Test scene in game
     window.testInGame = function() {
       if (!sceneImage) {
-        alert('No scene to test');
+        showNotification('No scene to test', 'warning');
         return;
       }
 

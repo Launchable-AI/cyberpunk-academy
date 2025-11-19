@@ -4,6 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Story Editor - Hacker Academy</title>
+    <script type="module">
+        import { initNotifications, showNotification } from '/shared/cyberpunk-notifications.js';
+        initNotifications();
+        window.showNotification = showNotification;
+    </script>
     <style>
         * {
             margin: 0;
@@ -407,37 +412,37 @@ CONVERSATION GUIDELINES:
             };
 
             console.log('Saving Zara config:', data);
-            alert('✓ Zara configuration saved!\n\n(Integration with game files coming soon)');
+            showNotification('✓ Zara configuration saved!\n\n(Integration with game files coming soon)');
         }
 
         function saveAll() {
-            alert('✓ All changes saved!\n\n(File integration coming soon)');
+            showNotification('✓ All changes saved!\n\n(File integration coming soon)');
         }
 
         function testPrompt(character) {
-            alert(`Testing ${character} prompt...\n\n(LLM test integration coming soon)`);
+            showNotification(`Testing ${character} prompt...\n\n(LLM test integration coming soon)`);
         }
 
         function resetZara() {
             if (!confirm('Reset Zara to default configuration?')) return;
             // TODO: Load default values
-            alert('✓ Reset to defaults');
+            showNotification('✓ Reset to defaults');
         }
 
         function saveQuest() {
-            alert('✓ Quest saved!');
+            showNotification('✓ Quest saved!');
         }
 
         function testQuest() {
-            alert('Testing quest flow...\n\n(Coming soon)');
+            showNotification('Testing quest flow...\n\n(Coming soon)');
         }
 
         function saveDialogueConfig() {
-            alert('✓ Dialogue settings saved!');
+            showNotification('✓ Dialogue settings saved!');
         }
 
         function saveGameConfig() {
-            alert('✓ Game configuration saved!');
+            showNotification('✓ Game configuration saved!');
         }
     </script>
 </body>
