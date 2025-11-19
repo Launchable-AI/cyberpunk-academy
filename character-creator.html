@@ -525,14 +525,16 @@ Return just the sprite prompt text.</textarea>
             document.getElementById('step-2').classList.add('active');
         }
 
-        function resumePoseStage(char) {
+        async function resumePoseStage(char) {
             currentCharacterId = char.id;
             spritePrompt = char.prompts?.sprite || '';
 
-            // Load poses
+            // Load poses as URLs (served by Express)
+            const baseUrl = await findApiServer();
             const poses = {};
             for (const [dir, poseData] of Object.entries(char.assets.poses || {})) {
-                poses[dir] = `assets/characters/${char.id}/${poseData.localPath}`;
+                // Convert to http URL for API compatibility
+                poses[dir] = `${baseUrl}/character-assets/${char.id}/${poseData.localPath}`;
             }
 
             // Go to step 3

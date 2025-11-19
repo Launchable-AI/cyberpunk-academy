@@ -368,19 +368,21 @@
 
         const data = await response.json();
         const imageUrl = data.url || data.image_url;
+        const maskUrl = data.mask_url;
 
         console.log('✓ Received from API:', data);
-        console.log('✓ Image URL:', imageUrl);
-        console.log('✓ URL type:', typeof imageUrl);
+        console.log('✓ Scene URL:', imageUrl);
+        console.log('✓ Mask URL:', maskUrl);
 
         // Load image
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onload = () => {
-          console.log('✓ Image loaded successfully!');
+          console.log('✓ Scene image loaded!');
           sceneImage = img;
           sceneImageData = {
             url: imageUrl,
+            maskUrl: maskUrl,
             width: img.width,
             height: img.height,
             prompt: prompt
@@ -894,9 +896,12 @@
         return;
       }
 
-      // Store test scene in localStorage
+      // Store test scene with mask in localStorage
       const testScene = {
         scene: sceneImageData,
+        maskUrl: sceneImageData.maskUrl,  // Include mask for pixel-based collision
+        useMaskCollision: true,  // Flag to use mask instead of grid
+        // Legacy grid data (optional, for backwards compatibility)
         walkability: walkabilityGrid,
         grid: {
           cols: gridCols,
@@ -906,7 +911,7 @@
       };
 
       localStorage.setItem('hacker-academy-test-scene', JSON.stringify(testScene));
-      console.log('✓ Test scene stored, opening game...');
+      console.log('✓ Test scene stored with mask, opening game...');
 
       // Open game in new tab
       window.open('/', '_blank');

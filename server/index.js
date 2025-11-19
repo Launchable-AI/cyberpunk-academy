@@ -31,10 +31,14 @@ app.use(cors({
     ].filter(Boolean),
     credentials: true
 }));
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));  // Increase limit for base64 images
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Serve generated scenes
 app.use('/scenes', express.static(path.join(__dirname, '../public/scenes')));
+
+// Serve character assets (for resume with file paths)
+app.use('/character-assets', express.static(path.join(__dirname, '../public/assets/characters')));
 
 // Health check
 app.get('/health', (req, res) => {
@@ -401,18 +405,51 @@ app.post('/api/generate-scene', async (req, res) => {
             fs.mkdirSync(scenesDir, { recursive: true });
         }
 
-        const filename = `scene_${Date.now()}.png`;
-        const filepath = path.join(scenesDir, filename);
+        const timestamp = Date.now();
+        const sceneFilename = `scene_${timestamp}.png`;
+        const sceneFilepath = path.join(scenesDir, sceneFilename);
 
-        // Download image
+        // Download scene image
         const imageResponse = await fetch(replicateUrl);
-        const buffer = await imageResponse.arrayBuffer();
-        fs.writeFileSync(filepath, Buffer.from(buffer));
+        const imageBuffer = await imageResponse.arrayBuffer();
+        fs.writeFileSync(sceneFilepath, Buffer.from(imageBuffer));
 
-        const localUrl = `/scenes/${filename}`;
-        console.log('✓ Saved locally:', localUrl);
+        const sceneUrl = `/scenes/${sceneFilename}`;
+        console.log('✓ Scene saved:', sceneUrl);
 
-        return res.json({ url: localUrl, image_url: localUrl });
+        // Generate walkability mask with SAM
+        console.log('🎯 Generating walkability mask with SAM...');
+
+        const maskOutput = await replicate.run(
+            "tmappdev/lang-segment-anything:891411c38a6ed2d44c004b7b9e44217df7a5b07848f29ddefd2e28bc7cbf93bc",
+            {
+                input: {
+                    image: replicateUrl,
+                    text_prompt: "floor, ground, walkable surface, flooring"
+                }
+            }
+        );
+
+        console.log('✓ Mask generated');
+
+        // Download and save mask
+        const maskFilename = `scene_${timestamp}_mask.png`;
+        const maskFilepath = path.join(scenesDir, maskFilename);
+
+        const maskResponse = await fetch(maskOutput);
+        const maskBuffer = await maskResponse.arrayBuffer();
+        fs.writeFileSync(maskFilepath, Buffer.from(maskBuffer));
+
+        const maskUrl = `/scenes/${maskFilename}`;
+        console.log('✓ Mask saved:', maskUrl);
+
+        return res.json({
+            url: sceneUrl,
+            image_url: sceneUrl,
+            mask_url: maskUrl,
+            width: width,
+            height: height
+        });
 
     } catch (error) {
         console.error('Scene generation error:', error);

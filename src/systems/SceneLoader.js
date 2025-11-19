@@ -34,6 +34,12 @@ export default class SceneLoader {
             const imageKey = 'test-scene-bg';
             this.scene.load.image(imageKey, this.sceneData.scene.url);
 
+            // Load mask if using pixel-based collision
+            if (this.sceneData.useMaskCollision && this.sceneData.maskUrl) {
+                console.log('✓ Loading walkability mask...');
+                this.scene.load.image('test-scene-mask', this.sceneData.maskUrl);
+            }
+
             // Wait for load
             await new Promise((resolve) => {
                 this.scene.load.once('complete', resolve);
@@ -45,8 +51,12 @@ export default class SceneLoader {
             bg.setOrigin(0, 0);
             bg.setDepth(-1);
 
-            // Create collision from walkability grid
-            this.createCollisionFromWalkability();
+            // Create collision from mask (pixel-perfect) or grid (legacy)
+            if (this.sceneData.useMaskCollision && this.sceneData.maskUrl) {
+                await this.createCollisionFromMask();
+            } else {
+                this.createCollisionFromWalkability();
+            }
 
             // Set world bounds to scene size
             const sceneWidth = this.sceneData.scene.width;
@@ -69,7 +79,54 @@ export default class SceneLoader {
     }
 
     /**
-     * Create collision bodies from walkability grid
+     * Create collision from mask image (pixel-perfect)
+     */
+    async createCollisionFromMask() {
+        console.log('🎯 Creating pixel-based collision from mask...');
+
+        const maskTexture = this.scene.textures.get('test-scene-mask');
+        const maskCanvas = maskTexture.getSourceImage();
+
+        // Sample mask at lower resolution for performance (every 8x8 pixels)
+        const sampleSize = 8;
+        const cols = Math.floor(maskCanvas.width / sampleSize);
+        const rows = Math.floor(maskCanvas.height / sampleSize);
+
+        // Get mask pixel data
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = maskCanvas.width;
+        tempCanvas.height = maskCanvas.height;
+        const tempCtx = tempCanvas.getContext('2d');
+        tempCtx.drawImage(maskCanvas, 0, 0);
+        const imageData = tempCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+
+        // Create collision bodies for black (blocked) pixels
+        for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+                const x = col * sampleSize + sampleSize / 2;
+                const y = row * sampleSize + sampleSize / 2;
+
+                // Sample center pixel
+                const pixelIndex = (Math.floor(y) * maskCanvas.width + Math.floor(x)) * 4;
+                const r = imageData.data[pixelIndex];
+
+                // Black (r < 128) = blocked, White (r >= 128) = walkable
+                const isBlocked = r < 128;
+
+                if (isBlocked) {
+                    const rect = this.scene.add.rectangle(x, y, sampleSize, sampleSize, 0xff0000, 0);
+                    this.scene.physics.add.existing(rect, true);
+                    this.collisionBodies.push(rect);
+                }
+            }
+        }
+
+        console.log(`✓ Created ${this.collisionBodies.length} collision bodies from mask`);
+        console.log(`   Sampling: ${sampleSize}px (${cols}×${rows} regions)`);
+    }
+
+    /**
+     * Create collision bodies from walkability grid (legacy)
      */
     createCollisionFromWalkability() {
         const { walkability, grid } = this.sceneData;
