@@ -649,8 +649,10 @@ export default class SceneLoader {
                 sprite.npcName = charData.name || 'Unknown';
                 sprite.characterId = charData.id;
 
-                // Scale character to reasonable size for scene (much smaller than before)
-                sprite.setScale(0.6);
+                // Scale character using configured scale
+                const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
+                const characterScale = settings.characterScale || 0.6;
+                sprite.setScale(characterScale);
 
                 // Adjust collision to feet only (BEFORE scaling affects body size)
                 const bodyWidth = sprite.displayWidth * 0.6;
@@ -780,12 +782,29 @@ export default class SceneLoader {
                 );
 
                 sprite.setDepth(10);
-                sprite.setScale(0.6);
+
+                // Scale using configured scale
+                const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
+                const characterScale = settings.characterScale || 0.6;
+                sprite.setScale(characterScale);
 
                 // Store NPC data for dialogue
                 sprite.npcName = npcData.name;
                 sprite.characterId = characterId;
                 sprite.storyNPCData = npcData;  // Full NPC data including personality
+
+                // Load character data to get portrait
+                const allCharacters = JSON.parse(localStorage.getItem('hacker-academy-characters') || '[]');
+                const character = allCharacters.find(c => c.id === characterId);
+
+                if (character?.assets?.portrait?.localPath) {
+                    const portraitPath = `/character-assets/${character.id}/${character.assets.portrait.localPath}`;
+                    sprite.characterData = {
+                        ...sprite.characterData,
+                        portrait: portraitPath,
+                        characterName: character.name
+                    };
+                }
 
                 // Collision
                 const bodyWidth = sprite.displayWidth * 0.6;
@@ -801,6 +820,33 @@ export default class SceneLoader {
                 sprite.wanderDelay = Phaser.Math.Between(2000, 5000);
                 sprite.currentDirection = 'down';
                 sprite.isIdle = true;
+
+                // Add name label above character
+                const nameLabel = this.scene.add.text(
+                    sprite.x,
+                    sprite.y - (sprite.displayHeight / 2) - 15,
+                    npcData.name,
+                    {
+                        font: 'bold 11px monospace',
+                        fill: '#00ffff',
+                        stroke: '#000000',
+                        strokeThickness: 3,
+                        align: 'center'
+                    }
+                );
+                nameLabel.setOrigin(0.5, 0.5);
+                nameLabel.setDepth(11);
+                sprite.nameLabel = nameLabel;
+
+                // Update name label position in update loop
+                sprite.updateNameLabel = function() {
+                    if (this.nameLabel) {
+                        this.nameLabel.setPosition(
+                            this.x,
+                            this.y - (this.displayHeight / 2) - 15
+                        );
+                    }
+                };
 
                 // Add to NPC list for interaction
                 if (this.scene.npcs) {

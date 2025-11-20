@@ -347,7 +347,12 @@
       </div>
 
       <div style="margin-top: 20px; padding-top: 20px; border-top: 2px solid #00ffff;">
-        <h3 style="color: #ff00ff; font-size: 16px; margin-bottom: 15px;">World Management</h3>
+        <h3 style="color: #ff00ff; font-size: 16px; margin-bottom: 10px;">World Management</h3>
+
+        <div style="background: #001a33; border: 1px solid #00ffff; padding: 10px; margin-bottom: 15px; font-size: 11px;">
+          <div style="color: #888; margin-bottom: 3px;">Current World:</div>
+          <div id="current-world-name" style="color: #00ffff; font-weight: bold; font-size: 13px;">Unsaved World</div>
+        </div>
 
         <button onclick="saveWorld()" style="background: #00ff00; color: #000;">
           💾 Save World
@@ -355,6 +360,10 @@
 
         <button onclick="loadWorld()" class="secondary">
           📂 Load World
+        </button>
+
+        <button onclick="newWorld()" class="secondary">
+          🆕 New World
         </button>
 
         <button onclick="testWorld()" style="background: #ffff00; color: #000;">
@@ -431,6 +440,39 @@
     </div>
   </div>
 
+  <!-- Save World Modal -->
+  <div id="save-world-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 10000; padding: 20px;">
+    <div style="max-width: 500px; margin: 100px auto; background: #1a1a1a; border: 2px solid #00ffff; padding: 30px;">
+      <h2 style="color: #00ffff; font-size: 24px; margin-bottom: 20px;">Save World</h2>
+
+      <label style="display: block; margin-bottom: 5px; color: #ffff00;">World Name:</label>
+      <input type="text" id="save-world-name" placeholder="Enter world name..." onkeydown="if(event.key==='Enter') confirmSaveWorld(); else if(event.key==='Escape') closeSaveWorldModal();" style="width: 100%; padding: 10px; margin-bottom: 20px; background: #000; color: #00ffff; border: 2px solid #00ffff; font-family: 'Courier New', monospace; font-size: 14px;">
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <button onclick="confirmSaveWorld()" style="background: #00ff00; color: #000;">💾 Save</button>
+        <button onclick="closeSaveWorldModal()" class="secondary">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Load World Modal -->
+  <div id="load-world-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 10000; overflow: auto; padding: 20px;">
+    <div style="max-width: 700px; margin: 50px auto; background: #1a1a1a; border: 2px solid #00ffff; padding: 30px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 style="color: #00ffff; font-size: 24px;">Load World</h2>
+        <button onclick="closeLoadWorldModal()" style="width: auto; padding: 10px 30px;">Close</button>
+      </div>
+
+      <div id="worlds-list"></div>
+
+      <div id="no-worlds" style="display: none; text-align: center; padding: 40px; color: #888;">
+        <div style="font-size: 48px; margin-bottom: 10px;">🌍</div>
+        <div>No saved worlds yet.</div>
+        <div style="font-size: 12px; margin-top: 5px;">Create and save a world to see it here!</div>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     // World Builder State
     let world = {
@@ -438,6 +480,7 @@
       connections: [] // {id, fromNodeId, toNodeId, exitX, exitY, entryX, entryY}
     };
 
+    let currentWorldName = null; // Track the currently loaded world name
     let availableScenes = [];
     let selectedNode = null;
     let selectedConnection = null;
@@ -536,30 +579,25 @@
         }
       });
 
-      // Try to load saved world
-      const savedWorld = localStorage.getItem('hacker-academy-world');
-      if (savedWorld) {
-        world = JSON.parse(savedWorld);
-        console.log('✓ Loaded world from localStorage');
-
-        // Load images for all nodes
-        world.nodes.forEach(async node => {
-          // If node doesn't have imageUrl, try to get it from available scenes
-          if (!node.imageUrl) {
-            const sceneData = availableScenes.find(s => s.id === node.sceneId);
-            if (sceneData) {
-              node.imageUrl = sceneData.data.scene.url;
-            }
+      // Migrate old single-world localStorage to new multi-world system
+      const oldSavedWorld = localStorage.getItem('hacker-academy-world');
+      if (oldSavedWorld) {
+        try {
+          const oldWorld = JSON.parse(oldSavedWorld);
+          if (oldWorld.nodes && oldWorld.nodes.length > 0) {
+            // Save it as "Migrated World" in the new system
+            saveWorldToStorage('Migrated World', oldWorld);
+            console.log('✓ Migrated old world to new multi-world system');
+            localStorage.removeItem('hacker-academy-world'); // Clean up old storage
           }
-
-          if (node.imageUrl) {
-            await loadNodeImage(node.sceneId, node.imageUrl);
-          }
-        });
+        } catch (e) {
+          console.error('Failed to migrate old world:', e);
+        }
       }
 
       render();
       updateStats();
+      updateWorldNameDisplay();
     }
 
     function resizeCanvas() {
@@ -1043,42 +1081,230 @@
       showNotification('Scene removed from world', 'success');
     };
 
-    // World management
+    // World management - Multi-world support
+    function getSavedWorlds() {
+      const worldsData = localStorage.getItem('hacker-academy-worlds');
+      return worldsData ? JSON.parse(worldsData) : [];
+    }
+
+    function saveWorldToStorage(name, worldData) {
+      const worlds = getSavedWorlds();
+      const existingIndex = worlds.findIndex(w => w.name === name);
+
+      const worldEntry = {
+        name: name,
+        world: worldData,
+        timestamp: Date.now()
+      };
+
+      if (existingIndex >= 0) {
+        worlds[existingIndex] = worldEntry;
+      } else {
+        worlds.push(worldEntry);
+      }
+
+      localStorage.setItem('hacker-academy-worlds', JSON.stringify(worlds));
+    }
+
+    function deleteWorldFromStorage(name) {
+      const worlds = getSavedWorlds();
+      const filtered = worlds.filter(w => w.name !== name);
+      localStorage.setItem('hacker-academy-worlds', JSON.stringify(filtered));
+    }
+
+    // Open save world modal
     window.saveWorld = () => {
-      localStorage.setItem('hacker-academy-world', JSON.stringify(world));
-      showNotification('World saved!', 'success');
-      console.log('✓ World saved:', world);
+      if (world.nodes.length === 0) {
+        showNotification('Add scenes to your world first', 'warning');
+        return;
+      }
+
+      const modal = document.getElementById('save-world-modal');
+      const input = document.getElementById('save-world-name');
+
+      // Pre-fill with current world name or suggest a default
+      input.value = currentWorldName || '';
+
+      modal.style.display = 'block';
+      input.focus();
+      input.select();
     };
 
-    window.loadWorld = async () => {
-      const savedWorld = localStorage.getItem('hacker-academy-world');
-      if (savedWorld) {
-        world = JSON.parse(savedWorld);
+    window.closeSaveWorldModal = () => {
+      document.getElementById('save-world-modal').style.display = 'none';
+    };
 
-        // Load images for all nodes
-        const imagePromises = world.nodes.map(async node => {
-          // If node doesn't have imageUrl, try to get it from available scenes
-          if (!node.imageUrl) {
-            const sceneData = availableScenes.find(s => s.id === node.sceneId);
-            if (sceneData) {
-              node.imageUrl = sceneData.data.scene.url;
-            }
+    window.confirmSaveWorld = () => {
+      const name = document.getElementById('save-world-name').value.trim();
+
+      if (!name) {
+        showNotification('Please enter a world name', 'warning');
+        return;
+      }
+
+      saveWorldToStorage(name, world);
+      currentWorldName = name;
+      updateWorldNameDisplay();
+      closeSaveWorldModal();
+      showNotification(`World "${name}" saved!`, 'success');
+      console.log('✓ World saved:', name, world);
+    };
+
+    // Open load world modal
+    window.loadWorld = () => {
+      const worlds = getSavedWorlds();
+      const modal = document.getElementById('load-world-modal');
+      const listEl = document.getElementById('worlds-list');
+      const noWorldsEl = document.getElementById('no-worlds');
+
+      if (worlds.length === 0) {
+        listEl.innerHTML = '';
+        noWorldsEl.style.display = 'block';
+      } else {
+        noWorldsEl.style.display = 'none';
+        listEl.innerHTML = worlds.map(w => {
+          const date = new Date(w.timestamp).toLocaleString();
+          const nodeCount = w.world.nodes.length;
+          const exitCount = w.world.nodes.reduce((sum, node) => sum + node.exits.length, 0);
+
+          // Get scene thumbnails for preview
+          const sceneThumbnails = w.world.nodes
+            .slice(0, 3)  // Show first 3 scenes
+            .map(node => node.imageUrl)
+            .filter(url => url);
+
+          return `
+            <div style="background: #001a33; border: 2px solid #00ffff; padding: 15px; margin-bottom: 15px; cursor: pointer; transition: all 0.2s;"
+                 onmouseover="this.style.borderColor='#00ff00'; this.style.boxShadow='0 0 20px rgba(0,255,0,0.3)'"
+                 onmouseout="this.style.borderColor='#00ffff'; this.style.boxShadow='none'"
+                 onclick="confirmLoadWorld('${w.name.replace(/'/g, "\\'")}')">
+
+              <!-- Scene Thumbnails -->
+              ${sceneThumbnails.length > 0 ? `
+                <div style="display: grid; grid-template-columns: repeat(${Math.min(sceneThumbnails.length, 3)}, 1fr); gap: 5px; margin-bottom: 12px;">
+                  ${sceneThumbnails.map(url => `
+                    <img src="${url}"
+                         style="width: 100%; height: 80px; object-fit: cover; border: 1px solid #00ffff; image-rendering: pixelated;"
+                         onerror="this.style.display='none'">
+                  `).join('')}
+                  ${sceneThumbnails.length < nodeCount ? `
+                    <div style="display: flex; align-items: center; justify-content: center; height: 80px; background: #111; border: 1px solid #333; color: #666; font-size: 11px;">
+                      +${nodeCount - sceneThumbnails.length} more
+                    </div>
+                  ` : ''}
+                </div>
+              ` : ''}
+
+              <div style="display: flex; justify-content: space-between; align-items: start;">
+                <div>
+                  <div style="font-size: 18px; font-weight: bold; color: #00ffff; margin-bottom: 5px;">${w.name}</div>
+                  <div style="font-size: 12px; color: #888;">
+                    ${nodeCount} scene${nodeCount !== 1 ? 's' : ''} • ${exitCount} connection${exitCount !== 1 ? 's' : ''}
+                  </div>
+                  <div style="font-size: 11px; color: #666; margin-top: 3px;">${date}</div>
+                </div>
+                ${currentWorldName === w.name ? '<div style="background: #00ff00; color: #000; padding: 5px 10px; font-size: 11px; font-weight: bold;">CURRENT</div>' : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      modal.style.display = 'block';
+    };
+
+    window.closeLoadWorldModal = () => {
+      document.getElementById('load-world-modal').style.display = 'none';
+    };
+
+    window.confirmLoadWorld = async (name) => {
+      const worlds = getSavedWorlds();
+      const worldEntry = worlds.find(w => w.name === name);
+
+      if (!worldEntry) {
+        showNotification('World not found', 'error');
+        return;
+      }
+
+      world = worldEntry.world;
+      currentWorldName = name;
+
+      // Load images for all nodes
+      const imagePromises = world.nodes.map(async node => {
+        // If node doesn't have imageUrl, try to get it from available scenes
+        if (!node.imageUrl) {
+          const sceneData = availableScenes.find(s => s.id === node.sceneId);
+          if (sceneData) {
+            node.imageUrl = sceneData.data.scene.url;
           }
+        }
 
-          if (node.imageUrl) {
-            await loadNodeImage(node.sceneId, node.imageUrl);
-          }
-        });
+        if (node.imageUrl) {
+          await loadNodeImage(node.sceneId, node.imageUrl);
+        }
+      });
 
-        // Wait for all images to load
-        await Promise.all(imagePromises);
+      // Wait for all images to load
+      await Promise.all(imagePromises);
 
+      render();
+      updateStats();
+      updateWorldNameDisplay();
+      closeLoadWorldModal();
+      showNotification(`World "${name}" loaded!`, 'success');
+      console.log('✓ World loaded:', name, world);
+    };
+
+    window.confirmDeleteWorld = (name) => {
+      if (!confirm(`Delete world "${name}"?\n\nThis cannot be undone.`)) {
+        return;
+      }
+
+      deleteWorldFromStorage(name);
+
+      // If we deleted the current world, clear it
+      if (currentWorldName === name) {
+        world = { nodes: [], connections: [] };
+        currentWorldName = null;
         render();
         updateStats();
-        showNotification('World loaded!', 'success');
-      } else {
-        showNotification('No saved world found', 'warning');
+        updateWorldNameDisplay();
       }
+
+      // Refresh the load world modal
+      loadWorld();
+      showNotification(`World "${name}" deleted`, 'success');
+    };
+
+    function updateWorldNameDisplay() {
+      const displayEl = document.getElementById('current-world-name');
+      if (displayEl) {
+        if (currentWorldName) {
+          displayEl.textContent = currentWorldName;
+          displayEl.style.display = 'inline';
+        } else {
+          displayEl.textContent = 'Unsaved World';
+          displayEl.style.display = 'inline';
+        }
+      }
+    }
+
+    window.newWorld = () => {
+      if (world.nodes.length > 0) {
+        if (!confirm('Start a new world?\n\nAny unsaved changes will be lost.')) {
+          return;
+        }
+      }
+
+      world = { nodes: [], connections: [] };
+      currentWorldName = null;
+      selectedNode = null;
+      selectedConnection = null;
+      hideProperties();
+      render();
+      updateStats();
+      updateWorldNameDisplay();
+      showNotification('New world created', 'success');
     };
 
     window.testWorld = () => {
@@ -1088,9 +1314,20 @@
         return;
       }
 
-      saveWorld();
+      // Save or auto-save the world before testing
+      if (currentWorldName) {
+        // Already has a name, save it directly
+        saveWorldToStorage(currentWorldName, world);
+        showNotification(`World "${currentWorldName}" saved!`, 'success');
+      } else {
+        // Doesn't have a name yet, prompt to save
+        showNotification('Please save your world before testing', 'warning');
+        saveWorld(); // Open save modal
+        return;
+      }
 
-      // Open game with world mode
+      // Store the current world for testing
+      localStorage.setItem('hacker-academy-test-world', JSON.stringify(world));
       localStorage.setItem('hacker-academy-world-mode', 'true');
       localStorage.setItem('hacker-academy-start-scene', world.nodes[0].sceneId);
 

@@ -1146,8 +1146,14 @@
             transition: all 0.2s;
           `;
 
-          // Show character name
-          const displayName = char.name || char.id || 'Unnamed Character';
+          // Show character name (avoid showing raw IDs)
+          let displayName = char.name || char.userPrompt || 'Unnamed Character';
+
+          // If name looks like an ID (starts with 'char_'), use userPrompt or fallback
+          if (displayName.startsWith('char_') || displayName === char.id) {
+            displayName = char.userPrompt || char.prompt || 'Unnamed Character';
+          }
+
           item.textContent = displayName;
 
           item.onclick = () => selectCharacterForPlacement({

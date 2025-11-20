@@ -84,31 +84,48 @@ export default class CharacterSelector {
                 text-align: center;
             `;
 
-            // Get portrait path
+            // Get portrait path - use /character-assets/ route (same as character creator)
             const portraitPath = char.assets?.portrait?.localPath
-                ? `/assets/characters/${char.id}/${char.assets.portrait.localPath}`
+                ? `/character-assets/${char.id}/${char.assets.portrait.localPath}`
                 : null;
 
-            // Get base sprite path - use same logic as character creator
+            // Get base sprite path - use same logic and path as character creator
             let spritePath = null;
             if (char.assets?.baseSprite) {
-                spritePath = `/assets/characters/${char.id}/${char.assets.baseSprite.localPath}`;
+                spritePath = `/character-assets/${char.id}/${char.assets.baseSprite.localPath}`;
             } else if (char.assets?.selectedVariant !== null && char.assets?.selectedVariant !== undefined) {
-                spritePath = `/assets/characters/${char.id}/variants/variant_${char.assets.selectedVariant + 1}.png`;
+                spritePath = `/character-assets/${char.id}/variants/variant_${char.assets.selectedVariant + 1}.png`;
             }
+
+            // Add cache-busting timestamp to force reload of updated sprites
+            const cacheBust = char.updatedAt ? `?t=${new Date(char.updatedAt).getTime()}` : '';
+
+            // Validate and cap frame count
+            const frameCount = Math.min(char.assets?.frames?.down?.count || 8, 16);
+
+            // Get display name - prefer char.name, fallback to "Unnamed Character"
+            const displayName = char.name || 'Unnamed Character';
+            const idLabel = !char.name ? `<div style="color: #666; font-size: 10px; margin-top: 2px;">ID: ${char.id}</div>` : '';
 
             card.innerHTML = `
                 <div style="margin-bottom: 10px;">
                     ${portraitPath
-                        ? `<img src="${portraitPath}" style="width: 100%; height: 150px; object-fit: cover; border: 2px solid #ff00ff; margin-bottom: 10px;">`
-                        : ''}
+                        ? `<div style="width: 100%; height: 150px; background: #111; border: 2px solid #ff00ff; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+                               <img src="${portraitPath}${cacheBust}"
+                                    onerror="this.parentElement.innerHTML='<div style=\\'color:#666;font-size:11px;text-align:center;padding:10px;\\'>Portrait<br>not found</div>'"
+                                    style="width: 100%; height: 100%; object-fit: cover;">
+                           </div>`
+                        : '<div style="width: 100%; height: 150px; background: #111; border: 2px solid #ff00ff; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; color: #666; font-size: 11px;">No Portrait</div>'}
                     ${spritePath
-                        ? `<img src="${spritePath}" style="width: 80px; height: 80px; object-fit: contain; image-rendering: pixelated; background: #000; border: 1px solid #00ffff; padding: 5px;">`
-                        : '<div style="width: 80px; height: 80px; background: #333; border: 1px solid #666; margin: 0 auto;"></div>'}
+                        ? `<img src="${spritePath}${cacheBust}"
+                               onerror="this.parentElement.innerHTML+='<div style=\\'width:80px;height:80px;background:#333;border:1px solid #666;margin:0 auto;display:flex;align-items:center;justify-content:center;color:#666;font-size:32px;\\'>?</div>'"
+                               style="width: 80px; height: 80px; object-fit: contain; image-rendering: pixelated; background: #000; border: 1px solid #00ffff; padding: 5px; margin: 0 auto; display: block;">`
+                        : '<div style="width: 80px; height: 80px; background: #333; border: 1px solid #666; margin: 0 auto; display: flex; align-items: center; justify-content: center; color: #666; font-size: 32px;">?</div>'}
                 </div>
-                <div style="color: #ffff00; font-weight: bold; margin-bottom: 5px;">${char.name || char.id}</div>
+                <div style="color: #ffff00; font-weight: bold; margin-bottom: 5px;">${displayName}</div>
+                ${idLabel}
                 <div style="color: #888; font-size: 11px;">
-                    ${char.assets?.frames?.down?.count || 8} frames
+                    ${frameCount} frames${frameCount > 12 ? ' ⚠️' : ''}
                 </div>
             `;
 

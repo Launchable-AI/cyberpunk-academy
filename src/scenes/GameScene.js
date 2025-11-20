@@ -64,9 +64,14 @@ export default class GameScene extends Phaser.Scene {
         // Create notification system first
         this.notifications = new CyberpunkNotification(this);
 
+        // Check if using custom player - if so, skip loading default player assets
+        const currentStoryId = localStorage.getItem('hacker-academy-current-story');
+        const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
+        const hasCustomPlayer = currentStoryId || settings.defaultPlayerCharacter?.characterId;
+
         // Create asset manager and load all assets
         this.assetManager = new AssetManager(this);
-        this.assetManager.loadAssets();
+        this.assetManager.loadAssets(hasCustomPlayer ? { skipPlayer: true } : {});
 
         // Load generated tilesets for procedural map
         this.loadProceduralTilesets();
@@ -176,9 +181,10 @@ export default class GameScene extends Phaser.Scene {
     }
 
     async loadLegacySceneMode() {
-        // Check for configured default player character
+        // Load settings once at the top
         const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
         const defaultPlayer = settings.defaultPlayerCharacter;
+        const characterScale = settings.characterScale || 0.6;
 
         if (defaultPlayer?.characterId) {
             console.log('🎮 Using configured default player:', defaultPlayer.characterName);
@@ -218,6 +224,23 @@ export default class GameScene extends Phaser.Scene {
 
         // Create player only (no procedural world)
         this.createPlayer();
+
+        // Apply configured character scale immediately
+        this.player.setScale(characterScale);
+        console.log(`✓ Player scaled ${characterScale}x (from settings)`);
+
+        // If custom player was loaded, verify the texture exists
+        if (defaultPlayer?.characterId) {
+            const testTexture = 'player-walk-south-0';
+            if (this.textures.exists(testTexture)) {
+                console.log(`✓ Custom player texture verified: ${testTexture}`);
+                // Force refresh the player sprite texture
+                this.player.setTexture(testTexture);
+            } else {
+                console.error(`❌ Custom player texture missing: ${testTexture}`);
+                console.log('Available textures:', this.textures.list);
+            }
+        }
 
         // Create quest system
         this.questManager = new QuestManager(this);
@@ -295,9 +318,9 @@ export default class GameScene extends Phaser.Scene {
                 console.log('✓ Player spawned at:', sceneResult.spawnPoint);
             }
 
-            // Scale player to match scene characters
-            this.player.setScale(0.6);
-            console.log('✓ Player scaled 0.6x for scene mode');
+            // Scale player using configured scale (already loaded at function start)
+            this.player.setScale(characterScale);
+            console.log(`✓ Player scaled ${characterScale}x for scene mode`);
 
             this.sceneLoader.addPlayerCollision(this.player);
 
@@ -421,8 +444,23 @@ export default class GameScene extends Phaser.Scene {
         let startX = this.useProceduralMap ? 512 : 640;
         let startY = this.useProceduralMap ? 512 : 480;
 
+        // Determine which texture to use - must check if custom textures were loaded
+        let initialTexture = 'player-walk-south-0';
+
+        // Verify texture exists, otherwise use fallback
+        if (!this.textures.exists(initialTexture)) {
+            console.warn(`Texture ${initialTexture} not found, using fallback`);
+            // Try to find any available player texture
+            const textureManager = this.textures;
+            if (textureManager.exists('__DEFAULT')) {
+                initialTexture = '__DEFAULT';
+            }
+        }
+
+        console.log(`Creating player with texture: ${initialTexture}`);
+
         // Create player with first frame of walking animation
-        this.player = this.physics.add.sprite(startX, startY, 'player-walk-south-0');
+        this.player = this.physics.add.sprite(startX, startY, initialTexture);
         this.player.setCollideWorldBounds(true);
         this.player.setDepth(10);
 
@@ -1042,6 +1080,11 @@ export default class GameScene extends Phaser.Scene {
                     );
                 }
             }
+
+            // Update name label position if it exists
+            if (npc.updateNameLabel) {
+                npc.updateNameLabel();
+            }
         });
     }
 
@@ -1094,12 +1137,15 @@ export default class GameScene extends Phaser.Scene {
 
     async loadCustomPlayerCharacter(playerCharConfig) {
         const characterId = playerCharConfig.characterId;
-        const frameCount = playerCharConfig.frameCount || 8;
+        // Cap frameCount at reasonable max (most characters have 4-12 frames)
+        const frameCount = Math.min(playerCharConfig.frameCount || 8, 16);
 
-        console.log(`🎭 Loading custom player character: ${characterId}`);
+        console.log(`🎭 Loading custom player character: ${characterId} (${frameCount} frames)`);
+        console.log(`   Character config:`, playerCharConfig);
 
         // Load frames for all 4 directions
         const directions = ['down', 'up', 'left', 'right'];
+        let loadedCount = 0;
 
         for (const dir of directions) {
             // Load all frame images for this direction
@@ -1108,17 +1154,26 @@ export default class GameScene extends Phaser.Scene {
                 const framePath = `/assets/characters/${characterId}/frames/${dir}/frame_${i.toString().padStart(4, '0')}_transparent.png`;
 
                 if (!this.textures.exists(frameKey)) {
-                    this.load.image(frameKey, framePath);
+                    // Add cache-busting to force reload
+                    const cacheBustedPath = `${framePath}?t=${Date.now()}`;
+                    this.load.image(frameKey, cacheBustedPath);
+                    loadedCount++;
                 }
             }
         }
 
+        console.log(`   Queued ${loadedCount} textures for loading`);
+
         // Start load if needed
         if (!this.load.isLoading() && this.load.totalToLoad > 0) {
+            console.log(`   Loading ${this.load.totalToLoad} assets...`);
             await new Promise(resolve => {
                 this.load.once('complete', resolve);
                 this.load.start();
             });
+            console.log(`   ✓ Assets loaded successfully`);
+        } else {
+            console.log(`   Textures already loaded (cached)`);
         }
 
         // Create animations for each direction

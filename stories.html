@@ -359,6 +359,77 @@
     </div>
   </div>
 
+  <!-- World Picker Modal -->
+  <div id="world-picker-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 10000; overflow: auto; padding: 20px;">
+    <div style="max-width: 700px; margin: 50px auto; background: #1a1a1a; border: 2px solid #00ffff; padding: 30px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 style="color: #00ffff; font-size: 24px;">Select World</h2>
+        <button onclick="closeWorldPicker()" style="width: auto; padding: 10px 30px;">Close</button>
+      </div>
+
+      <div class="info-box" style="margin-bottom: 20px; background: #001a33; border: 1px solid #ffff00; padding: 12px; font-size: 12px;">
+        💡 Worlds are collections of connected scenes created in the World Builder
+      </div>
+
+      <div id="world-picker-list"></div>
+
+      <div id="no-worlds-available" style="display: none; text-align: center; padding: 40px; color: #888;">
+        <div style="font-size: 48px; margin-bottom: 10px;">🌍</div>
+        <div>No saved worlds yet.</div>
+        <div style="font-size: 12px; margin-top: 10px;">Create worlds in the World Builder first!</div>
+        <button onclick="window.location.href='world-builder.html'" style="margin-top: 20px; width: auto; padding: 10px 20px;">
+          Go to World Builder
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add NPC Modal -->
+  <div id="add-npc-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 10000; overflow: auto; padding: 20px;">
+    <div style="max-width: 900px; margin: 50px auto; background: #1a1a1a; border: 3px solid #00ffff; padding: 30px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px;">
+        <h2 style="color: #00ffff; font-size: 28px; margin: 0;">Add New NPC</h2>
+        <button onclick="closeAddNPCModal()" style="background: #ff0000; width: auto; padding: 10px 30px;">Close</button>
+      </div>
+
+      <!-- NPC Name Input -->
+      <div style="margin-bottom: 25px;">
+        <label style="display: block; margin-bottom: 8px; color: #ffff00; font-size: 14px;">NPC Name:</label>
+        <input type="text" id="new-npc-name" placeholder="Enter NPC name..."
+               onkeydown="if(event.key==='Enter') confirmAddNPC(); else if(event.key==='Escape') closeAddNPCModal();"
+               style="width: 100%; padding: 12px; background: #000; color: #00ffff; border: 2px solid #00ffff; font-family: 'Courier New', monospace; font-size: 16px;">
+        <div style="color: #888; font-size: 11px; margin-top: 5px;">This is the name players will see in the game</div>
+      </div>
+
+      <!-- Character Picker Section -->
+      <div>
+        <label style="display: block; margin-bottom: 8px; color: #ffff00; font-size: 14px;">Select Character Sprite (Optional):</label>
+        <div class="info-box" style="margin-bottom: 15px; background: #001a33; border: 1px solid #666; padding: 10px; font-size: 11px;">
+          💡 You can assign a sprite now or do it later from the NPC list
+        </div>
+
+        <div id="add-npc-character-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 15px; max-height: 400px; overflow-y: auto; padding: 10px; background: #0a0a0a; border: 2px solid #333;">
+          <!-- Characters will be loaded here -->
+        </div>
+
+        <div id="add-npc-no-selection" style="margin-top: 15px; padding: 15px; background: #001a33; border: 2px dashed #666; text-align: center; color: #888;">
+          No character selected - NPC will be created without a sprite
+        </div>
+
+        <div id="add-npc-selected" style="display: none; margin-top: 15px; padding: 15px; background: #001a33; border: 2px solid #00ff00;">
+          <div style="color: #00ff00; font-weight: bold; margin-bottom: 5px;">Selected Character:</div>
+          <div id="add-npc-selected-name" style="color: #00ffff;"></div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div style="margin-top: 25px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+        <button onclick="closeAddNPCModal()" class="secondary">Cancel</button>
+        <button onclick="confirmAddNPC()" style="background: #00ff00; color: #000;">Create NPC</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import StoryManager from './src/systems/StoryManager.js';
     import CharacterSelector from './src/ui/CharacterSelector.js';
@@ -554,51 +625,86 @@
     window.assignWorld = function() {
       if (!currentEditingStory) return;
 
-      // For now, use scene library as "worlds"
-      // Later: integrate with actual world-builder.html
-      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+      // Load saved worlds from world builder
+      const worldsData = localStorage.getItem('hacker-academy-worlds');
+      const worlds = worldsData ? JSON.parse(worldsData) : [];
 
-      if (scenes.length === 0) {
-        showNotification('No scenes available. Create some in Scene Generator!', 'warning');
+      const modal = document.getElementById('world-picker-modal');
+      const listEl = document.getElementById('world-picker-list');
+      const noWorldsEl = document.getElementById('no-worlds-available');
+
+      if (worlds.length === 0) {
+        listEl.innerHTML = '';
+        noWorldsEl.style.display = 'block';
+      } else {
+        noWorldsEl.style.display = 'none';
+        listEl.innerHTML = worlds.map(w => {
+          const date = new Date(w.timestamp).toLocaleString();
+          const nodeCount = w.world.nodes.length;
+          const exitCount = w.world.nodes.reduce((sum, node) => sum + node.exits.length, 0);
+
+          return `
+            <div style="background: #001a33; border: 2px solid #00ffff; padding: 15px; margin-bottom: 15px; cursor: pointer; transition: all 0.2s;"
+                 onmouseover="this.style.borderColor='#00ff00'"
+                 onmouseout="this.style.borderColor='#00ffff'"
+                 onclick="selectWorldForStory('${w.name.replace(/'/g, "\\'")}')">
+              <div style="font-size: 18px; font-weight: bold; color: #00ffff; margin-bottom: 5px;">${w.name}</div>
+              <div style="font-size: 12px; color: #888;">
+                ${nodeCount} scene${nodeCount !== 1 ? 's' : ''} • ${exitCount} connection${exitCount !== 1 ? 's' : ''}
+              </div>
+              <div style="font-size: 11px; color: #666; margin-top: 3px;">Saved: ${date}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      modal.style.display = 'block';
+    };
+
+    window.closeWorldPicker = function() {
+      document.getElementById('world-picker-modal').style.display = 'none';
+    };
+
+    window.selectWorldForStory = function(worldName) {
+      if (!currentEditingStory) return;
+
+      // Load the selected world
+      const worldsData = localStorage.getItem('hacker-academy-worlds');
+      const worlds = worldsData ? JSON.parse(worldsData) : [];
+      const selectedWorld = worlds.find(w => w.name === worldName);
+
+      if (!selectedWorld) {
+        showNotification('World not found', 'error');
         return;
       }
 
-      // Allow multi-selection for building a world
-      const names = scenes.map((s, i) => `${i + 1}. ${s.name}`).join('\n');
-      const selected = prompt(`Select scenes for this world:\n\n${names}\n\nEnter numbers separated by commas (e.g., "1,2,3"):`);
-
-      if (!selected) return;
-
-      // Parse selection
-      const indices = selected.split(',').map(s => parseInt(s.trim()) - 1).filter(i => !isNaN(i) && i >= 0 && i < scenes.length);
-
-      if (indices.length === 0) {
-        showNotification('No valid scenes selected', 'error');
-        return;
-      }
+      // Get all scenes referenced in the world
+      const sceneLibrary = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
 
       // Clear existing scenes
       currentEditingStory.scenes = [];
 
-      // Add selected scenes
-      indices.forEach(index => {
-        const scene = scenes[index];
+      // Add scenes from the world
+      selectedWorld.world.nodes.forEach(node => {
+        const scene = sceneLibrary.find(s => s.id === node.sceneId);
 
-        const storyScene = {
-          id: scene.id,
-          name: scene.name,
-          imageUrl: scene.data.scene.url,
-          maskUrl: scene.data.maskUrl,
-          width: scene.data.scene.width,
-          height: scene.data.scene.height,
-          spawnPoint: scene.data.spawnPoint || { x: 320, y: 240 },
-          characters: scene.data.characters || [],
-          exits: scene.data.exits || [],
-          walkability: scene.data.walkability,
-          grid: scene.data.grid
-        };
+        if (scene) {
+          const storyScene = {
+            id: scene.id,
+            name: scene.name,
+            imageUrl: scene.data.scene.url,
+            maskUrl: scene.data.maskUrl,
+            width: scene.data.scene.width,
+            height: scene.data.scene.height,
+            spawnPoint: scene.data.spawnPoint || { x: 320, y: 240 },
+            characters: scene.data.characters || [],
+            exits: node.exits || scene.data.exits || [],
+            walkability: scene.data.walkability,
+            grid: scene.data.grid
+          };
 
-        currentEditingStory.scenes.push(storyScene);
+          currentEditingStory.scenes.push(storyScene);
+        }
       });
 
       // Set first scene as starting scene
@@ -607,9 +713,13 @@
         currentEditingStory.playerCharacter.startingScene = currentEditingStory.scenes[0].id;
       }
 
+      // Store the world name reference
+      currentEditingStory.worldName = worldName;
+
+      closeWorldPicker();
       updateWorldInfo();
       updateSceneList();
-      showNotification(`✓ World created with ${indices.length} scenes`, 'success', 2000);
+      showNotification(`✓ World "${worldName}" assigned with ${currentEditingStory.scenes.length} scenes`, 'success', 2000);
     };
 
     function updateWorldInfo() {
@@ -622,12 +732,14 @@
         return;
       }
 
+      const worldName = currentEditingStory.worldName || 'Custom World';
+
       display.innerHTML = `
-        <div style="color: #00ff00; font-size: 13px; margin-bottom: 5px;">
-          ✓ World with ${currentEditingStory.scenes.length} scenes
+        <div style="color: #00ff00; font-size: 14px; font-weight: bold; margin-bottom: 5px;">
+          ✓ ${worldName}
         </div>
         <div style="color: #888; font-size: 11px;">
-          ${currentEditingStory.scenes.map(s => s.name).join(' → ')}
+          ${currentEditingStory.scenes.length} scene${currentEditingStory.scenes.length !== 1 ? 's' : ''}
         </div>
       `;
       sceneList.style.display = 'block';
@@ -869,16 +981,40 @@ Make it compelling, noir-style cyberpunk. Return ONLY valid JSON, no markdown.`
 
       const availableScenes = currentEditingStory.scenes || [];
 
+      // Load all characters to get portrait data
+      const allCharacters = JSON.parse(localStorage.getItem('hacker-academy-characters') || '[]');
+
       currentEditingStory.npcs.forEach((npc, index) => {
         const hasSprite = npc.characterId;
         const hasPlacement = npc.location?.sceneId && npc.location?.position;
 
+        // Get character portrait if assigned
+        let portraitHtml = '';
+        if (npc.characterId) {
+          const character = allCharacters.find(c => c.id === npc.characterId);
+          if (character?.assets?.portrait?.localPath) {
+            const portraitPath = `/character-assets/${character.id}/${character.assets.portrait.localPath}`;
+            const cacheBust = character.updatedAt ? `?t=${new Date(character.updatedAt).getTime()}` : '';
+            portraitHtml = `
+              <img src="${portraitPath}${cacheBust}"
+                   onerror="this.style.display='none'"
+                   style="width: 60px; height: 60px; object-fit: cover; border: 2px solid #ff00ff; border-radius: 4px; float: left; margin-right: 12px;">
+            `;
+          }
+        }
+
         const item = document.createElement('div');
-        item.style.cssText = 'background: #111; border: 1px solid #00ffff; padding: 12px; margin-bottom: 10px;';
+        item.style.cssText = 'background: #111; border: 1px solid #00ffff; padding: 12px; margin-bottom: 10px; overflow: hidden;';
         item.innerHTML = `
           <div style="margin-bottom: 10px;">
-            <div style="color: #00ffff; font-weight: bold; margin-bottom: 5px;">${npc.name}</div>
-            <div style="color: #888; font-size: 11px; margin-bottom: 8px;">${npc.role || 'No role'}</div>
+            ${portraitHtml}
+            <div>
+              <div style="color: #00ffff; font-weight: bold; margin-bottom: 5px;">${npc.name}</div>
+              <div style="color: #888; font-size: 11px; margin-bottom: 8px;">${npc.role || 'No role'}</div>
+            </div>
+            <div style="clear: both;"></div>
+          </div>
+          <div style="margin-top: 10px;">
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 8px;">
               <div style="font-size: 11px;">
@@ -999,28 +1135,167 @@ Make it compelling, noir-style cyberpunk. Return ONLY valid JSON, no markdown.`
       }
     };
 
-    // Add NPC manually
-    window.addNPC = function() {
+    // State for add NPC modal
+    let selectedCharacterForNewNPC = null;
+
+    // Add NPC manually - show modal
+    window.addNPC = async function() {
       if (!currentEditingStory) return;
 
-      const name = prompt('NPC name:');
-      if (!name) return;
+      // Reset state
+      selectedCharacterForNewNPC = null;
+      document.getElementById('new-npc-name').value = '';
+      document.getElementById('add-npc-no-selection').style.display = 'block';
+      document.getElementById('add-npc-selected').style.display = 'none';
+
+      // Load characters for picker
+      try {
+        const response = await fetch('http://localhost:3001/api/characters');
+        if (!response.ok) throw new Error('Failed to fetch');
+
+        const data = await response.json();
+        const characters = data.characters || [];
+
+        loadAddNPCCharacterGrid(characters);
+      } catch (error) {
+        console.error('Failed to load characters:', error);
+        document.getElementById('add-npc-character-grid').innerHTML = `
+          <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: #888;">
+            <div style="margin-bottom: 10px;">Failed to load characters</div>
+            <div style="font-size: 11px;">You can still create the NPC without a sprite</div>
+          </div>
+        `;
+      }
+
+      // Show modal
+      document.getElementById('add-npc-modal').style.display = 'block';
+
+      // Focus name input
+      setTimeout(() => {
+        document.getElementById('new-npc-name').focus();
+      }, 100);
+    };
+
+    window.closeAddNPCModal = function() {
+      document.getElementById('add-npc-modal').style.display = 'none';
+      selectedCharacterForNewNPC = null;
+    };
+
+    function loadAddNPCCharacterGrid(characters) {
+      const grid = document.getElementById('add-npc-character-grid');
+      grid.innerHTML = '';
+
+      if (characters.length === 0) {
+        grid.innerHTML = `
+          <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: #888;">
+            <div style="margin-bottom: 10px;">No characters available</div>
+            <div style="font-size: 11px;">Create characters in the Character Creator first</div>
+          </div>
+        `;
+        return;
+      }
+
+      characters.forEach(char => {
+        const card = document.createElement('div');
+        card.style.cssText = `
+          background: #222;
+          border: 2px solid #00ffff;
+          padding: 12px;
+          cursor: pointer;
+          transition: all 0.2s;
+          text-align: center;
+        `;
+
+        // Get portrait path
+        const portraitPath = char.assets?.portrait?.localPath
+          ? `/character-assets/${char.id}/${char.assets.portrait.localPath}`
+          : null;
+
+        const cacheBust = char.updatedAt ? `?t=${new Date(char.updatedAt).getTime()}` : '';
+        const displayName = char.name || 'Unnamed Character';
+
+        card.innerHTML = `
+          ${portraitPath
+            ? `<div style="width: 100%; height: 120px; background: #111; border: 2px solid #ff00ff; margin-bottom: 8px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+                 <img src="${portraitPath}${cacheBust}"
+                      onerror="this.parentElement.innerHTML='<div style=\\'color:#666;font-size:10px;text-align:center;padding:5px;\\'>Portrait not found</div>'"
+                      style="width: 100%; height: 100%; object-fit: cover;">
+               </div>`
+            : '<div style="width: 100%; height: 120px; background: #111; border: 2px solid #ff00ff; margin-bottom: 8px; display: flex; align-items: center; justify-content: center; color: #666; font-size: 10px;">No Portrait</div>'}
+          <div style="color: #ffff00; font-weight: bold; font-size: 12px; margin-bottom: 3px;">${displayName}</div>
+          <div style="color: #888; font-size: 10px;">${char.assets?.frames?.down?.count || 8} frames</div>
+        `;
+
+        // Click to select
+        card.onclick = () => {
+          // Remove selection from all cards
+          grid.querySelectorAll('div').forEach(c => {
+            if (c !== grid && c.style.border) {
+              c.style.borderColor = '#00ffff';
+              c.style.boxShadow = 'none';
+            }
+          });
+
+          // Select this card
+          card.style.borderColor = '#00ff00';
+          card.style.boxShadow = '0 0 20px rgba(0, 255, 0, 0.5)';
+
+          // Store selection
+          selectedCharacterForNewNPC = char;
+
+          // Update selection display
+          document.getElementById('add-npc-no-selection').style.display = 'none';
+          document.getElementById('add-npc-selected').style.display = 'block';
+          document.getElementById('add-npc-selected-name').textContent = displayName;
+        };
+
+        // Hover effect
+        card.onmouseenter = () => {
+          if (!selectedCharacterForNewNPC || selectedCharacterForNewNPC.id !== char.id) {
+            card.style.borderColor = '#00ff00';
+            card.style.transform = 'scale(1.05)';
+          }
+        };
+        card.onmouseleave = () => {
+          if (!selectedCharacterForNewNPC || selectedCharacterForNewNPC.id !== char.id) {
+            card.style.borderColor = '#00ffff';
+            card.style.transform = 'scale(1)';
+          }
+        };
+
+        grid.appendChild(card);
+      });
+    }
+
+    window.confirmAddNPC = function() {
+      const name = document.getElementById('new-npc-name').value.trim();
+
+      if (!name) {
+        showNotification('Please enter an NPC name', 'warning');
+        return;
+      }
 
       currentEditingStory.npcs = currentEditingStory.npcs || [];
-      currentEditingStory.npcs.push({
+
+      const newNPC = {
         id: `npc-${Date.now()}`,
-        name: name.trim(),
+        name: name,
         role: '',
-        characterId: null,
+        characterId: selectedCharacterForNewNPC?.id || null,
+        characterName: selectedCharacterForNewNPC?.name || null,
+        frameCount: selectedCharacterForNewNPC?.assets?.frames?.down?.count || 8,
         personality: {
           type: 'wanderer',
           systemPrompt: `You are ${name}, a local resident.`
         },
         location: { sceneId: null, position: null }
-      });
+      };
+
+      currentEditingStory.npcs.push(newNPC);
 
       updateNPCList();
-      showNotification(`✓ Added ${name}`, 'success', 2000);
+      closeAddNPCModal();
+      showNotification(`✓ Added ${name}${selectedCharacterForNewNPC ? ` with sprite ${selectedCharacterForNewNPC.name || 'assigned'}` : ''}`, 'success', 2000);
     };
 
     // Remove NPC

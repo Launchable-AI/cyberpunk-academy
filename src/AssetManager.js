@@ -54,7 +54,7 @@ export default class AssetManager {
     /**
      * Load all assets into the scene
      */
-    loadAssets() {
+    loadAssets(options = {}) {
         const { load } = this.scene;
 
         // Load tileset and metadata
@@ -71,13 +71,19 @@ export default class AssetManager {
         });
 
         // Load player walking animations (6 frames per direction)
-        this.directions.forEach(dir => {
-            for (let i = 0; i < 6; i++) {
-                const key = `player-walk-${dir}-${i}`;
-                const path = `assets/characters/player/animations/walking/${dir}/frame_${String(i).padStart(3, '0')}.png`;
-                load.image(key, path);
-            }
-        });
+        // SKIP if using custom player character
+        if (!options.skipPlayer) {
+            this.directions.forEach(dir => {
+                for (let i = 0; i < 6; i++) {
+                    const key = `player-walk-${dir}-${i}`;
+                    const path = `assets/characters/player/animations/walking/${dir}/frame_${String(i).padStart(3, '0')}.png`;
+                    load.image(key, path);
+                }
+            });
+            console.log('Loading default player sprites');
+        } else {
+            console.log('Skipping default player sprites (using custom character)');
+        }
 
         // Load corporate worker animations (4 directions available)
         const corpDirections = ['west', 'south', 'south-west', 'north-west'];

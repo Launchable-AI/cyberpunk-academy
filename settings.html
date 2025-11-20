@@ -184,7 +184,27 @@
       <div id="section-system">
         <h3>Character Scale</h3>
         <div class="info-box">
-          Default: <strong>0.6x</strong> (matches story mode)
+          Adjust the size of all characters (player and NPCs) in the game
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 20px;">
+          <label style="flex: 1; margin: 0;">
+            Scale:
+            <input type="range" id="character-scale" min="0.1" max="2.0" step="0.1" value="0.6"
+                   oninput="updateScaleDisplay(this.value)"
+                   onchange="saveScale(this.value)"
+                   style="width: 100%; margin-top: 5px;">
+          </label>
+          <div style="min-width: 60px; text-align: center;">
+            <div id="scale-value" style="color: #00ff00; font-size: 20px; font-weight: bold;">0.6x</div>
+            <button onclick="resetScale()" class="secondary" style="width: auto; padding: 5px 10px; font-size: 11px; margin: 0;">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div style="padding: 10px; background: #1a1a00; border: 1px solid #ffff00; font-size: 11px; color: #ffff00; margin-bottom: 20px;">
+          💡 Recommended: 0.4-0.8x for pixel art characters
         </div>
 
         <h3>Debug Tools</h3>
@@ -210,6 +230,11 @@
     function loadCurrentSettings() {
       const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
       updatePreview(settings.defaultPlayerCharacter);
+
+      // Load character scale
+      const scale = settings.characterScale || 0.6;
+      document.getElementById('character-scale').value = scale;
+      document.getElementById('scale-value').textContent = scale + 'x';
     }
 
     function updatePreview(playerChar) {
@@ -228,7 +253,11 @@
         <img src="${spritePath}" onerror="this.style.display='none'">
         <div style="color: #00ff00; font-weight: bold; margin-top: 10px;">${playerChar.characterName}</div>
         <div style="color: #888; font-size: 11px; margin-top: 5px;">
-          ID: ${playerChar.characterId}
+          ID: ${playerChar.characterId}<br>
+          Frames: ${playerChar.frameCount || 8}
+        </div>
+        <div style="margin-top: 10px; padding: 8px; background: #001a00; border: 1px solid #00ff00; font-size: 10px; color: #00ff00;">
+          ✓ This character will be used when testing scenes
         </div>
       `;
     }
@@ -250,10 +279,13 @@
         characterSelector.show(characters, (selectedChar) => {
           const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
 
+          // Cap frameCount at 16 to prevent loading errors
+          const frameCount = Math.min(selectedChar.assets?.frames?.down?.count || 8, 16);
+
           settings.defaultPlayerCharacter = {
             characterId: selectedChar.id,
             characterName: selectedChar.name || selectedChar.id,
-            frameCount: selectedChar.assets?.frames?.down?.count || 8,
+            frameCount: frameCount,
             portrait: selectedChar.assets?.portrait?.localPath
               ? `/assets/characters/${selectedChar.id}/${selectedChar.assets.portrait.localPath}`
               : null
@@ -356,6 +388,27 @@
         console.error('Failed to save prompts:', error);
         showNotification('Failed to save prompts: ' + error.message, 'error');
       }
+    };
+
+    // Update scale display
+    window.updateScaleDisplay = function(value) {
+      document.getElementById('scale-value').textContent = value + 'x';
+    };
+
+    // Save scale to settings
+    window.saveScale = function(value) {
+      const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
+      settings.characterScale = parseFloat(value);
+      localStorage.setItem('hacker-academy-settings', JSON.stringify(settings));
+      showNotification(`✓ Character scale: ${value}x`, 'success', 2000);
+      console.log('Character scale saved:', value);
+    };
+
+    // Reset scale to default
+    window.resetScale = function() {
+      document.getElementById('character-scale').value = 0.6;
+      updateScaleDisplay(0.6);
+      saveScale(0.6);
     };
 
     // Toggle section visibility
