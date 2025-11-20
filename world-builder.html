@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>World Builder - Hacker Academy</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: "Courier New", monospace;
+      background: #0a0a0a;
+      color: #00ffff;
+      overflow: hidden;
+    }
+
+    #app {
+      display: grid;
+      grid-template-columns: 300px 1fr 300px;
+      grid-template-rows: 60px 1fr 40px;
+      height: 100vh;
+      gap: 10px;
+      padding: 10px;
+    }
+
+    #header {
+      grid-column: 1 / -1;
+      background: #1a1a1a;
+      padding: 15px 20px;
+      border: 2px solid #00ffff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    #header h1 {
+      font-size: 24px;
+      color: #00ffff;
+      text-shadow: 0 0 10px #00ffff;
+    }
+
+    .panel {
+      background: #1a1a1a;
+      border: 2px solid #00ffff;
+      padding: 15px;
+      overflow-y: auto;
+    }
+
+    .panel h2 {
+      font-size: 18px;
+      margin-bottom: 15px;
+      color: #ff00ff;
+    }
+
+    button {
+      width: 100%;
+      padding: 12px;
+      background: #00ffff;
+      color: #000;
+      border: none;
+      font-family: "Courier New", monospace;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-bottom: 10px;
+      transition: all 0.2s;
+    }
+
+    button:hover {
+      background: #00ff00;
+      transform: scale(1.02);
+    }
+
+    button.secondary {
+      background: #ff00ff;
+    }
+
+    button.secondary:hover {
+      filter: brightness(1.2);
+    }
+
+    button.danger {
+      background: #ff0000;
+    }
+
+    #canvas-area {
+      background: #000;
+      border: 2px solid #00ffff;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #world-canvas {
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #world-canvas.dragging {
+      cursor: grabbing;
+    }
+
+    .info-box {
+      background: #001a33;
+      border: 1px solid #00ffff;
+      padding: 10px;
+      margin-bottom: 15px;
+      font-size: 11px;
+    }
+
+    .scene-item {
+      background: #001a33;
+      border: 1px solid #00ffff;
+      padding: 8px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-size: 12px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .scene-item:hover {
+      border-color: #00ff00;
+      background: #002a44;
+    }
+
+    .scene-item.selected {
+      border-color: #ffff00;
+      background: #003355;
+    }
+
+    .scene-thumbnail {
+      width: 60px;
+      height: 45px;
+      object-fit: cover;
+      border: 1px solid #00ffff;
+      flex-shrink: 0;
+      image-rendering: pixelated;
+    }
+
+    .scene-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .connection-item {
+      background: #1a0033;
+      border: 1px solid #ff00ff;
+      padding: 10px;
+      margin-bottom: 8px;
+      font-size: 11px;
+    }
+
+    .connection-item .from-to {
+      color: #ffff00;
+      margin-bottom: 5px;
+    }
+
+    .connection-item .exit-entry {
+      color: #888;
+      font-size: 10px;
+    }
+
+    #footer {
+      grid-column: 1 / -1;
+      background: #1a1a1a;
+      border: 2px solid #00ffff;
+      padding: 10px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+    }
+
+    .zoom-controls {
+      display: flex;
+      gap: 10px;
+    }
+
+    .zoom-controls button {
+      width: auto;
+      padding: 5px 15px;
+      font-size: 12px;
+      margin: 0;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 5px;
+      color: #ffff00;
+      font-size: 12px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 8px;
+      background: #000;
+      color: #00ffff;
+      border: 2px solid #00ffff;
+      font-family: "Courier New", monospace;
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+
+    .coordinate-input {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+
+    #loading {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0, 0, 0, 0.95);
+      border: 3px solid #00ffff;
+      padding: 40px 60px;
+      z-index: 9999;
+      display: none;
+      text-align: center;
+    }
+
+    #loading.active {
+      display: block;
+    }
+
+    .spinner {
+      width: 50px;
+      height: 50px;
+      border: 4px solid #333;
+      border-top: 4px solid #00ffff;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 20px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <script src="/shared/cyberpunk-notifications.js"></script>
+
+  <div id="app">
+    <!-- Header -->
+    <div id="header">
+      <h1>🌍 WORLD BUILDER</h1>
+      <div>
+        <button onclick="window.location.href='build.html'" style="width: auto; padding: 10px 20px;">← Back to Hub</button>
+      </div>
+    </div>
+
+    <!-- Left Panel: Scenes -->
+    <div class="panel">
+      <h2>Scenes Library</h2>
+
+      <div class="info-box">
+        Drag scenes onto the canvas to add them to your world
+      </div>
+
+      <div id="scenes-list"></div>
+
+      <button onclick="refreshScenes()" class="secondary" style="margin-top: 10px;">
+        🔄 Refresh Scenes
+      </button>
+    </div>
+
+    <!-- Canvas Area -->
+    <div id="canvas-area">
+      <canvas id="world-canvas"></canvas>
+    </div>
+
+    <!-- Right Panel: Properties -->
+    <div class="panel">
+      <h2>Properties</h2>
+
+      <div id="no-selection" class="info-box">
+        Select a scene or connection to edit properties
+      </div>
+
+      <!-- Scene Properties -->
+      <div id="scene-properties" style="display: none;">
+        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Scene Node</h3>
+
+        <label>Scene Name:</label>
+        <input type="text" id="prop-scene-name" readonly style="opacity: 0.7;">
+
+        <label>Position:</label>
+        <div class="coordinate-input">
+          <input type="number" id="prop-scene-x" placeholder="X">
+          <input type="number" id="prop-scene-y" placeholder="Y">
+        </div>
+
+        <button onclick="updateScenePosition()">Update Position</button>
+
+        <h3 style="color: #ffff00; font-size: 14px; margin: 15px 0 10px;">Exits</h3>
+
+        <button onclick="showScenePreview()" style="width: 100%; background: #00ff00; color: #000; margin-bottom: 10px;">
+          🗺️ View Scene & Configure Exits
+        </button>
+
+        <div id="scene-exits"></div>
+
+        <button onclick="addExit()" class="secondary">+ Add Exit</button>
+        <button onclick="removeScene()" class="danger" style="margin-top: 20px;">Remove from World</button>
+      </div>
+
+      <!-- Connection Properties -->
+      <div id="connection-properties" style="display: none;">
+        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Connection</h3>
+
+        <label>From Scene:</label>
+        <div style="color: #00ffff; margin-bottom: 10px; padding: 8px; background: #001a33; border: 1px solid #00ffff;">
+          <span id="prop-conn-from">-</span>
+        </div>
+
+        <label>To Scene:</label>
+        <div style="color: #00ffff; margin-bottom: 10px; padding: 8px; background: #001a33; border: 1px solid #00ffff;">
+          <span id="prop-conn-to">-</span>
+        </div>
+
+        <label>Exit Trigger (Tile Coordinates):</label>
+        <div class="coordinate-input">
+          <input type="number" id="prop-exit-x" placeholder="X">
+          <input type="number" id="prop-exit-y" placeholder="Y">
+        </div>
+
+        <label>Entry Point (Spawn Position):</label>
+        <div class="coordinate-input">
+          <input type="number" id="prop-entry-x" placeholder="X">
+          <input type="number" id="prop-entry-y" placeholder="Y">
+        </div>
+
+        <button onclick="updateConnection()">Update Connection</button>
+        <button onclick="deleteConnection()" class="danger" style="margin-top: 10px;">Delete Connection</button>
+      </div>
+
+      <div style="margin-top: 20px; padding-top: 20px; border-top: 2px solid #00ffff;">
+        <h3 style="color: #ff00ff; font-size: 16px; margin-bottom: 15px;">World Management</h3>
+
+        <button onclick="saveWorld()" style="background: #00ff00; color: #000;">
+          💾 Save World
+        </button>
+
+        <button onclick="loadWorld()" class="secondary">
+          📂 Load World
+        </button>
+
+        <button onclick="testWorld()" style="background: #ffff00; color: #000;">
+          🎮 Test World
+        </button>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div id="footer">
+      <div>
+        <span style="color: #888;">Nodes: <span id="node-count" style="color: #00ffff;">0</span></span>
+        <span style="margin-left: 20px; color: #888;">Connections: <span id="connection-count" style="color: #00ffff;">0</span></span>
+      </div>
+      <div class="zoom-controls">
+        <button onclick="zoomOut()">−</button>
+        <span style="color: #888;">Zoom: <span id="zoom-level" style="color: #00ffff;">100%</span></span>
+        <button onclick="zoomIn()">+</button>
+        <button onclick="resetView()">Reset View</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Indicator -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <div>Processing...</div>
+  </div>
+
+  <!-- Scene Preview Modal -->
+  <div id="scene-preview-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 10000; overflow: auto; padding: 20px;">
+    <div style="max-width: 1200px; margin: 0 auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 style="color: #00ffff; font-size: 24px;">Scene Preview & Exit Configuration</h2>
+        <button onclick="closeScenePreview()" style="width: auto; padding: 10px 30px;">Close</button>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 350px; gap: 20px;">
+        <!-- Scene Preview Canvas -->
+        <div style="background: #1a1a1a; border: 2px solid #00ffff; padding: 15px;">
+          <div class="info-box" style="margin-bottom: 15px;">
+            <strong>Click</strong> to set exit points (green) | <strong>Shift+Click</strong> to set entry points (blue)
+          </div>
+
+          <div style="position: relative; display: inline-block;">
+            <canvas id="scene-preview-canvas" style="border: 2px solid #00ffff; cursor: crosshair; image-rendering: pixelated;"></canvas>
+          </div>
+
+          <div style="margin-top: 15px; display: flex; gap: 10px; align-items: center;">
+            <label style="margin: 0;">Mode:</label>
+            <select id="preview-mode" style="width: auto; margin: 0;">
+              <option value="exit">Set Exit Point</option>
+              <option value="entry">Set Entry Point</option>
+            </select>
+            <div style="flex: 1;"></div>
+            <div style="color: #888; font-size: 11px;">
+              <span style="color: #00ff00;">●</span> Exit
+              <span style="margin-left: 10px; color: #00ffff;">●</span> Entry
+            </div>
+          </div>
+        </div>
+
+        <!-- Exit Configuration Panel -->
+        <div style="background: #1a1a1a; border: 2px solid #00ffff; padding: 15px; overflow-y: auto; max-height: 600px;">
+          <h3 style="color: #ff00ff; margin-bottom: 15px;">Configure Exits</h3>
+
+          <div id="preview-exits-list"></div>
+
+          <button onclick="addExitFromPreview()" class="secondary" style="margin-top: 10px;">
+            + Add New Exit
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // World Builder State
+    let world = {
+      nodes: [],      // {id, sceneId, sceneName, x, y, exits: [{targetSceneId, exitX, exitY, entryX, entryY}]}
+      connections: [] // {id, fromNodeId, toNodeId, exitX, exitY, entryX, entryY}
+    };
+
+    let availableScenes = [];
+    let selectedNode = null;
+    let selectedConnection = null;
+    let selectedExitIndex = null; // For editing specific exits
+
+    // Canvas state
+    let canvas, ctx;
+    let camera = { x: 0, y: 0, zoom: 1 };
+    let isDragging = false;
+    let dragStart = { x: 0, y: 0 };
+    let draggedNode = null;
+
+    // Scene preview state
+    let previewCanvas, previewCtx;
+    let previewImage = null;
+    let previewSceneData = null;
+
+    // Node images cache
+    let nodeImages = {}; // Cache loaded images by sceneId
+
+    // Constants
+    const NODE_WIDTH = 200;
+    const NODE_HEIGHT = 150;
+    const GRID_SIZE = 20;
+
+    // Define window functions early
+    window.refreshScenes = () => loadAvailableScenes();
+
+    // Initialize
+    window.addEventListener('load', init);
+
+    function init() {
+      canvas = document.getElementById('world-canvas');
+      ctx = canvas.getContext('2d');
+
+      // Set canvas size
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+
+      // Load available scenes
+      loadAvailableScenes();
+
+      // Canvas events
+      canvas.addEventListener('mousedown', onCanvasMouseDown);
+      canvas.addEventListener('mousemove', onCanvasMouseMove);
+      canvas.addEventListener('mouseup', onCanvasMouseUp);
+      canvas.addEventListener('wheel', onCanvasWheel);
+
+      // Canvas drag events for scene drops
+      canvas.addEventListener('dragover', (e) => {
+        e.preventDefault();
+      });
+
+      canvas.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        const sceneId = e.dataTransfer.getData('sceneId');
+        const sceneName = e.dataTransfer.getData('sceneName');
+
+        if (sceneId) {
+          // Get canvas position
+          const rect = canvas.getBoundingClientRect();
+          const x = (e.clientX - rect.left) / camera.zoom - camera.x;
+          const y = (e.clientY - rect.top) / camera.zoom - camera.y;
+
+          // Check if already added
+          if (world.nodes.find(n => n.sceneId === sceneId)) {
+            showNotification('Scene already in world', 'warning');
+            return;
+          }
+
+          // Find scene data to get image URL
+          const sceneData = availableScenes.find(s => s.id === sceneId);
+          if (!sceneData) {
+            showNotification('Scene data not found', 'error');
+            return;
+          }
+
+          const node = {
+            id: `node_${Date.now()}`,
+            sceneId: sceneId,
+            sceneName: sceneName,
+            x: x - NODE_WIDTH / 2,
+            y: y - NODE_HEIGHT / 2,
+            exits: [],
+            imageUrl: sceneData.data.scene.url
+          };
+
+          world.nodes.push(node);
+
+          // Load image for this node
+          await loadNodeImage(sceneId, sceneData.data.scene.url);
+
+          render();
+          updateStats();
+          showNotification(`Added "${sceneName}" to world`, 'success');
+        }
+      });
+
+      // Try to load saved world
+      const savedWorld = localStorage.getItem('hacker-academy-world');
+      if (savedWorld) {
+        world = JSON.parse(savedWorld);
+        console.log('✓ Loaded world from localStorage');
+
+        // Load images for all nodes
+        world.nodes.forEach(async node => {
+          // If node doesn't have imageUrl, try to get it from available scenes
+          if (!node.imageUrl) {
+            const sceneData = availableScenes.find(s => s.id === node.sceneId);
+            if (sceneData) {
+              node.imageUrl = sceneData.data.scene.url;
+            }
+          }
+
+          if (node.imageUrl) {
+            await loadNodeImage(node.sceneId, node.imageUrl);
+          }
+        });
+      }
+
+      render();
+      updateStats();
+    }
+
+    function resizeCanvas() {
+      const container = document.getElementById('canvas-area');
+      canvas.width = container.clientWidth;
+      canvas.height = container.clientHeight;
+      render();
+    }
+
+    // Load scenes from library
+    function loadAvailableScenes() {
+      console.log('Loading available scenes from localStorage...');
+
+      const scenesStr = localStorage.getItem('hacker-academy-scenes');
+      console.log('Raw localStorage data:', scenesStr ? `${scenesStr.substring(0, 100)}...` : 'null');
+
+      const scenes = JSON.parse(scenesStr || '[]');
+      availableScenes = scenes;
+
+      console.log('Parsed scenes:', scenes.length, scenes);
+
+      const listEl = document.getElementById('scenes-list');
+      listEl.innerHTML = '';
+
+      if (scenes.length === 0) {
+        listEl.innerHTML = `
+          <div class="info-box">
+            No scenes yet.<br><br>
+            Create scenes in the Scene Generator first!<br><br>
+            <button onclick="window.parent.postMessage({action: 'loadTool', tool: 'scene-generator'}, '*')"
+                    style="width: 100%; padding: 10px; background: #00ffff; color: #000;">
+              Go to Scene Generator
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      scenes.forEach(scene => {
+        const item = document.createElement('div');
+        item.className = 'scene-item';
+
+        // Show thumbnail, scene name and size
+        item.innerHTML = `
+          <img src="${scene.data.scene.url}" alt="${scene.name}" class="scene-thumbnail">
+          <div class="scene-info">
+            <div style="font-weight: bold; margin-bottom: 3px;">${scene.name}</div>
+            <div style="font-size: 10px; color: #888;">
+              ${scene.data.scene.width}×${scene.data.scene.height}
+            </div>
+          </div>
+        `;
+        item.draggable = true;
+
+        item.addEventListener('dragstart', (e) => {
+          e.dataTransfer.setData('sceneId', scene.id);
+          e.dataTransfer.setData('sceneName', scene.name);
+        });
+
+        item.addEventListener('click', () => {
+          addSceneToWorld(scene.id, scene.name);
+        });
+
+        listEl.appendChild(item);
+      });
+
+      console.log(`✓ Loaded ${scenes.length} scenes`);
+    }
+
+    // Add scene to world
+    async function addSceneToWorld(sceneId, sceneName) {
+      // Check if already added
+      if (world.nodes.find(n => n.sceneId === sceneId)) {
+        showNotification('Scene already in world', 'warning');
+        return;
+      }
+
+      // Find scene data to get image URL
+      const sceneData = availableScenes.find(s => s.id === sceneId);
+      if (!sceneData) {
+        showNotification('Scene data not found', 'error');
+        return;
+      }
+
+      const node = {
+        id: `node_${Date.now()}`,
+        sceneId: sceneId,
+        sceneName: sceneName,
+        x: canvas.width / 2 / camera.zoom - camera.x - NODE_WIDTH / 2,
+        y: canvas.height / 2 / camera.zoom - camera.y - NODE_HEIGHT / 2,
+        exits: [],
+        imageUrl: sceneData.data.scene.url
+      };
+
+      world.nodes.push(node);
+
+      // Load image for this node
+      await loadNodeImage(sceneId, sceneData.data.scene.url);
+
+      render();
+      updateStats();
+      showNotification(`Added "${sceneName}" to world`, 'success');
+      console.log('Added node:', node);
+    }
+
+    // Load and cache node image
+    async function loadNodeImage(sceneId, imageUrl) {
+      // Check if already loaded
+      if (nodeImages[sceneId]) {
+        return nodeImages[sceneId];
+      }
+
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          nodeImages[sceneId] = img;
+          render(); // Re-render to show the loaded image
+          resolve(img);
+        };
+        img.onerror = () => {
+          console.error('Failed to load node image:', imageUrl);
+          reject();
+        };
+        img.src = imageUrl;
+      });
+    }
+
+    // Mouse events
+    function onCanvasMouseDown(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / camera.zoom - camera.x;
+      const y = (e.clientY - rect.top) / camera.zoom - camera.y;
+
+      // Check if clicking on a node
+      const clickedNode = world.nodes.find(node =>
+        x >= node.x && x <= node.x + NODE_WIDTH &&
+        y >= node.y && y <= node.y + NODE_HEIGHT
+      );
+
+      if (clickedNode) {
+        selectedNode = clickedNode;
+        selectedConnection = null;
+        draggedNode = clickedNode;
+        dragStart = { x: x - clickedNode.x, y: y - clickedNode.y };
+        showSceneProperties();
+        render();
+      } else {
+        // Start canvas drag
+        isDragging = true;
+        dragStart = { x: e.clientX, y: e.clientY };
+        canvas.style.cursor = 'grabbing';
+        selectedNode = null;
+        selectedConnection = null;
+        hideProperties();
+        render();
+      }
+    }
+
+    function onCanvasMouseMove(e) {
+      if (draggedNode) {
+        const rect = canvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / camera.zoom - camera.x;
+        const y = (e.clientY - rect.top) / camera.zoom - camera.y;
+
+        draggedNode.x = x - dragStart.x;
+        draggedNode.y = y - dragStart.y;
+        render();
+      } else if (isDragging) {
+        const dx = e.clientX - dragStart.x;
+        const dy = e.clientY - dragStart.y;
+
+        camera.x += dx / camera.zoom;
+        camera.y += dy / camera.zoom;
+
+        dragStart = { x: e.clientX, y: e.clientY };
+        render();
+      }
+    }
+
+    function onCanvasMouseUp(e) {
+      isDragging = false;
+      draggedNode = null;
+      canvas.style.cursor = 'grab';
+    }
+
+    function onCanvasWheel(e) {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? 0.9 : 1.1;
+      camera.zoom *= delta;
+      camera.zoom = Math.max(0.1, Math.min(2, camera.zoom));
+
+      document.getElementById('zoom-level').textContent = Math.round(camera.zoom * 100) + '%';
+      render();
+    }
+
+    window.zoomIn = () => {
+      camera.zoom *= 1.2;
+      camera.zoom = Math.min(2, camera.zoom);
+      document.getElementById('zoom-level').textContent = Math.round(camera.zoom * 100) + '%';
+      render();
+    };
+
+    window.zoomOut = () => {
+      camera.zoom *= 0.8;
+      camera.zoom = Math.max(0.1, camera.zoom);
+      document.getElementById('zoom-level').textContent = Math.round(camera.zoom * 100) + '%';
+      render();
+    };
+
+    window.resetView = () => {
+      camera = { x: 0, y: 0, zoom: 1 };
+      document.getElementById('zoom-level').textContent = '100%';
+      render();
+    };
+
+    // Rendering
+    function render() {
+      ctx.save();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Apply camera transform
+      ctx.translate(camera.x * camera.zoom, camera.y * camera.zoom);
+      ctx.scale(camera.zoom, camera.zoom);
+
+      // Draw grid
+      drawGrid();
+
+      // Draw connections
+      world.nodes.forEach(fromNode => {
+        fromNode.exits.forEach(exit => {
+          const toNode = world.nodes.find(n => n.sceneId === exit.targetSceneId);
+          if (toNode) {
+            drawConnection(fromNode, toNode);
+          }
+        });
+      });
+
+      // Draw nodes
+      world.nodes.forEach(node => {
+        drawNode(node, node === selectedNode);
+      });
+
+      ctx.restore();
+    }
+
+    function drawGrid() {
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 1;
+
+      const startX = Math.floor(-camera.x / GRID_SIZE) * GRID_SIZE;
+      const startY = Math.floor(-camera.y / GRID_SIZE) * GRID_SIZE;
+      const endX = startX + canvas.width / camera.zoom + GRID_SIZE;
+      const endY = startY + canvas.height / camera.zoom + GRID_SIZE;
+
+      for (let x = startX; x < endX; x += GRID_SIZE) {
+        ctx.beginPath();
+        ctx.moveTo(x, -camera.y);
+        ctx.lineTo(x, endY);
+        ctx.stroke();
+      }
+
+      for (let y = startY; y < endY; y += GRID_SIZE) {
+        ctx.beginPath();
+        ctx.moveTo(-camera.x, y);
+        ctx.lineTo(endX, y);
+        ctx.stroke();
+      }
+    }
+
+    function drawNode(node, isSelected) {
+      // Check if image is loaded
+      const image = nodeImages[node.sceneId];
+
+      if (image) {
+        // Calculate aspect ratio to fit in node bounds
+        const aspectRatio = image.width / image.height;
+        let drawWidth = NODE_WIDTH;
+        let drawHeight = NODE_HEIGHT;
+
+        if (aspectRatio > NODE_WIDTH / NODE_HEIGHT) {
+          // Image is wider - fit to width
+          drawHeight = NODE_WIDTH / aspectRatio;
+        } else {
+          // Image is taller - fit to height
+          drawWidth = NODE_HEIGHT * aspectRatio;
+        }
+
+        // Center the image in the node bounds
+        const offsetX = (NODE_WIDTH - drawWidth) / 2;
+        const offsetY = (NODE_HEIGHT - drawHeight) / 2;
+
+        // Draw background
+        ctx.fillStyle = '#000';
+        ctx.fillRect(node.x, node.y, NODE_WIDTH, NODE_HEIGHT);
+
+        // Draw scene image
+        ctx.drawImage(
+          image,
+          node.x + offsetX,
+          node.y + offsetY,
+          drawWidth,
+          drawHeight
+        );
+
+        // Draw border
+        ctx.strokeStyle = isSelected ? '#ffff00' : '#00ffff';
+        ctx.lineWidth = isSelected ? 4 : 2;
+        ctx.strokeRect(node.x, node.y, NODE_WIDTH, NODE_HEIGHT);
+
+        // Draw scene name label at bottom with background
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+        ctx.fillRect(node.x, node.y + NODE_HEIGHT - 25, NODE_WIDTH, 25);
+
+        ctx.fillStyle = '#00ffff';
+        ctx.font = 'bold 12px "Courier New"';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(node.sceneName, node.x + NODE_WIDTH / 2, node.y + NODE_HEIGHT - 12);
+      } else {
+        // Fallback: draw placeholder while image loads
+        ctx.fillStyle = isSelected ? '#003355' : '#1a1a1a';
+        ctx.fillRect(node.x, node.y, NODE_WIDTH, NODE_HEIGHT);
+
+        ctx.strokeStyle = isSelected ? '#ffff00' : '#00ffff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(node.x, node.y, NODE_WIDTH, NODE_HEIGHT);
+
+        ctx.fillStyle = '#666';
+        ctx.font = '14px "Courier New"';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Loading...', node.x + NODE_WIDTH / 2, node.y + NODE_HEIGHT / 2 - 10);
+        ctx.fillText(node.sceneName, node.x + NODE_WIDTH / 2, node.y + NODE_HEIGHT / 2 + 10);
+      }
+
+      // Exit count badge
+      if (node.exits.length > 0) {
+        ctx.fillStyle = '#ff00ff';
+        ctx.fillRect(node.x + NODE_WIDTH - 35, node.y + 5, 30, 22);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(node.x + NODE_WIDTH - 35, node.y + 5, 30, 22);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 14px "Courier New"';
+        ctx.textAlign = 'center';
+        ctx.fillText(node.exits.length.toString(), node.x + NODE_WIDTH - 20, node.y + 16);
+      }
+    }
+
+    function drawConnection(fromNode, toNode) {
+      const fromX = fromNode.x + NODE_WIDTH / 2;
+      const fromY = fromNode.y + NODE_HEIGHT / 2;
+      const toX = toNode.x + NODE_WIDTH / 2;
+      const toY = toNode.y + NODE_HEIGHT / 2;
+
+      // Draw line
+      ctx.strokeStyle = '#ff00ff';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.lineTo(toX, toY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw arrow
+      const angle = Math.atan2(toY - fromY, toX - fromX);
+      const arrowSize = 10;
+      ctx.fillStyle = '#ff00ff';
+      ctx.beginPath();
+      ctx.moveTo(toX, toY);
+      ctx.lineTo(
+        toX - arrowSize * Math.cos(angle - Math.PI / 6),
+        toY - arrowSize * Math.sin(angle - Math.PI / 6)
+      );
+      ctx.lineTo(
+        toX - arrowSize * Math.cos(angle + Math.PI / 6),
+        toY - arrowSize * Math.sin(angle + Math.PI / 6)
+      );
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Properties panel
+    function showSceneProperties() {
+      document.getElementById('no-selection').style.display = 'none';
+      document.getElementById('scene-properties').style.display = 'block';
+      document.getElementById('connection-properties').style.display = 'none';
+
+      if (!selectedNode) return;
+
+      document.getElementById('prop-scene-name').value = selectedNode.sceneName;
+      document.getElementById('prop-scene-x').value = Math.round(selectedNode.x);
+      document.getElementById('prop-scene-y').value = Math.round(selectedNode.y);
+
+      // Show exits
+      const exitsEl = document.getElementById('scene-exits');
+      exitsEl.innerHTML = '';
+
+      if (selectedNode.exits.length === 0) {
+        exitsEl.innerHTML = '<div class="info-box">No exits configured</div>';
+      } else {
+        selectedNode.exits.forEach((exit, index) => {
+          const targetNode = world.nodes.find(n => n.sceneId === exit.targetSceneId);
+          const div = document.createElement('div');
+          div.className = 'connection-item';
+          div.innerHTML = `
+            <div class="from-to">→ ${targetNode ? targetNode.sceneName : 'Unknown'}</div>
+            <div class="exit-entry">Exit: (${exit.exitX}, ${exit.exitY}) → Entry: (${exit.entryX}, ${exit.entryY})</div>
+            <button onclick="editExit(${index})" style="width: 100%; padding: 5px; margin-top: 5px; font-size: 11px;">Edit</button>
+          `;
+          exitsEl.appendChild(div);
+        });
+      }
+    }
+
+    function hideProperties() {
+      document.getElementById('no-selection').style.display = 'block';
+      document.getElementById('scene-properties').style.display = 'none';
+      document.getElementById('connection-properties').style.display = 'none';
+    }
+
+    window.updateScenePosition = () => {
+      if (!selectedNode) return;
+      selectedNode.x = parseInt(document.getElementById('prop-scene-x').value);
+      selectedNode.y = parseInt(document.getElementById('prop-scene-y').value);
+      render();
+      showNotification('Position updated', 'success');
+    };
+
+    window.addExit = () => {
+      if (!selectedNode) return;
+
+      // Show available scenes (except self)
+      const otherScenes = world.nodes.filter(n => n.id !== selectedNode.id);
+
+      if (otherScenes.length === 0) {
+        showNotification('Add more scenes to create connections', 'warning');
+        return;
+      }
+
+      // Simple prompt for now - we'll enhance this
+      const targetSceneId = otherScenes[0].sceneId;
+
+      selectedNode.exits.push({
+        targetSceneId: targetSceneId,
+        exitX: 100,
+        exitY: 100,
+        entryX: 100,
+        entryY: 100
+      });
+
+      render();
+      showSceneProperties();
+      showNotification('Exit added! Edit coordinates in the list below', 'success');
+    };
+
+    window.editExit = (index) => {
+      // TODO: Show exit editor modal
+      showNotification('Edit exit coordinates in the connection properties', 'info');
+    };
+
+    window.removeScene = () => {
+      if (!selectedNode) return;
+
+      if (!confirm(`Remove "${selectedNode.sceneName}" from world?`)) return;
+
+      // Remove connections to this scene
+      world.nodes.forEach(node => {
+        node.exits = node.exits.filter(exit => exit.targetSceneId !== selectedNode.sceneId);
+      });
+
+      // Remove node
+      world.nodes = world.nodes.filter(n => n.id !== selectedNode.id);
+
+      selectedNode = null;
+      hideProperties();
+      render();
+      updateStats();
+      showNotification('Scene removed from world', 'success');
+    };
+
+    // World management
+    window.saveWorld = () => {
+      localStorage.setItem('hacker-academy-world', JSON.stringify(world));
+      showNotification('World saved!', 'success');
+      console.log('✓ World saved:', world);
+    };
+
+    window.loadWorld = async () => {
+      const savedWorld = localStorage.getItem('hacker-academy-world');
+      if (savedWorld) {
+        world = JSON.parse(savedWorld);
+
+        // Load images for all nodes
+        const imagePromises = world.nodes.map(async node => {
+          // If node doesn't have imageUrl, try to get it from available scenes
+          if (!node.imageUrl) {
+            const sceneData = availableScenes.find(s => s.id === node.sceneId);
+            if (sceneData) {
+              node.imageUrl = sceneData.data.scene.url;
+            }
+          }
+
+          if (node.imageUrl) {
+            await loadNodeImage(node.sceneId, node.imageUrl);
+          }
+        });
+
+        // Wait for all images to load
+        await Promise.all(imagePromises);
+
+        render();
+        updateStats();
+        showNotification('World loaded!', 'success');
+      } else {
+        showNotification('No saved world found', 'warning');
+      }
+    };
+
+    window.testWorld = () => {
+      // Set first node as starting scene
+      if (world.nodes.length === 0) {
+        showNotification('Add scenes to world first', 'warning');
+        return;
+      }
+
+      saveWorld();
+
+      // Open game with world mode
+      localStorage.setItem('hacker-academy-world-mode', 'true');
+      localStorage.setItem('hacker-academy-start-scene', world.nodes[0].sceneId);
+
+      window.open('/', '_blank');
+      showNotification('Opening game in world mode...', 'info');
+    };
+
+    function updateStats() {
+      const exitCount = world.nodes.reduce((sum, node) => sum + node.exits.length, 0);
+      document.getElementById('node-count').textContent = world.nodes.length;
+      document.getElementById('connection-count').textContent = exitCount;
+    }
+
+    // ============================================
+    // Scene Preview Modal
+    // ============================================
+
+    window.showScenePreview = async () => {
+      if (!selectedNode) return;
+
+      // Find scene data
+      const sceneData = availableScenes.find(s => s.id === selectedNode.sceneId);
+      if (!sceneData) {
+        showNotification('Scene data not found', 'error');
+        return;
+      }
+
+      previewSceneData = sceneData;
+      previewCanvas = document.getElementById('scene-preview-canvas');
+      previewCtx = previewCanvas.getContext('2d');
+
+      // Load scene image
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        previewImage = img;
+        previewCanvas.width = img.width;
+        previewCanvas.height = img.height;
+
+        renderPreview();
+        updatePreviewExitsList();
+
+        document.getElementById('scene-preview-modal').style.display = 'block';
+      };
+
+      img.onerror = () => {
+        showNotification('Failed to load scene image', 'error');
+      };
+
+      // Get scene URL from scene data
+      img.src = sceneData.data.scene.url;
+    };
+
+    window.closeScenePreview = () => {
+      document.getElementById('scene-preview-modal').style.display = 'none';
+      previewImage = null;
+      previewSceneData = null;
+      selectedExitIndex = null;
+
+      // Refresh main properties panel
+      showSceneProperties();
+      render();
+    };
+
+    function renderPreview() {
+      if (!previewImage || !previewCanvas) return;
+
+      // Draw scene image
+      previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+      previewCtx.drawImage(previewImage, 0, 0);
+
+      // Draw exit markers
+      selectedNode.exits.forEach((exit, index) => {
+        // Draw exit point (green)
+        previewCtx.fillStyle = 'rgba(0, 255, 0, 0.5)';
+        previewCtx.strokeStyle = '#00ff00';
+        previewCtx.lineWidth = 2;
+        previewCtx.beginPath();
+        previewCtx.arc(exit.exitX, exit.exitY, 8, 0, Math.PI * 2);
+        previewCtx.fill();
+        previewCtx.stroke();
+
+        // Draw exit label
+        previewCtx.fillStyle = '#ffffff';
+        previewCtx.strokeStyle = '#000000';
+        previewCtx.lineWidth = 3;
+        previewCtx.font = 'bold 12px monospace';
+        previewCtx.textAlign = 'center';
+        previewCtx.strokeText(`Exit ${index + 1}`, exit.exitX, exit.exitY - 15);
+        previewCtx.fillText(`Exit ${index + 1}`, exit.exitX, exit.exitY - 15);
+
+        // Draw entry point (cyan) - we'll show this for the selected exit
+        if (selectedExitIndex === index) {
+          previewCtx.fillStyle = 'rgba(0, 255, 255, 0.5)';
+          previewCtx.strokeStyle = '#00ffff';
+          previewCtx.lineWidth = 2;
+          previewCtx.beginPath();
+          previewCtx.arc(exit.entryX, exit.entryY, 8, 0, Math.PI * 2);
+          previewCtx.fill();
+          previewCtx.stroke();
+
+          // Draw entry label
+          previewCtx.fillStyle = '#ffffff';
+          previewCtx.strokeStyle = '#000000';
+          previewCtx.lineWidth = 3;
+          previewCtx.font = 'bold 12px monospace';
+          previewCtx.textAlign = 'center';
+          previewCtx.strokeText('Entry', exit.entryX, exit.entryY - 15);
+          previewCtx.fillText('Entry', exit.entryX, exit.entryY - 15);
+        }
+      });
+    }
+
+    function updatePreviewExitsList() {
+      const listEl = document.getElementById('preview-exits-list');
+      listEl.innerHTML = '';
+
+      if (selectedNode.exits.length === 0) {
+        listEl.innerHTML = '<div class="info-box">No exits configured. Click "Add New Exit" to create one.</div>';
+        return;
+      }
+
+      selectedNode.exits.forEach((exit, index) => {
+        const targetNode = world.nodes.find(n => n.sceneId === exit.targetSceneId);
+        const otherScenes = world.nodes.filter(n => n.id !== selectedNode.id);
+
+        const div = document.createElement('div');
+        div.style.cssText = `
+          background: ${selectedExitIndex === index ? '#003355' : '#001a33'};
+          border: 2px solid ${selectedExitIndex === index ? '#ffff00' : '#00ffff'};
+          padding: 10px;
+          margin-bottom: 10px;
+          font-size: 11px;
+        `;
+
+        div.innerHTML = `
+          <div style="color: #ffff00; margin-bottom: 8px; font-weight: bold;">Exit ${index + 1}</div>
+
+          <label style="display: block; margin: 5px 0 3px; font-size: 10px;">Target Scene:</label>
+          <select id="exit-target-${index}" style="width: 100%; padding: 5px; margin-bottom: 8px; font-size: 11px;">
+            ${otherScenes.map(scene => `
+              <option value="${scene.sceneId}" ${scene.sceneId === exit.targetSceneId ? 'selected' : ''}>
+                ${scene.sceneName}
+              </option>
+            `).join('')}
+          </select>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 8px;">
+            <div>
+              <label style="display: block; font-size: 10px; margin-bottom: 2px;">Exit X:</label>
+              <input type="number" id="exit-x-${index}" value="${exit.exitX}" style="width: 100%; padding: 4px; font-size: 11px;">
+            </div>
+            <div>
+              <label style="display: block; font-size: 10px; margin-bottom: 2px;">Exit Y:</label>
+              <input type="number" id="exit-y-${index}" value="${exit.exitY}" style="width: 100%; padding: 4px; font-size: 11px;">
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 8px;">
+            <div>
+              <label style="display: block; font-size: 10px; margin-bottom: 2px;">Entry X:</label>
+              <input type="number" id="entry-x-${index}" value="${exit.entryX}" style="width: 100%; padding: 4px; font-size: 11px;">
+            </div>
+            <div>
+              <label style="display: block; font-size: 10px; margin-bottom: 2px;">Entry Y:</label>
+              <input type="number" id="entry-y-${index}" value="${exit.entryY}" style="width: 100%; padding: 4px; font-size: 11px;">
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+            <button onclick="selectExitForEditing(${index})" style="padding: 5px; font-size: 10px; background: ${selectedExitIndex === index ? '#ffff00' : '#00ffff'}; color: #000;">
+              ${selectedExitIndex === index ? '✓ Selected' : 'Select'}
+            </button>
+            <button onclick="deleteExitFromPreview(${index})" style="padding: 5px; font-size: 10px; background: #ff0000;">
+              Delete
+            </button>
+          </div>
+        `;
+
+        // Add event listeners for inputs
+        div.querySelector(`#exit-target-${index}`).addEventListener('change', (e) => {
+          exit.targetSceneId = e.target.value;
+          updatePreviewExitsList();
+          renderPreview();
+        });
+
+        ['exit-x', 'exit-y', 'entry-x', 'entry-y'].forEach(field => {
+          div.querySelector(`#${field}-${index}`).addEventListener('change', (e) => {
+            const value = parseInt(e.target.value) || 0;
+            if (field.startsWith('exit-x')) exit.exitX = value;
+            else if (field.startsWith('exit-y')) exit.exitY = value;
+            else if (field.startsWith('entry-x')) exit.entryX = value;
+            else if (field.startsWith('entry-y')) exit.entryY = value;
+            renderPreview();
+          });
+        });
+
+        listEl.appendChild(div);
+      });
+    }
+
+    window.selectExitForEditing = (index) => {
+      selectedExitIndex = index;
+      updatePreviewExitsList();
+      renderPreview();
+    };
+
+    window.addExitFromPreview = () => {
+      // Get other scenes
+      const otherScenes = world.nodes.filter(n => n.id !== selectedNode.id);
+
+      if (otherScenes.length === 0) {
+        showNotification('Add more scenes to create exits', 'warning');
+        return;
+      }
+
+      // Create new exit with default values
+      const newExit = {
+        targetSceneId: otherScenes[0].sceneId,
+        exitX: 100,
+        exitY: 100,
+        entryX: 100,
+        entryY: 100
+      };
+
+      selectedNode.exits.push(newExit);
+      selectedExitIndex = selectedNode.exits.length - 1;
+
+      updatePreviewExitsList();
+      renderPreview();
+      showNotification('Exit added! Click on scene to set positions', 'success');
+    };
+
+    window.deleteExitFromPreview = (index) => {
+      if (!confirm('Delete this exit?')) return;
+
+      selectedNode.exits.splice(index, 1);
+      selectedExitIndex = null;
+
+      updatePreviewExitsList();
+      renderPreview();
+      showNotification('Exit deleted', 'success');
+    };
+
+    // Canvas click to set exit/entry points
+    document.addEventListener('DOMContentLoaded', () => {
+      const previewCanvasEl = document.getElementById('scene-preview-canvas');
+      if (previewCanvasEl) {
+        previewCanvasEl.addEventListener('click', (e) => {
+          if (!previewImage || selectedExitIndex === null) {
+            if (selectedExitIndex === null && selectedNode.exits.length > 0) {
+              showNotification('Select an exit from the list to edit its position', 'info');
+            }
+            return;
+          }
+
+          const rect = previewCanvasEl.getBoundingClientRect();
+          const x = Math.floor(e.clientX - rect.left);
+          const y = Math.floor(e.clientY - rect.top);
+
+          const mode = document.getElementById('preview-mode').value;
+          const exit = selectedNode.exits[selectedExitIndex];
+
+          if (mode === 'exit') {
+            exit.exitX = x;
+            exit.exitY = y;
+            showNotification(`Exit point set to (${x}, ${y})`, 'success', 1500);
+          } else {
+            exit.entryX = x;
+            exit.entryY = y;
+            showNotification(`Entry point set to (${x}, ${y})`, 'success', 1500);
+          }
+
+          updatePreviewExitsList();
+          renderPreview();
+        });
+      }
+    });
+
+    console.log('✓ World Builder ready');
+  </script>
+</body>
+</html>

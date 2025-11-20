@@ -11,17 +11,23 @@ import QuestManager from '../systems/QuestManager.js';
 import HUD from '../ui/HUD.js';
 import QuestUI from '../ui/QuestUI.js';
 import AdminPanel from '../ui/AdminPanel.js';
+import DebugPanel from '../ui/DebugPanel.js';
+import CharacterMenu from '../ui/CharacterMenu.js';
+import InteractionBubble from '../ui/InteractionBubble.js';
 import CyberpunkNotification from '../ui/CyberpunkNotification.js';
 import TrustIndicator from '../ui/TrustIndicator.js';
+import TerminalOverlay from '../ui/TerminalOverlay.js';
 import { TileExtractor } from '../systems/TileExtractor.js';
 import { TilesetRegistry } from '../systems/TilesetRegistry.js';
 import { ChunkManager } from '../systems/ChunkManager.js';
 import SceneLoader from '../systems/SceneLoader.js';
+import StoryManager from '../systems/StoryManager.js';
 
 export default class GameScene extends Phaser.Scene {
     constructor() {
         super({ key: 'GameScene' });
         this.player = null;
+        this.storyManager = new StoryManager();
         this.cursors = null;
         this.keys = null;
         this.npcs = [];
@@ -35,9 +41,14 @@ export default class GameScene extends Phaser.Scene {
         this.hud = null;
         this.questUI = null;
         this.adminPanel = null;
+        this.debugPanel = null;
+        this.characterMenu = null;
         this.notifications = null;
         this.trustIndicator = null;
         this.nearbyNPC = null;
+        this.terminals = [];
+        this.nearbyTerminal = null;
+        this.terminalOverlay = null;
 
         // Procedural map generation
         this.tileExtractor = null;
@@ -99,8 +110,84 @@ export default class GameScene extends Phaser.Scene {
     }
 
     async create() {
-        // Create animations
-        this.assetManager.createPlayerAnimations();
+        // Check for story to load
+        const currentStoryId = localStorage.getItem('hacker-academy-current-story');
+        let loadedFromStory = false;
+
+        if (currentStoryId) {
+            const story = this.storyManager.loadStoryForPlay(currentStoryId);
+            if (story) {
+                console.log('🎬 Loading story:', story.name);
+                loadedFromStory = await this.loadStoryMode(story);
+            }
+        }
+
+        // Fallback to legacy scene loading if no story
+        if (!loadedFromStory) {
+            await this.loadLegacySceneMode();
+        }
+    }
+
+    async loadStoryMode(story) {
+        // Load player character's animations
+        if (story.playerCharacter?.characterId) {
+            await this.loadCustomPlayerCharacter(story.playerCharacter);
+        } else {
+            this.assetManager.createPlayerAnimations();
+        }
+
+        this.assetManager.createNPCAnimations();
+
+        // Create player
+        this.createPlayer();
+
+        // Create all game systems
+        this.createGameSystems();
+
+        // Create debug panel and menu icons
+        this.createDebugPanel();
+        this.createCharacterMenuIcon();
+
+        // Setup camera
+        this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+        this.cameras.main.setZoom(2.5);
+
+        // Load first scene from story
+        this.sceneLoader = new SceneLoader(this, this.storyManager);
+        const currentScene = this.storyManager.getCurrentScene();
+
+        if (!currentScene) {
+            console.error('No current scene in story');
+            return false;
+        }
+
+        const result = await this.sceneLoader.loadStoryScene(currentScene);
+
+        if (result && result.success) {
+            this.player.setPosition(result.spawnPoint.x, result.spawnPoint.y);
+            this.player.setScale(0.6);
+            this.sceneLoader.addPlayerCollision(this.player);
+
+            this.notifications.show(`Playing: ${story.name}`, 3000, 'success');
+            return true;
+        }
+
+        return false;
+    }
+
+    async loadLegacySceneMode() {
+        // Check for configured default player character
+        const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
+        const defaultPlayer = settings.defaultPlayerCharacter;
+
+        if (defaultPlayer?.characterId) {
+            console.log('🎮 Using configured default player:', defaultPlayer.characterName);
+            await this.loadCustomPlayerCharacter(defaultPlayer);
+        } else {
+            // Use built-in default animations
+            this.assetManager.createPlayerAnimations();
+        }
+
         this.assetManager.createNPCAnimations();
 
         // Always use scenes - check for test scene or last saved scene
@@ -151,6 +238,7 @@ export default class GameScene extends Phaser.Scene {
         this.hud = new HUD(this);
         this.questUI = new QuestUI(this, this.questManager);
         this.adminPanel = new AdminPanel(this, this.conversationManager, this.questManager);
+        // DebugPanel created in createDebugPanel() with gear icon
         this.trustIndicator = new TrustIndicator(this);
         this.trustIndicator.create();
 
@@ -174,6 +262,10 @@ export default class GameScene extends Phaser.Scene {
         this.interactionPrompt.setScrollFactor(0);
         this.interactionPrompt.setDepth(100);
         this.interactionPrompt.setVisible(false);
+
+        // Create debug panel and menu icons
+        this.createDebugPanel();
+        this.createCharacterMenuIcon();
 
         // Setup camera - zoom in more to see details
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
@@ -203,9 +295,9 @@ export default class GameScene extends Phaser.Scene {
                 console.log('✓ Player spawned at:', sceneResult.spawnPoint);
             }
 
-            // Scale player up for scene mode
-            this.player.setScale(2.5);
-            console.log('✓ Player scaled 2.5x for scene mode');
+            // Scale player to match scene characters
+            this.player.setScale(0.6);
+            console.log('✓ Player scaled 0.6x for scene mode');
 
             this.sceneLoader.addPlayerCollision(this.player);
 
@@ -562,6 +654,112 @@ export default class GameScene extends Phaser.Scene {
         this.interactionPrompt.setVisible(false);
     }
 
+    createDebugPanel() {
+        // Create the debug panel UI
+        this.debugPanel = new DebugPanel(this);
+
+        const screenWidth = this.cameras.main.width;
+        const screenHeight = this.cameras.main.height;
+
+        // === DEBUG GEAR ICON (bottom-right) ===
+        const debugIconSize = 40;
+        const debugX = screenWidth - 60;
+        const debugY = screenHeight - 60;
+
+        // Background circle
+        this.debugBtnBg = this.add.circle(debugX, debugY, debugIconSize / 2, 0x1a1a2e, 0.9);
+        this.debugBtnBg.setStrokeStyle(3, 0x00ffff);
+        this.debugBtnBg.setScrollFactor(0);
+        this.debugBtnBg.setDepth(10000);
+        this.debugBtnBg.setInteractive({ useHandCursor: true });
+
+        // Gear icon
+        this.debugBtn = this.add.text(debugX, debugY, '⚙️', {
+            font: '28px monospace'
+        });
+        this.debugBtn.setOrigin(0.5);
+        this.debugBtn.setScrollFactor(0);
+        this.debugBtn.setDepth(10001);
+
+        // Click handlers
+        this.debugBtnBg.on('pointerdown', () => {
+            this.debugPanel.toggle();
+        });
+
+        this.debugBtnBg.on('pointerover', () => {
+            this.debugBtnBg.setFillStyle(0x2a2a3e);
+            this.debugBtnBg.setStrokeStyle(3, 0x00ff00);
+            this.debugBtn.setScale(1.2);
+        });
+
+        this.debugBtnBg.on('pointerout', () => {
+            this.debugBtnBg.setFillStyle(0x1a1a2e);
+            this.debugBtnBg.setStrokeStyle(3, 0x00ffff);
+            this.debugBtn.setScale(1);
+        });
+
+        console.log(`✓ Debug gear icon created at (${debugX}, ${debugY})`);
+    }
+
+    createCharacterMenuIcon() {
+        const screenWidth = this.cameras.main.width;
+        const screenHeight = this.cameras.main.height;
+
+        // === CHARACTER MENU ICON (bottom-left) ===
+        const charIconSize = 40;
+        const charX = 60;
+        const charY = screenHeight - 60;
+
+        // Background circle
+        this.charMenuBtnBg = this.add.circle(charX, charY, charIconSize / 2, 0x1a1a2e, 0.9);
+        this.charMenuBtnBg.setStrokeStyle(3, 0xff00ff);
+        this.charMenuBtnBg.setScrollFactor(0);
+        this.charMenuBtnBg.setDepth(10000);
+        this.charMenuBtnBg.setInteractive({ useHandCursor: true });
+
+        // Character icon
+        this.charMenuBtn = this.add.text(charX, charY, '👤', {
+            font: '28px monospace'
+        });
+        this.charMenuBtn.setOrigin(0.5);
+        this.charMenuBtn.setScrollFactor(0);
+        this.charMenuBtn.setDepth(10001);
+
+        // Label below
+        this.charMenuLabel = this.add.text(charX, charY + 35, 'CHARACTER', {
+            font: 'bold 10px monospace',
+            fill: '#ff00ff',
+            stroke: '#000000',
+            strokeThickness: 2
+        });
+        this.charMenuLabel.setOrigin(0.5);
+        this.charMenuLabel.setScrollFactor(0);
+        this.charMenuLabel.setDepth(10001);
+
+        // Click handlers
+        this.charMenuBtnBg.on('pointerdown', () => {
+            if (this.characterMenu) {
+                this.characterMenu.toggle();
+            }
+        });
+
+        this.charMenuBtnBg.on('pointerover', () => {
+            this.charMenuBtnBg.setFillStyle(0x2a2a3e);
+            this.charMenuBtnBg.setStrokeStyle(3, 0x00ff00);
+            this.charMenuBtn.setScale(1.2);
+            this.charMenuLabel.setStyle({ fill: '#00ff00' });
+        });
+
+        this.charMenuBtnBg.on('pointerout', () => {
+            this.charMenuBtnBg.setFillStyle(0x1a1a2e);
+            this.charMenuBtnBg.setStrokeStyle(3, 0xff00ff);
+            this.charMenuBtn.setScale(1);
+            this.charMenuLabel.setStyle({ fill: '#ff00ff' });
+        });
+
+        console.log(`✓ Character menu icon created at (${charX}, ${charY})`);
+    }
+
     setupControls() {
         // Arrow keys
         this.cursors = this.input.keyboard.createCursorKeys();
@@ -575,31 +773,13 @@ export default class GameScene extends Phaser.Scene {
             space: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
             e: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E),
             enter: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER),
-            shift: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT),
-            m: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.M),
-            n: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.N)
+            shift: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT)
         };
 
         // Handle interaction keys
         this.keys.space.on('down', () => this.handleInteraction());
         this.keys.e.on('down', () => this.handleInteraction());
         this.keys.enter.on('down', () => this.handleInteraction());
-
-        // Debug toggle (M key) - shows collision overlay
-        this.keys.m.on('down', () => {
-            if (this.sceneLoader) {
-                const debugOn = this.sceneLoader.toggleDebug();
-                this.hud.setStatus(debugOn ? 'Collision Debug: ON (M to hide)' : 'Collision Debug: OFF', debugOn ? '#00ff00' : '#888');
-            }
-        });
-
-        // Contour debug toggle (N key) - shows polygon tracing visualization
-        this.keys.n.on('down', () => {
-            if (this.sceneLoader) {
-                const contoursOn = this.sceneLoader.toggleContours();
-                this.hud.setStatus(contoursOn ? 'Contour Viz: ON (N to hide)' : 'Contour Viz: OFF', contoursOn ? '#00ffff' : '#888');
-            }
-        });
     }
 
     handleInteraction() {
@@ -610,11 +790,37 @@ export default class GameScene extends Phaser.Scene {
             if (this.dialogueBox.isActive()) {
                 this.dialogueBox.speedUp();
             }
+        } else if (this.nearbyTerminal) {
+            // Open terminal overlay
+            this.openTerminal(this.nearbyTerminal);
         } else if (this.nearbyNPC) {
             // Start new conversation
             // Stop player animation when entering conversation
             this.player.anims.stop();
             this.conversationManager.startConversation(this.nearbyNPC);
+        }
+    }
+
+    openTerminal(terminalData) {
+        console.log('Opening terminal:', terminalData.name);
+
+        // Create terminal overlay if it doesn't exist
+        if (!this.terminalOverlay) {
+            this.terminalOverlay = new TerminalOverlay(this);
+        }
+
+        // Open the terminal
+        this.terminalOverlay.open(terminalData);
+
+        // Hide interaction prompt
+        if (this.interactionPrompt) {
+            this.interactionPrompt.setVisible(false);
+        }
+    }
+
+    closeTerminal() {
+        if (this.terminalOverlay) {
+            this.terminalOverlay.close();
         }
     }
 
@@ -634,13 +840,46 @@ export default class GameScene extends Phaser.Scene {
             this.sceneLoader.updateCharacters(time, delta);
         }
 
-        // Check for nearby NPCs
+        // Update interaction bubble position
+        if (this.interactionBubble) {
+            this.interactionBubble.update();
+        }
+
+        // Check for nearby NPCs and terminals
+        this.checkTerminalProximity();
         this.checkNPCProximity();
+    }
+
+    checkTerminalProximity() {
+        // Safety check
+        if (!this.interactionPrompt) return;
+
+        const interactionDistance = 60;
+        this.nearbyTerminal = null;
+
+        for (let terminal of this.terminals) {
+            const distance = Phaser.Math.Distance.Between(
+                this.player.x, this.player.y,
+                terminal.x, terminal.y
+            );
+
+            if (distance < interactionDistance) {
+                this.nearbyTerminal = terminal;
+                this.interactionPrompt.setText(`[E] Access ${terminal.name || 'Terminal'}`);
+                this.interactionPrompt.setVisible(true);
+                return;
+            }
+        }
+
+        // Don't hide prompt here - let checkNPCProximity handle it
     }
 
     checkNPCProximity() {
         // Safety check
-        if (!this.interactionPrompt) return;
+        if (!this.interactionBubble) return;
+
+        // If already showing terminal prompt, don't override it
+        if (this.nearbyTerminal) return;
 
         const interactionDistance = 80;
         this.nearbyNPC = null;
@@ -653,13 +892,26 @@ export default class GameScene extends Phaser.Scene {
 
             if (distance < interactionDistance) {
                 this.nearbyNPC = npc;
-                this.interactionPrompt.setText(`[SPACE] Talk to ${npc.npcName || 'NPC'}`);
-                this.interactionPrompt.setVisible(true);
+
+                // Show bubble above NPC
+                this.interactionBubble.show(npc, 'Talk', '💬');
+
+                // Also show text prompt at bottom
+                if (this.interactionPrompt) {
+                    this.interactionPrompt.setText(`[SPACE] Talk to ${npc.npcName || 'NPC'}`);
+                    this.interactionPrompt.setVisible(true);
+                }
+
                 return;
             }
         }
 
-        this.interactionPrompt.setVisible(false);
+        // No nearby NPC - hide bubble
+        this.interactionBubble.hide();
+
+        if (this.interactionPrompt) {
+            this.interactionPrompt.setVisible(false);
+        }
     }
 
     handlePlayerMovement() {
@@ -791,5 +1043,122 @@ export default class GameScene extends Phaser.Scene {
                 }
             }
         });
+    }
+
+    createGameSystems() {
+        // Create quest system
+        this.questManager = new QuestManager(this);
+
+        // Create dialogue system
+        this.dialogueBox = new DialogueBox(this);
+        this.textInput = new TextInput(this, 0, 0);
+        this.conversationHistoryUI = new ConversationHistoryUI(this);
+        this.conversationManager = new ConversationManager(
+            this,
+            this.dialogueBox,
+            this.textInput,
+            this.conversationHistoryUI,
+            this.questManager
+        );
+
+        // Create UI panels
+        this.hud = new HUD(this);
+        this.questUI = new QuestUI(this, this.questManager);
+        this.adminPanel = new AdminPanel(this, this.conversationManager, this.questManager);
+        this.characterMenu = new CharacterMenu(this, this.questManager);
+        this.interactionBubble = new InteractionBubble(this);
+        this.trustIndicator = new TrustIndicator(this);
+        this.trustIndicator.create();
+
+        // Setup controls
+        this.setupControls();
+
+        // Create interaction prompt
+        this.interactionPrompt = this.add.text(
+            this.cameras.main.width / 2,
+            this.cameras.main.height - 200,
+            '',
+            {
+                font: 'bold 14px monospace',
+                fill: '#00ffff',
+                stroke: '#000000',
+                strokeThickness: 3,
+                align: 'center'
+            }
+        );
+        this.interactionPrompt.setOrigin(0.5);
+        this.interactionPrompt.setScrollFactor(0);
+        this.interactionPrompt.setDepth(100);
+        this.interactionPrompt.setVisible(false);
+    }
+
+    async loadCustomPlayerCharacter(playerCharConfig) {
+        const characterId = playerCharConfig.characterId;
+        const frameCount = playerCharConfig.frameCount || 8;
+
+        console.log(`🎭 Loading custom player character: ${characterId}`);
+
+        // Load frames for all 4 directions
+        const directions = ['down', 'up', 'left', 'right'];
+
+        for (const dir of directions) {
+            // Load all frame images for this direction
+            for (let i = 1; i <= frameCount; i++) {
+                const frameKey = `player-walk-${this.mapDirection(dir)}-${i - 1}`;
+                const framePath = `/assets/characters/${characterId}/frames/${dir}/frame_${i.toString().padStart(4, '0')}_transparent.png`;
+
+                if (!this.textures.exists(frameKey)) {
+                    this.load.image(frameKey, framePath);
+                }
+            }
+        }
+
+        // Start load if needed
+        if (!this.load.isLoading() && this.load.totalToLoad > 0) {
+            await new Promise(resolve => {
+                this.load.once('complete', resolve);
+                this.load.start();
+            });
+        }
+
+        // Create animations for each direction
+        const directionMap = {
+            'down': 'south',
+            'up': 'north',
+            'left': 'west',
+            'right': 'east'
+        };
+
+        for (const [dir, gamedir] of Object.entries(directionMap)) {
+            const animKey = `player-walk-${gamedir}`;
+
+            if (!this.anims.exists(animKey)) {
+                const frames = [];
+                for (let i = 0; i < frameCount; i++) {
+                    frames.push({ key: `player-walk-${gamedir}-${i}` });
+                }
+
+                this.anims.create({
+                    key: animKey,
+                    frames: frames,
+                    frameRate: 8,
+                    repeat: -1
+                });
+
+                console.log(`  ✓ Created player animation: ${animKey}`);
+            }
+        }
+
+        console.log('✓ Custom player character loaded');
+    }
+
+    mapDirection(dir) {
+        const map = {
+            'down': 'south',
+            'up': 'north',
+            'left': 'west',
+            'right': 'east'
+        };
+        return map[dir] || dir;
     }
 }

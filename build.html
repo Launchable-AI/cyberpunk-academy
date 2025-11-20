@@ -189,14 +189,17 @@
             <div class="nav-item" onclick="loadTool('character-creator')">
                 <span class="nav-icon">🎨</span> Characters
             </div>
-            <div class="nav-item" onclick="loadTool('story-editor')">
+            <div class="nav-item" onclick="loadTool('stories')">
                 <span class="nav-icon">📖</span> Stories
             </div>
             <div class="nav-item" onclick="loadTool('asset-browser')">
                 <span class="nav-icon">🖼️</span> Assets
             </div>
-            <div class="nav-item" onclick="loadTool('prompt-manager')">
-                <span class="nav-icon">⚙️</span> Prompts
+            <div class="nav-item" onclick="loadTool('world-builder')">
+                <span class="nav-icon">🌍</span> World
+            </div>
+            <div class="nav-item" onclick="loadTool('settings')">
+                <span class="nav-icon">⚙️</span> Settings
             </div>
 
             <div style="margin-top: auto; padding-top: 20px; border-top: 1px solid #333;">
@@ -230,10 +233,10 @@
                         <p>Generate animated character sprites from text descriptions. AI-powered creation pipeline.</p>
                     </div>
 
-                    <div class="tool-card" onclick="loadTool('story-editor')">
+                    <div class="tool-card" onclick="loadTool('stories')">
                         <div class="tool-icon">📖</div>
                         <h3>Stories</h3>
-                        <p>Edit NPC prompts, quest logic, and dialogue systems. Manage narrative content.</p>
+                        <p>Play and manage story scenarios. Each story bundles characters, scenes, and quests into a complete experience.</p>
                     </div>
                 </div>
             </div>
@@ -269,10 +272,14 @@
                 'map-editor': 'map-editor.html',
                 'scene-generator': 'scene-generator.html',
                 'character-creator': 'character-creator.html',
+                'story-builder': 'story-builder.html',
+                'stories': 'stories.html',
                 'story-editor': 'story-editor.html',
                 'map-selector': 'map-selector.html',
                 'asset-browser': 'asset-browser.html',
-                'prompt-manager': 'prompt-manager.html'
+                'world-builder': 'world-builder.html',
+                'settings': 'settings.html',
+                'prompt-manager': 'settings.html'  // Redirect to settings
             };
 
             const url = urls[toolName];
@@ -304,10 +311,14 @@
             const toolMap = {
                 'scene-generator': 1,
                 'character-creator': 2,
+                'stories': 3,
+                'story-builder': 3,
                 'story-editor': 3,
                 'asset-browser': 4,
-                'map-editor': 5,
-                'map-selector': 6
+                'world-builder': 5,
+                'prompt-manager': 6,
+                'map-editor': 7,
+                'map-selector': 8
             };
 
             if (toolMap[toolName] !== undefined) {

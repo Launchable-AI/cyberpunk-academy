@@ -73,35 +73,6 @@ export default class NeonEffects {
         return graphics;
     }
 
-    /**
-     * Create holographic scan lines effect
-     */
-    static createScanLines(scene) {
-        const scanLines = scene.add.graphics();
-        const width = scene.cameras.main.width;
-        const height = scene.cameras.main.height;
-
-        // Draw horizontal scan lines
-        scanLines.lineStyle(1, 0x00ffff, 0.1);
-        for (let y = 0; y < height; y += 4) {
-            scanLines.lineBetween(0, y, width, y);
-        }
-
-        scanLines.setScrollFactor(0);
-        scanLines.setDepth(999);
-        scanLines.setBlendMode(Phaser.BlendModes.ADD);
-
-        // Subtle animation
-        scene.tweens.add({
-            targets: scanLines,
-            alpha: { from: 0.05, to: 0.15 },
-            duration: 1000,
-            yoyo: true,
-            repeat: -1
-        });
-
-        return scanLines;
-    }
 
     /**
      * Create atmospheric fog/mist

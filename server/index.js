@@ -35,7 +35,7 @@ app.use(express.json({ limit: '50mb' }));  // Increase limit for base64 images
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Serve generated scenes
-app.use('/scenes', express.static(path.join(__dirname, '../public/scenes')));
+app.use('/assets/scenes', express.static(path.join(__dirname, '../public/assets/scenes')));
 
 // Serve character assets (for resume with file paths)
 app.use('/character-assets', express.static(path.join(__dirname, '../public/assets/characters')));
@@ -502,7 +502,7 @@ app.post('/api/generate-scene', async (req, res) => {
         console.log('✓ Replicate URL:', replicateUrl);
 
         // Download and save locally (Replicate URLs expire!)
-        const scenesDir = path.join(__dirname, '../public/scenes');
+        const scenesDir = path.join(__dirname, '../public/assets/scenes');
         if (!fs.existsSync(scenesDir)) {
             fs.mkdirSync(scenesDir, { recursive: true });
         }
@@ -516,7 +516,7 @@ app.post('/api/generate-scene', async (req, res) => {
         const imageBuffer = await imageResponse.arrayBuffer();
         fs.writeFileSync(sceneFilepath, Buffer.from(imageBuffer));
 
-        const sceneUrl = `/scenes/${sceneFilename}`;
+        const sceneUrl = `/assets/scenes/${sceneFilename}`;
         console.log('✓ Scene saved:', sceneUrl);
 
         // Generate walkability mask with SAM
@@ -542,7 +542,7 @@ app.post('/api/generate-scene', async (req, res) => {
         const maskBuffer = await maskResponse.arrayBuffer();
         fs.writeFileSync(maskFilepath, Buffer.from(maskBuffer));
 
-        const maskUrl = `/scenes/${maskFilename}`;
+        const maskUrl = `/assets/scenes/${maskFilename}`;
         console.log('✓ Mask saved:', maskUrl);
 
         return res.json({
@@ -822,7 +822,7 @@ app.post('/api/regenerate-mask', async (req, res) => {
         console.log('✓ Mask generated');
 
         // Download and save mask
-        const scenesDir = path.join(__dirname, '../public/scenes');
+        const scenesDir = path.join(__dirname, '../public/assets/scenes');
         const timestamp = Date.now();
         const maskFilename = `mask_${timestamp}.png`;
         const maskFilepath = path.join(scenesDir, maskFilename);
@@ -831,7 +831,7 @@ app.post('/api/regenerate-mask', async (req, res) => {
         const maskBuffer = await maskResponse.arrayBuffer();
         fs.writeFileSync(maskFilepath, Buffer.from(maskBuffer));
 
-        const maskUrl = `/scenes/${maskFilename}`;
+        const maskUrl = `/assets/scenes/${maskFilename}`;
         console.log('✓ Mask saved:', maskUrl);
 
         return res.json({ maskUrl });
@@ -889,7 +889,7 @@ app.post('/api/inpaint-scene', async (req, res) => {
         console.log('   Result URL:', inpaintedUrl);
 
         // Download and save locally (Replicate URLs expire!)
-        const scenesDir = path.join(__dirname, '../public/scenes');
+        const scenesDir = path.join(__dirname, '../public/assets/scenes');
         if (!fs.existsSync(scenesDir)) {
             fs.mkdirSync(scenesDir, { recursive: true });
         }
@@ -902,7 +902,7 @@ app.post('/api/inpaint-scene', async (req, res) => {
         const imageBuffer = await imageResponse.arrayBuffer();
         fs.writeFileSync(filepath, Buffer.from(imageBuffer));
 
-        const localUrl = `/scenes/${filename}`;
+        const localUrl = `/assets/scenes/${filename}`;
         console.log('✓ Inpainted image saved:', localUrl);
 
         return res.json({
@@ -1009,6 +1009,53 @@ Return ONLY JSON with ${gridRows} rows of ${gridCols} booleans each:
 
     } catch (error) {
         console.error('Walkability analysis error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
+ * Flip pose horizontally
+ */
+app.post('/api/flip-pose', async (req, res) => {
+    const { characterId, direction } = req.body;
+
+    if (!characterId || !direction) {
+        return res.status(400).json({ error: 'characterId and direction required' });
+    }
+
+    try {
+        const sharp = (await import('sharp')).default;
+        const posePath = path.join(
+            process.cwd(),
+            'public/assets/characters',
+            characterId,
+            'poses',
+            `${direction}.png`
+        );
+
+        if (!fs.existsSync(posePath)) {
+            return res.status(404).json({ error: 'Pose not found' });
+        }
+
+        console.log(`↔️ Flipping ${direction} pose...`);
+
+        // Read, flip horizontally, and save back
+        await sharp(posePath)
+            .flop() // Horizontal flip
+            .toFile(posePath + '.tmp');
+
+        // Replace original with flipped version
+        fs.renameSync(posePath + '.tmp', posePath);
+
+        console.log(`✓ ${direction} pose flipped and saved`);
+
+        return res.json({
+            success: true,
+            poseUrl: `/character-assets/${characterId}/poses/${direction}.png`
+        });
+
+    } catch (error) {
+        console.error('Flip pose error:', error);
         return res.status(500).json({ error: error.message });
     }
 });

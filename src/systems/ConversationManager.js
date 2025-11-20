@@ -170,6 +170,11 @@ export default class ConversationManager {
     async handlePlayerInput(userInput) {
         console.log('Player said:', userInput);
 
+        // Check victory condition
+        if (this.checkVictoryCondition(userInput)) {
+            return; // Victory handler takes over
+        }
+
         this.textInput.hide();
         this.turnCount++;
 
@@ -448,8 +453,25 @@ export default class ConversationManager {
 
         const characterName = npc.npcName || 'Stranger';
 
-        // Check if character has custom personality data
-        if (npc.characterData && npc.characterData.personality) {
+        // Check if this is a story NPC with full personality data
+        if (npc.storyNPCData && npc.storyNPCData.personality) {
+            // Use story NPC personality (from auto-generation or manual)
+            const personality = npc.storyNPCData.personality;
+            this.currentCharacterData = {
+                name: characterName,
+                portrait: null, // Will be set below
+                personality: personality.description || personality.type,
+                systemPrompt: personality.systemPrompt,
+                knowledge: personality.knowledge || [],
+                secrets: personality.secrets || [],
+                greetings: [
+                    `Hey there. I'm ${characterName}.`,
+                    `Hello. What can I help you with?`,
+                    `Greetings. Nice to meet you.`
+                ],
+                traits: []
+            };
+        } else if (npc.characterData && npc.characterData.personality) {
             // Use saved personality profile
             this.currentCharacterData = {
                 name: characterName,
@@ -515,6 +537,140 @@ export default class ConversationManager {
             this.currentCharacterData.portrait,
             () => this.playerTurn()
         );
+    }
+
+    /**
+     * Check victory condition
+     */
+    checkVictoryCondition(userInput) {
+        // Get story from scene
+        const story = this.scene.storyManager?.currentStory;
+        if (!story || !story.victoryCondition?.enabled) {
+            return false;
+        }
+
+        const vc = story.victoryCondition;
+        const phrase = vc.requiredPhrase;
+
+        if (!phrase) return false;
+
+        // Check if input matches victory phrase
+        let matches = false;
+        const inputLower = vc.caseSensitive ? userInput : userInput.toLowerCase();
+        const phraseLower = vc.caseSensitive ? phrase : phrase.toLowerCase();
+
+        switch (vc.matchType) {
+            case 'exact':
+                matches = inputLower === phraseLower;
+                break;
+            case 'contains':
+                matches = inputLower.includes(phraseLower);
+                break;
+            case 'keywords':
+                const keywords = phraseLower.split(/\s+/);
+                matches = keywords.some(keyword => inputLower.includes(keyword));
+                break;
+        }
+
+        if (matches) {
+            this.triggerVictory(vc);
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Trigger victory state
+     */
+    triggerVictory(victoryCondition) {
+        console.log('🎉 VICTORY CONDITION MET!');
+
+        // End conversation
+        this.textInput.hide();
+        this.conversationActive = false;
+
+        // Show victory message
+        const message = victoryCondition.victoryMessage || 'You solved the mystery!';
+
+        this.dialogueBox.show(
+            message,
+            this.currentCharacterData?.name || 'Unknown',
+            this.currentCharacterData?.portrait || 'player-walk-south-0',
+            () => {
+                // After victory message, show victory screen
+                this.showVictoryScreen();
+            }
+        );
+    }
+
+    /**
+     * Show victory screen
+     */
+    showVictoryScreen() {
+        console.log('Showing victory screen');
+
+        // Create victory overlay
+        const victoryOverlay = this.scene.add.rectangle(
+            this.scene.cameras.main.width / 2,
+            this.scene.cameras.main.height / 2,
+            this.scene.cameras.main.width,
+            this.scene.cameras.main.height,
+            0x000000,
+            0.9
+        );
+        victoryOverlay.setScrollFactor(0);
+        victoryOverlay.setDepth(10000);
+
+        // Victory text
+        const victoryText = this.scene.add.text(
+            this.scene.cameras.main.width / 2,
+            this.scene.cameras.main.height / 2,
+            '🎉 MYSTERY SOLVED! 🎉\n\nYou discovered the truth!',
+            {
+                font: 'bold 32px monospace',
+                fill: '#00ff00',
+                stroke: '#000000',
+                strokeThickness: 6,
+                align: 'center'
+            }
+        );
+        victoryText.setOrigin(0.5);
+        victoryText.setScrollFactor(0);
+        victoryText.setDepth(10001);
+
+        // Pulsing animation
+        this.scene.tweens.add({
+            targets: victoryText,
+            scale: 1.1,
+            duration: 1000,
+            yoyo: true,
+            repeat: -1
+        });
+
+        // Return to menu button
+        const menuButton = this.scene.add.text(
+            this.scene.cameras.main.width / 2,
+            this.scene.cameras.main.height / 2 + 100,
+            '[SPACE] Return to Stories',
+            {
+                font: 'bold 16px monospace',
+                fill: '#00ffff',
+                stroke: '#000000',
+                strokeThickness: 3
+            }
+        );
+        menuButton.setOrigin(0.5);
+        menuButton.setScrollFactor(0);
+        menuButton.setDepth(10001);
+
+        // Handle return
+        const returnHandler = () => {
+            window.location.href = '/stories.html';
+        };
+
+        this.scene.input.keyboard.once('keydown-SPACE', returnHandler);
+        this.scene.input.once('pointerdown', returnHandler);
     }
 
     /**

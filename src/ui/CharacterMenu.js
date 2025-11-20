@@ -1,0 +1,585 @@
+/**
+ * CharacterMenu - Ultra-cool cyberpunk character sheet overlay
+ * Displays quest log, skill tree, and inventory
+ */
+export default class CharacterMenu {
+    constructor(scene, questManager) {
+        this.scene = scene;
+        this.questManager = questManager;
+        this.isVisible = false;
+        this.currentTab = 'quests'; // 'quests', 'skills', 'inventory'
+
+        // Player stats (placeholder for now)
+        this.playerStats = {
+            level: 1,
+            xp: 0,
+            maxXp: 100,
+            health: 100,
+            maxHealth: 100,
+            credits: 500
+        };
+
+        // Inventory (placeholder)
+        this.inventory = [
+            { id: 'keycard', name: 'Security Keycard', icon: '🔑', quantity: 1 },
+            { id: 'credits', name: 'Credits', icon: '💰', quantity: 500 },
+            { id: 'medkit', name: 'Med Kit', icon: '💊', quantity: 3 }
+        ];
+
+        // Skills (placeholder)
+        this.skills = {
+            hacking: { level: 2, maxLevel: 5, xp: 40 },
+            stealth: { level: 1, maxLevel: 5, xp: 10 },
+            combat: { level: 1, maxLevel: 5, xp: 5 },
+            social: { level: 3, maxLevel: 5, xp: 70 }
+        };
+
+        this.elements = {};
+        this.create();
+    }
+
+    create() {
+        const width = this.scene.cameras.main.width;
+        const height = this.scene.cameras.main.height;
+
+        // Dark overlay background
+        this.elements.overlay = this.scene.add.rectangle(
+            width / 2,
+            height / 2,
+            width,
+            height,
+            0x000000,
+            0.85
+        );
+        this.elements.overlay.setScrollFactor(0);
+        this.elements.overlay.setDepth(6000);
+        this.elements.overlay.setVisible(false);
+
+        // Scanline effect overlay
+        this.elements.scanlines = this.scene.add.rectangle(
+            width / 2,
+            height / 2,
+            width,
+            height,
+            0x00ffff,
+            0.02
+        );
+        this.elements.scanlines.setScrollFactor(0);
+        this.elements.scanlines.setDepth(6001);
+        this.elements.scanlines.setVisible(false);
+
+        // Main panel (centered)
+        const panelWidth = Math.min(900, width - 100);
+        const panelHeight = Math.min(600, height - 100);
+        const panelX = width / 2 - panelWidth / 2;
+        const panelY = height / 2 - panelHeight / 2;
+
+        this.elements.panel = this.scene.add.rectangle(
+            panelX + panelWidth / 2,
+            panelY + panelHeight / 2,
+            panelWidth,
+            panelHeight,
+            0x0a0a1a,
+            0.95
+        );
+        this.elements.panel.setOrigin(0.5);
+        this.elements.panel.setStrokeStyle(3, 0x00ffff);
+        this.elements.panel.setScrollFactor(0);
+        this.elements.panel.setDepth(6002);
+        this.elements.panel.setVisible(false);
+
+        // Neon glow effect
+        this.createGlowEffect(panelX + panelWidth / 2, panelY + panelHeight / 2, panelWidth, panelHeight);
+
+        // Header
+        this.createHeader(panelX, panelY, panelWidth);
+
+        // Close button
+        this.createCloseButton(panelX + panelWidth - 40, panelY + 15);
+
+        // Tab buttons
+        this.createTabButtons(panelX, panelY + 70, panelWidth);
+
+        // Content area
+        this.createContentArea(panelX, panelY + 120, panelWidth, panelHeight - 140);
+
+        // Create pulsing animation for scanlines
+        this.scene.tweens.add({
+            targets: this.elements.scanlines,
+            alpha: 0.05,
+            duration: 2000,
+            yoyo: true,
+            repeat: -1
+        });
+
+        console.log('✓ Character menu created');
+    }
+
+    createGlowEffect(x, y, width, height) {
+        // Outer glow
+        this.elements.glow1 = this.scene.add.rectangle(x, y, width + 10, height + 10, 0x00ffff, 0);
+        this.elements.glow1.setStrokeStyle(2, 0x00ffff, 0.3);
+        this.elements.glow1.setScrollFactor(0);
+        this.elements.glow1.setDepth(6001);
+        this.elements.glow1.setVisible(false);
+
+        this.elements.glow2 = this.scene.add.rectangle(x, y, width + 20, height + 20, 0x00ffff, 0);
+        this.elements.glow2.setStrokeStyle(2, 0x00ffff, 0.15);
+        this.elements.glow2.setScrollFactor(0);
+        this.elements.glow2.setDepth(6001);
+        this.elements.glow2.setVisible(false);
+    }
+
+    createHeader(x, y, width) {
+        // Title with glitch effect
+        this.elements.title = this.scene.add.text(x + 30, y + 20, '[ CHARACTER PROFILE ]', {
+            font: 'bold 24px monospace',
+            fill: '#00ffff',
+            stroke: '#000000',
+            strokeThickness: 2
+        });
+        this.elements.title.setScrollFactor(0);
+        this.elements.title.setDepth(6003);
+        this.elements.title.setVisible(false);
+
+        // Animated underline
+        this.elements.titleUnderline = this.scene.add.rectangle(
+            x + 30,
+            y + 55,
+            300,
+            2,
+            0x00ffff
+        );
+        this.elements.titleUnderline.setOrigin(0, 0.5);
+        this.elements.titleUnderline.setScrollFactor(0);
+        this.elements.titleUnderline.setDepth(6003);
+        this.elements.titleUnderline.setVisible(false);
+
+        // Player level badge
+        this.elements.levelBadge = this.scene.add.text(x + width - 150, y + 20, `LVL ${this.playerStats.level}`, {
+            font: 'bold 18px monospace',
+            fill: '#ff00ff',
+            stroke: '#000000',
+            strokeThickness: 2
+        });
+        this.elements.levelBadge.setScrollFactor(0);
+        this.elements.levelBadge.setDepth(6003);
+        this.elements.levelBadge.setVisible(false);
+
+        // Credits display
+        this.elements.credits = this.scene.add.text(x + width - 150, y + 45, `${this.playerStats.credits} CR`, {
+            font: '14px monospace',
+            fill: '#ffff00',
+            stroke: '#000000',
+            strokeThickness: 1
+        });
+        this.elements.credits.setScrollFactor(0);
+        this.elements.credits.setDepth(6003);
+        this.elements.credits.setVisible(false);
+    }
+
+    createCloseButton(x, y) {
+        this.elements.closeBtn = this.scene.add.text(x, y, '[X]', {
+            font: 'bold 20px monospace',
+            fill: '#ff0000',
+            stroke: '#000000',
+            strokeThickness: 2
+        });
+        this.elements.closeBtn.setScrollFactor(0);
+        this.elements.closeBtn.setDepth(6003);
+        this.elements.closeBtn.setVisible(false);
+        this.elements.closeBtn.setInteractive({ useHandCursor: true });
+        this.elements.closeBtn.on('pointerdown', () => this.hide());
+        this.elements.closeBtn.on('pointerover', () => {
+            this.elements.closeBtn.setScale(1.2);
+        });
+        this.elements.closeBtn.on('pointerout', () => {
+            this.elements.closeBtn.setScale(1);
+        });
+    }
+
+    createTabButtons(x, y, width) {
+        const tabs = [
+            { id: 'quests', label: '📜 QUESTS', icon: '📜' },
+            { id: 'skills', label: '⚡ SKILLS', icon: '⚡' },
+            { id: 'inventory', label: '🎒 INVENTORY', icon: '🎒' }
+        ];
+
+        this.elements.tabs = {};
+        const tabWidth = 200;
+        const tabSpacing = 20;
+
+        tabs.forEach((tab, index) => {
+            const tabX = x + 30 + (tabWidth + tabSpacing) * index;
+
+            // Tab background
+            const tabBg = this.scene.add.rectangle(tabX, y, tabWidth, 40, 0x1a1a2e);
+            tabBg.setOrigin(0, 0);
+            tabBg.setStrokeStyle(2, 0x00ffff);
+            tabBg.setScrollFactor(0);
+            tabBg.setDepth(6002);
+            tabBg.setVisible(false);
+            tabBg.setInteractive({ useHandCursor: true });
+
+            // Tab text
+            const tabText = this.scene.add.text(tabX + tabWidth / 2, y + 20, tab.label, {
+                font: 'bold 14px monospace',
+                fill: '#ffffff'
+            });
+            tabText.setOrigin(0.5);
+            tabText.setScrollFactor(0);
+            tabText.setDepth(6003);
+            tabText.setVisible(false);
+
+            // Click handler
+            tabBg.on('pointerdown', () => this.switchTab(tab.id));
+            tabBg.on('pointerover', () => {
+                if (this.currentTab !== tab.id) {
+                    tabBg.setFillStyle(0x2a2a3e);
+                }
+            });
+            tabBg.on('pointerout', () => {
+                if (this.currentTab !== tab.id) {
+                    tabBg.setFillStyle(0x1a1a2e);
+                }
+            });
+
+            this.elements.tabs[tab.id] = { bg: tabBg, text: tabText };
+        });
+    }
+
+    createContentArea(x, y, width, height) {
+        // Content background
+        this.elements.contentBg = this.scene.add.rectangle(
+            x + 20,
+            y,
+            width - 40,
+            height,
+            0x0f0f1a,
+            0.8
+        );
+        this.elements.contentBg.setOrigin(0, 0);
+        this.elements.contentBg.setStrokeStyle(1, 0x00ffff, 0.3);
+        this.elements.contentBg.setScrollFactor(0);
+        this.elements.contentBg.setDepth(6002);
+        this.elements.contentBg.setVisible(false);
+
+        // Content containers (will be populated based on tab)
+        this.elements.questContent = this.scene.add.container(x + 40, y + 20);
+        this.elements.questContent.setScrollFactor(0);
+        this.elements.questContent.setDepth(6003);
+        this.elements.questContent.setVisible(false);
+
+        this.elements.skillsContent = this.scene.add.container(x + 40, y + 20);
+        this.elements.skillsContent.setScrollFactor(0);
+        this.elements.skillsContent.setDepth(6003);
+        this.elements.skillsContent.setVisible(false);
+
+        this.elements.inventoryContent = this.scene.add.container(x + 40, y + 20);
+        this.elements.inventoryContent.setScrollFactor(0);
+        this.elements.inventoryContent.setDepth(6003);
+        this.elements.inventoryContent.setVisible(false);
+    }
+
+    switchTab(tabId) {
+        this.currentTab = tabId;
+
+        // Update tab styles
+        Object.keys(this.elements.tabs).forEach(id => {
+            const tab = this.elements.tabs[id];
+            if (id === tabId) {
+                tab.bg.setFillStyle(0x00ffff);
+                tab.bg.setAlpha(0.3);
+                tab.text.setStyle({ fill: '#00ffff' });
+            } else {
+                tab.bg.setFillStyle(0x1a1a2e);
+                tab.bg.setAlpha(1);
+                tab.text.setStyle({ fill: '#ffffff' });
+            }
+        });
+
+        // Show/hide content
+        this.elements.questContent.setVisible(tabId === 'quests');
+        this.elements.skillsContent.setVisible(tabId === 'skills');
+        this.elements.inventoryContent.setVisible(tabId === 'inventory');
+
+        // Refresh content
+        this.refreshContent();
+
+        console.log('Switched to tab:', tabId);
+    }
+
+    refreshContent() {
+        switch (this.currentTab) {
+            case 'quests':
+                this.renderQuestLog();
+                break;
+            case 'skills':
+                this.renderSkillTree();
+                break;
+            case 'inventory':
+                this.renderInventory();
+                break;
+        }
+    }
+
+    renderQuestLog() {
+        // Clear existing content
+        this.elements.questContent.removeAll(true);
+
+        const quests = this.questManager?.activeQuests || [];
+
+        if (quests.length === 0) {
+            const noQuests = this.scene.add.text(0, 0, 'No active quests', {
+                font: '16px monospace',
+                fill: '#888888'
+            });
+            this.elements.questContent.add(noQuests);
+            return;
+        }
+
+        let yOffset = 0;
+        quests.forEach((quest, index) => {
+            // Quest title
+            const title = this.scene.add.text(0, yOffset, `> ${quest.title}`, {
+                font: 'bold 16px monospace',
+                fill: '#00ff00'
+            });
+            this.elements.questContent.add(title);
+            yOffset += 25;
+
+            // Quest description
+            const desc = this.scene.add.text(10, yOffset, quest.description, {
+                font: '12px monospace',
+                fill: '#ffffff',
+                wordWrap: { width: 800 }
+            });
+            this.elements.questContent.add(desc);
+            yOffset += 40;
+
+            // Objectives
+            if (quest.objectives) {
+                quest.objectives.forEach(obj => {
+                    const checkbox = obj.completed ? '☑' : '☐';
+                    const objText = this.scene.add.text(20, yOffset, `${checkbox} ${obj.text}`, {
+                        font: '12px monospace',
+                        fill: obj.completed ? '#00ff00' : '#888888'
+                    });
+                    this.elements.questContent.add(objText);
+                    yOffset += 20;
+                });
+            }
+
+            yOffset += 15;
+        });
+    }
+
+    renderSkillTree() {
+        // Clear existing content
+        this.elements.skillsContent.removeAll(true);
+
+        const title = this.scene.add.text(0, 0, 'SKILL PROGRESSION', {
+            font: 'bold 18px monospace',
+            fill: '#ff00ff'
+        });
+        this.elements.skillsContent.add(title);
+
+        let yOffset = 40;
+
+        Object.entries(this.skills).forEach(([skillName, skill]) => {
+            // Skill name
+            const name = this.scene.add.text(0, yOffset, skillName.toUpperCase(), {
+                font: 'bold 14px monospace',
+                fill: '#00ffff'
+            });
+            this.elements.skillsContent.add(name);
+            yOffset += 25;
+
+            // Level display
+            const levelText = this.scene.add.text(0, yOffset, `Level: ${skill.level}/${skill.maxLevel}`, {
+                font: '12px monospace',
+                fill: '#ffffff'
+            });
+            this.elements.skillsContent.add(levelText);
+            yOffset += 20;
+
+            // Progress bar
+            const barWidth = 300;
+            const barHeight = 20;
+            const progress = skill.level / skill.maxLevel;
+
+            // Bar background
+            const barBg = this.scene.add.rectangle(0, yOffset, barWidth, barHeight, 0x1a1a2e);
+            barBg.setOrigin(0, 0);
+            barBg.setStrokeStyle(1, 0x00ffff);
+            this.elements.skillsContent.add(barBg);
+
+            // Progress fill
+            const barFill = this.scene.add.rectangle(2, yOffset + 2, (barWidth - 4) * progress, barHeight - 4, 0x00ffff);
+            barFill.setOrigin(0, 0);
+            this.elements.skillsContent.add(barFill);
+
+            yOffset += 35;
+
+            // Skill description (placeholder)
+            const desc = this.scene.add.text(0, yOffset, this.getSkillDescription(skillName), {
+                font: '11px monospace',
+                fill: '#888888',
+                wordWrap: { width: 800 }
+            });
+            this.elements.skillsContent.add(desc);
+            yOffset += 45;
+        });
+    }
+
+    renderInventory() {
+        // Clear existing content
+        this.elements.inventoryContent.removeAll(true);
+
+        const title = this.scene.add.text(0, 0, 'INVENTORY', {
+            font: 'bold 18px monospace',
+            fill: '#ffff00'
+        });
+        this.elements.inventoryContent.add(title);
+
+        let yOffset = 40;
+        const gridCols = 4;
+        const itemSize = 80;
+        const spacing = 20;
+
+        this.inventory.forEach((item, index) => {
+            const col = index % gridCols;
+            const row = Math.floor(index / gridCols);
+            const x = col * (itemSize + spacing);
+            const y = yOffset + row * (itemSize + spacing);
+
+            // Item box
+            const box = this.scene.add.rectangle(x, y, itemSize, itemSize, 0x1a1a2e);
+            box.setOrigin(0, 0);
+            box.setStrokeStyle(2, 0x00ffff);
+            box.setInteractive({ useHandCursor: true });
+            this.elements.inventoryContent.add(box);
+
+            // Item icon
+            const icon = this.scene.add.text(x + itemSize / 2, y + 25, item.icon, {
+                font: '32px monospace'
+            });
+            icon.setOrigin(0.5);
+            this.elements.inventoryContent.add(icon);
+
+            // Item name
+            const name = this.scene.add.text(x + itemSize / 2, y + 55, item.name, {
+                font: '10px monospace',
+                fill: '#ffffff',
+                align: 'center',
+                wordWrap: { width: itemSize - 10 }
+            });
+            name.setOrigin(0.5, 0);
+            this.elements.inventoryContent.add(name);
+
+            // Quantity badge
+            if (item.quantity > 1) {
+                const qty = this.scene.add.text(x + itemSize - 5, y + 5, `×${item.quantity}`, {
+                    font: 'bold 12px monospace',
+                    fill: '#00ff00'
+                });
+                qty.setOrigin(1, 0);
+                this.elements.inventoryContent.add(qty);
+            }
+
+            // Hover effect
+            box.on('pointerover', () => {
+                box.setFillStyle(0x2a2a3e);
+            });
+            box.on('pointerout', () => {
+                box.setFillStyle(0x1a1a2e);
+            });
+        });
+    }
+
+    getSkillDescription(skillName) {
+        const descriptions = {
+            hacking: 'Ability to bypass security systems and access restricted data',
+            stealth: 'Move undetected and avoid confrontation',
+            combat: 'Proficiency in direct confrontation and weapons',
+            social: 'Persuasion, deception, and information gathering'
+        };
+        return descriptions[skillName] || '';
+    }
+
+    show() {
+        this.isVisible = true;
+
+        // Show all elements
+        Object.values(this.elements).forEach(element => {
+            if (element && element.setVisible) {
+                element.setVisible(true);
+            }
+        });
+
+        // Show all tabs
+        Object.values(this.elements.tabs).forEach(tab => {
+            tab.bg.setVisible(true);
+            tab.text.setVisible(true);
+        });
+
+        // Switch to current tab
+        this.switchTab(this.currentTab);
+
+        // Animate panel in
+        this.elements.panel.setScale(0.8);
+        this.elements.panel.setAlpha(0);
+        this.scene.tweens.add({
+            targets: this.elements.panel,
+            scale: 1,
+            alpha: 1,
+            duration: 200,
+            ease: 'Back.easeOut'
+        });
+
+        console.log('Character menu opened');
+    }
+
+    hide() {
+        this.isVisible = false;
+
+        // Animate out
+        this.scene.tweens.add({
+            targets: this.elements.panel,
+            scale: 0.8,
+            alpha: 0,
+            duration: 150,
+            ease: 'Back.easeIn',
+            onComplete: () => {
+                // Hide all elements after animation
+                Object.values(this.elements).forEach(element => {
+                    if (element && element.setVisible) {
+                        element.setVisible(false);
+                    }
+                });
+
+                Object.values(this.elements.tabs).forEach(tab => {
+                    tab.bg.setVisible(false);
+                    tab.text.setVisible(false);
+                });
+            }
+        });
+
+        console.log('Character menu closed');
+    }
+
+    toggle() {
+        if (this.isVisible) {
+            this.hide();
+        } else {
+            this.show();
+        }
+    }
+
+    update() {
+        // Update dynamic content if menu is visible
+        if (this.isVisible && this.currentTab === 'quests') {
+            // Refresh quest log if needed
+        }
+    }
+}

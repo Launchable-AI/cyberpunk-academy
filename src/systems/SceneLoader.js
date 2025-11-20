@@ -4,8 +4,9 @@
 import { MarchingSquares } from './MarchingSquares.js';
 
 export default class SceneLoader {
-    constructor(scene) {
+    constructor(scene, storyManager = null) {
         this.scene = scene;
+        this.storyManager = storyManager;
         this.sceneData = null;
         this.collisionBodies = [];
         this.debugVisible = false;
@@ -98,6 +99,9 @@ export default class SceneLoader {
             // Spawn characters if any
             this.spawnCharacters();
 
+            // Load terminals if any
+            this.loadTerminals();
+
             // Return spawn point for player positioning
             const spawnPoint = testSceneData.spawnPoint || { x: 320, y: 240 };
 
@@ -161,6 +165,9 @@ export default class SceneLoader {
             // Spawn characters if any
             this.spawnCharacters();
 
+            // Load terminals if any
+            this.loadTerminals();
+
             // Return spawn point for player positioning
             const spawnPoint = this.sceneData.spawnPoint || { x: 320, y: 240 };
 
@@ -173,6 +180,144 @@ export default class SceneLoader {
             console.error('Failed to load test scene:', error);
             localStorage.removeItem('hacker-academy-test-scene');
             return { success: false };
+        }
+    }
+
+    /**
+     * Load a scene from a story
+     */
+    async loadStoryScene(sceneData) {
+        try {
+            this.sceneData = {
+                scene: {
+                    url: sceneData.imageUrl,
+                    width: sceneData.width,
+                    height: sceneData.height,
+                    maskUrl: sceneData.maskUrl
+                },
+                maskUrl: sceneData.maskUrl,
+                spawnPoint: sceneData.spawnPoint || { x: 320, y: 240 },
+                useMaskCollision: true,
+                characters: sceneData.characters || [],
+                exits: sceneData.exits || [],
+                walkability: sceneData.walkability,
+                grid: sceneData.grid
+            };
+
+            console.log('✓ Loading story scene:', sceneData.name);
+
+            // Load scene image
+            const imageKey = `story-scene-${sceneData.id}`;
+            this.scene.load.image(imageKey, sceneData.imageUrl);
+
+            // Load mask if available
+            if (sceneData.maskUrl) {
+                this.scene.load.image(`story-scene-mask-${sceneData.id}`, sceneData.maskUrl);
+            }
+
+            // Wait for load
+            await new Promise((resolve) => {
+                this.scene.load.once('complete', resolve);
+                this.scene.load.start();
+            });
+
+            // Display scene
+            const bg = this.scene.add.image(0, 0, imageKey);
+            bg.setOrigin(0, 0);
+            bg.setDepth(-1);
+
+            // Create collision from mask
+            if (sceneData.maskUrl) {
+                this.scene.textures.addImage(`test-scene-mask`, this.scene.textures.get(`story-scene-mask-${sceneData.id}`).getSourceImage());
+                await this.createCollisionFromMask();
+            } else if (sceneData.walkability) {
+                this.createCollisionFromWalkability();
+            }
+
+            // Set world bounds
+            this.scene.physics.world.setBounds(0, 0, sceneData.width, sceneData.height);
+
+            console.log(`✓ Story scene loaded: ${sceneData.name}`);
+
+            // Spawn characters from story NPCs (if in story mode) or scene data
+            this.spawnCharacters();
+
+            // Spawn story NPCs in this scene
+            if (this.storyManager?.currentStory) {
+                this.spawnStoryNPCs(sceneData.id);
+            }
+
+            // Spawn exit markers
+            this.spawnExits();
+
+            return { success: true, spawnPoint: sceneData.spawnPoint };
+
+        } catch (error) {
+            console.error('Failed to load story scene:', error);
+            return { success: false };
+        }
+    }
+
+    /**
+     * Spawn exit markers for scene transitions
+     */
+    spawnExits() {
+        if (!this.sceneData?.exits) return;
+
+        this.sceneData.exits.forEach(exit => {
+            // Create visual exit marker
+            const marker = this.scene.add.circle(exit.x, exit.y, 30, 0x00ffff, 0.3);
+            marker.setStrokeStyle(3, 0x00ffff);
+            marker.setDepth(5);
+
+            // Add label
+            const label = this.scene.add.text(exit.x, exit.y - 50, exit.label || 'EXIT', {
+                font: 'bold 14px monospace',
+                fill: '#00ffff',
+                stroke: '#000000',
+                strokeThickness: 3,
+                align: 'center'
+            });
+            label.setOrigin(0.5);
+            label.setDepth(6);
+
+            // Make interactive
+            marker.setInteractive({ useHandCursor: true });
+            marker.on('pointerdown', () => {
+                this.handleExitInteraction(exit);
+            });
+
+            // Pulse animation
+            this.scene.tweens.add({
+                targets: marker,
+                alpha: 0.6,
+                scale: 1.1,
+                duration: 1000,
+                yoyo: true,
+                repeat: -1
+            });
+
+            console.log(`  ✓ Exit marker: ${exit.label} → ${exit.targetScene}`);
+        });
+    }
+
+    /**
+     * Handle exit interaction (scene transition)
+     */
+    handleExitInteraction(exit) {
+        if (!this.storyManager) {
+            console.warn('No story manager - cannot transition');
+            return;
+        }
+
+        console.log(`🚪 Transitioning to: ${exit.targetScene}`);
+
+        // Use StoryManager to transition
+        const success = this.storyManager.transitionToScene(exit.targetScene);
+
+        if (success) {
+            // Reload the scene
+            this.scene.scene.restart();
         }
     }
 
@@ -504,8 +649,8 @@ export default class SceneLoader {
                 sprite.npcName = charData.name || 'Unknown';
                 sprite.characterId = charData.id;
 
-                // Scale character to match scene scale (like player)
-                sprite.setScale(2.5);
+                // Scale character to reasonable size for scene (much smaller than before)
+                sprite.setScale(0.6);
 
                 // Adjust collision to feet only (BEFORE scaling affects body size)
                 const bodyWidth = sprite.displayWidth * 0.6;
@@ -555,6 +700,150 @@ export default class SceneLoader {
         }
 
         console.log(`✓ Spawned ${this.spawnedCharacters.length}/${characters.length} characters`);
+    }
+
+    /**
+     * Spawn NPCs from story data (story-specific NPCs with personalities)
+     */
+    async spawnStoryNPCs(currentSceneId) {
+        if (!this.storyManager?.currentStory) return;
+
+        const story = this.storyManager.currentStory;
+        const npcsInThisScene = story.npcs?.filter(npc =>
+            npc.location?.sceneId === currentSceneId &&
+            npc.location?.position &&
+            npc.characterId
+        ) || [];
+
+        if (npcsInThisScene.length === 0) {
+            console.log('No story NPCs in this scene');
+            return;
+        }
+
+        console.log(`🎭 Spawning ${npcsInThisScene.length} story NPCs...`);
+
+        for (const npcData of npcsInThisScene) {
+            try {
+                const characterId = npcData.characterId;
+                const frameCount = npcData.frameCount || 8;
+                const directions = ['down', 'right', 'left', 'up'];
+
+                // Load frames for all 4 directions
+                for (const dir of directions) {
+                    const animKey = `${characterId}-${dir}`;
+
+                    if (!this.scene.anims.exists(animKey)) {
+                        // Load frame images
+                        for (let i = 1; i <= frameCount; i++) {
+                            const frameKey = `${characterId}-${dir}-${i}`;
+                            if (!this.scene.textures.exists(frameKey)) {
+                                const framePath = `/assets/characters/${characterId}/frames/${dir}/frame_${i.toString().padStart(4, '0')}_transparent.png`;
+                                this.scene.load.image(frameKey, framePath);
+                            }
+                        }
+                    }
+                }
+
+                // Start load if needed
+                if (!this.scene.load.isLoading() && this.scene.load.totalToLoad > 0) {
+                    await new Promise(resolve => {
+                        this.scene.load.once('complete', resolve);
+                        this.scene.load.start();
+                    });
+                }
+
+                // Create animations
+                for (const dir of directions) {
+                    const animKey = `${characterId}-${dir}`;
+
+                    if (!this.scene.anims.exists(animKey)) {
+                        const frames = [];
+                        for (let i = 1; i <= frameCount; i++) {
+                            frames.push({ key: `${characterId}-${dir}-${i}` });
+                        }
+
+                        this.scene.anims.create({
+                            key: animKey,
+                            frames: frames,
+                            frameRate: 8,
+                            repeat: -1
+                        });
+                    }
+                }
+
+                // Create sprite
+                const firstFrameKey = `${characterId}-down-1`;
+                const sprite = this.scene.physics.add.sprite(
+                    npcData.location.position.x,
+                    npcData.location.position.y,
+                    firstFrameKey
+                );
+
+                sprite.setDepth(10);
+                sprite.setScale(0.6);
+
+                // Store NPC data for dialogue
+                sprite.npcName = npcData.name;
+                sprite.characterId = characterId;
+                sprite.storyNPCData = npcData;  // Full NPC data including personality
+
+                // Collision
+                const bodyWidth = sprite.displayWidth * 0.6;
+                const bodyHeight = sprite.displayHeight * 0.3;
+                sprite.body.setSize(bodyWidth, bodyHeight);
+                sprite.body.setOffset(
+                    (sprite.displayWidth - bodyWidth) / 2,
+                    sprite.displayHeight - bodyHeight
+                );
+
+                // Add wandering AI
+                sprite.wanderTimer = 0;
+                sprite.wanderDelay = Phaser.Math.Between(2000, 5000);
+                sprite.currentDirection = 'down';
+                sprite.isIdle = true;
+
+                // Add to NPC list for interaction
+                if (this.scene.npcs) {
+                    this.scene.npcs.push(sprite);
+                }
+
+                this.spawnedCharacters.push(sprite);
+                console.log(`  ✓ Spawned story NPC: ${npcData.name} at (${npcData.location.position.x}, ${npcData.location.position.y})`);
+
+            } catch (error) {
+                console.error(`  ✗ Failed to spawn ${npcData.name}:`, error.message);
+            }
+        }
+
+        // Add collision for story NPCs
+        if (this.collisionBodies.length > 0 && this.spawnedCharacters.length > 0) {
+            this.scene.physics.add.collider(this.spawnedCharacters, this.collisionBodies);
+        }
+
+        console.log(`✓ Spawned ${npcsInThisScene.length} story NPCs in this scene`);
+    }
+
+    /**
+     * Load terminals from scene data
+     */
+    loadTerminals() {
+        if (!this.sceneData || !this.sceneData.terminals) {
+            console.log('No terminals in scene data');
+            return;
+        }
+
+        const terminals = this.sceneData.terminals;
+        console.log(`💻 Loading ${terminals.length} terminals from scene...`);
+
+        // Pass terminal data to the scene
+        this.scene.terminals = terminals.map(term => ({
+            id: term.id,
+            name: term.name,
+            x: term.x,
+            y: term.y
+        }));
+
+        console.log(`✓ Loaded ${terminals.length} terminals`);
     }
 
     /**

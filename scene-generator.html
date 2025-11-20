@@ -47,13 +47,29 @@
       background: #1a1a1a;
       border: 2px solid #00ffff;
       padding: 15px;
+    }
+
+    /* Only the right panel should scroll internally */
+    .panel.scrollable {
       overflow-y: auto;
     }
 
     .panel h2 {
-      font-size: 18px;
+      font-size: 16px;
       margin-bottom: 15px;
-      color: #ff00ff;
+      color: #00ffff;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #00ffff;
+    }
+
+    .panel h3 {
+      font-size: 13px;
+      color: #ffff00;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin: 20px 0 10px;
     }
 
     label {
@@ -92,36 +108,51 @@
 
     button {
       width: 100%;
-      padding: 12px;
+      padding: 10px 15px;
       background: #00ffff;
       color: #000;
-      border: none;
+      border: 2px solid #00ffff;
       font-family: "Courier New", monospace;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: bold;
       cursor: pointer;
-      margin-bottom: 10px;
-      transition: all 0.2s;
+      margin-bottom: 8px;
+      transition: all 0.15s ease;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
 
     button:hover {
       background: #00ff00;
-      transform: scale(1.02);
+      border-color: #00ff00;
+      box-shadow: 0 0 10px rgba(0, 255, 0, 0.3);
+    }
+
+    button:active {
+      transform: translateY(1px);
     }
 
     button:disabled {
-      background: #333;
-      color: #666;
+      background: #1a1a1a;
+      color: #444;
+      border-color: #333;
       cursor: not-allowed;
+      box-shadow: none;
     }
 
     button.secondary {
-      background: #ff00ff;
+      background: #1a1a1a;
+      color: #ff00ff;
+      border-color: #ff00ff;
     }
 
     button.secondary:hover {
       background: #ff00ff;
-      filter: brightness(1.2);
+      color: #000;
+      border-color: #ff00ff;
+      box-shadow: 0 0 10px rgba(255, 0, 255, 0.3);
     }
 
     #canvas-area {
@@ -219,89 +250,146 @@
     <!-- Header -->
     <div id="header">
       <h1>🎨 SCENE GENERATOR</h1>
-      <div>
+      <div style="display: flex; gap: 10px; align-items: center;">
+        <span id="unsaved-indicator" style="display: none; color: #ffff00; font-size: 14px; font-weight: bold;">
+          ● Unsaved changes
+        </span>
+        <button onclick="saveToLibrary()" id="save-scene-btn" style="width: auto; padding: 10px 20px; background: #00ffff; color: #000;">
+          💾 Save Scene
+        </button>
         <button onclick="window.location.href='build.html'" style="width: auto; padding: 10px 20px;">← Back to Builder</button>
       </div>
     </div>
 
-    <!-- Generation Controls -->
-    <div class="panel">
-      <h2>Generate Scene</h2>
+    <!-- Left Sidebar: Tools -->
+    <div style="display: flex; flex-direction: column; gap: 10px; overflow-y: auto;">
+      <!-- Scene Generation Panel -->
+      <div class="panel" style="margin: 0;">
+        <h2 onclick="toggleSection('section-generate')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+          <span>1️⃣ Generate Scene</span>
+          <span id="toggle-generate" style="font-size: 14px;">▼</span>
+        </h2>
 
-      <div class="info-box">
-        <strong>1-Shot Environment Generation</strong><br>
-        Generate a complete scene as a single image, then mark walkable areas.
-      </div>
+        <div id="section-generate">
+          <div class="info-box">
+            Generate a complete scene as a single image
+          </div>
 
-      <label>Scene Description:</label>
-      <textarea id="scene-prompt" placeholder="e.g., dark cyberpunk alley with neon signs, rain puddles, and trash cans"></textarea>
+          <label>Scene Description:</label>
+          <textarea id="scene-prompt" placeholder="e.g., dark cyberpunk alley with neon signs, rain puddles, and trash cans"></textarea>
 
-      <div style="margin: 10px 0; padding: 8px; background: #001a33; border: 1px solid #00ffff; font-size: 10px; color: #888;">
-        Prompt template is configured in <code>config/prompts.json</code>
-      </div>
+          <div style="margin: 10px 0; padding: 8px; background: #001a33; border: 1px solid #00ffff; font-size: 10px; color: #888;">
+            Prompt template: <code>config/prompts.json</code>
+          </div>
 
-      <label>Scene Size:</label>
-      <select id="scene-size">
-        <option value="512x512">512×512 (Small)</option>
-        <option value="640x480" selected>640×480 (Medium)</option>
-        <option value="800x600">800×600 (Large)</option>
-        <option value="1024x768">1024×768 (XL)</option>
-      </select>
+          <label>Scene Size:</label>
+          <select id="scene-size">
+            <option value="512x512">512×512 (Small)</option>
+            <option value="640x480" selected>640×480 (Medium)</option>
+            <option value="800x600">800×600 (Large)</option>
+            <option value="1024x768">1024×768 (XL)</option>
+          </select>
 
-      <button onclick="generateScene()">Generate Scene</button>
-
-      <div style="margin-top: 20px;">
-        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Mask Editor</h3>
-
-        <button onclick="toggleMaskOverlay()" class="secondary" id="toggle-mask-btn">
-          Show Mask Overlay
-        </button>
-
-        <label style="margin-top: 15px;">Tool:</label>
-        <select id="paint-tool" onchange="updatePaintTool()" style="margin-bottom: 15px;">
-          <option value="brush" selected>Brush</option>
-          <option value="rectangle">Rectangle Fill</option>
-        </select>
-
-        <label>Brush Size:</label>
-        <select id="brush-size" style="margin-bottom: 15px;">
-          <option value="4">4px</option>
-          <option value="8" selected>8px</option>
-          <option value="16">16px</option>
-          <option value="32">32px</option>
-          <option value="64">64px</option>
-        </select>
-
-        <button onclick="setMaskMode('add')" class="secondary">Paint Walkable</button>
-        <button onclick="setMaskMode('remove')" class="secondary">Paint Blocked</button>
-        <button onclick="setMaskMode('view')" class="secondary">View Only</button>
-      </div>
-
-      <div style="margin-top: 20px;">
-        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">AI Inpainting</h3>
-
-        <div class="info-box" style="font-size: 10px;">
-          Select a region and use AI to edit that part of the scene
+          <button onclick="generateScene()" style="width: 100%; padding: 15px; font-size: 16px;">✨ Generate Scene</button>
         </div>
+      </div>
 
-        <button id="inpaint-mode-btn" onclick="toggleInpaintingMode()" class="secondary" style="background: #ff00ff;">
-          🎨 Enter Inpainting Mode
-        </button>
+      <!-- Walkability Tools Panel -->
+      <div class="panel" style="margin: 0;">
+        <h2 onclick="toggleSection('section-walkability')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+          <span>2️⃣ Walkability Tools</span>
+          <span id="toggle-walkability" style="font-size: 14px;">▼</span>
+        </h2>
 
-        <div id="inpaint-controls" style="display: none; margin-top: 15px;">
-          <label>Inpainting Prompt:</label>
-          <textarea id="inpaint-prompt" placeholder="e.g., a glowing neon sign saying 'CYBER CAFE'" style="min-height: 60px;"></textarea>
+        <div id="section-walkability">
+          <div class="info-box">
+            Define where characters can walk
+          </div>
 
-          <button onclick="applyInpainting()" style="background: #00ff00; color: #000;">
-            ✨ Apply Inpainting
+          <button onclick="autoDetectWalkability()" style="width: 100%; background: #00ff00; color: #000; margin-bottom: 15px;">
+            🤖 Auto-Generate Walkability Mask
           </button>
 
-          <button onclick="cancelInpainting()" class="secondary" style="background: #ff0000;">
-            Cancel
-          </button>
-        </div>
+          <details style="padding: 10px; background: #001a33; border: 1px solid #00ffff; margin-bottom: 15px;">
+            <summary style="cursor: pointer; color: #ffff00; font-size: 12px;">Advanced: Segmentation Settings</summary>
+            <label style="font-size: 11px; margin-top: 10px;">Segmentation Prompt:</label>
+            <input type="text" id="sam-prompt" value="walkable areas, floor, ground"
+                   style="width: 100%; padding: 8px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-size: 11px; margin: 5px 0;">
+            <div style="font-size: 10px; color: #888;">
+              Try: "floor tiles", "ground surface", "walkable floor"
+            </div>
+          </details>
 
-        <div id="inpaint-status" style="margin-top: 10px; font-size: 11px; color: #ffff00;"></div>
+          <h3 style="color: #ffff00; font-size: 14px; margin: 15px 0 10px;">Manual Mask Editor</h3>
+
+          <button onclick="toggleMaskOverlay()" class="secondary" id="toggle-mask-btn" style="width: 100%; margin-bottom: 10px;">
+            👁️ Show Mask Overlay
+          </button>
+
+          <label>Tool:</label>
+          <select id="paint-tool" onchange="updatePaintTool()" style="margin-bottom: 10px;">
+            <option value="brush" selected>🖌️ Brush</option>
+            <option value="rectangle">▭ Rectangle Fill</option>
+          </select>
+
+          <label>Brush Size:</label>
+          <select id="brush-size" style="margin-bottom: 15px;">
+            <option value="4">4px</option>
+            <option value="8" selected>8px</option>
+            <option value="16">16px</option>
+            <option value="32">32px</option>
+            <option value="64">64px</option>
+          </select>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px;">
+            <button onclick="setMaskMode('add')" class="secondary" style="background: #00ff00; color: #000;">✓ Walkable</button>
+            <button onclick="setMaskMode('remove')" class="secondary" style="background: #ff0000;">✗ Blocked</button>
+            <button onclick="setMaskMode('view')" class="secondary">👁️ View</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI Inpainting Panel -->
+      <div class="panel" style="margin: 0;">
+        <h2 onclick="toggleSection('section-inpainting')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+          <span>3️⃣ AI Inpainting</span>
+          <span id="toggle-inpainting" style="font-size: 14px;">▼</span>
+        </h2>
+
+        <div id="section-inpainting">
+          <div class="info-box">
+            Select a region and use AI to edit that part of the scene
+          </div>
+
+          <button id="inpaint-mode-btn" onclick="toggleInpaintingMode()" style="width: 100%; background: #ff00ff; margin-bottom: 15px;">
+            🎨 Enter Inpainting Mode
+          </button>
+
+          <!-- Undo/Redo buttons - always visible -->
+          <div style="display: flex; gap: 5px; margin-bottom: 15px;">
+            <button onclick="undoInpaint()" id="undo-inpaint-btn" style="flex: 1; padding: 8px; background: #ffff00; color: #000;" disabled>
+              ↶ Undo
+            </button>
+            <button onclick="redoInpaint()" id="redo-inpaint-btn" style="flex: 1; padding: 8px; background: #ffff00; color: #000;" disabled>
+              ↷ Redo
+            </button>
+          </div>
+
+          <div id="inpaint-controls" style="display: none;">
+            <label>Inpainting Prompt:</label>
+            <textarea id="inpaint-prompt" placeholder="e.g., a glowing neon sign saying 'CYBER CAFE'" style="min-height: 60px; margin-bottom: 10px;"></textarea>
+
+            <button onclick="applyInpainting()" style="width: 100%; background: #00ff00; color: #000; margin-bottom: 5px;">
+              ✨ Apply Inpainting
+            </button>
+
+            <button onclick="cancelInpainting()" class="secondary" style="width: 100%; background: #ff0000;">
+              Cancel
+            </button>
+          </div>
+
+          <div id="inpaint-status" style="margin-top: 10px; font-size: 11px; color: #ffff00; min-height: 20px;"></div>
+        </div>
       </div>
     </div>
 
@@ -313,53 +401,58 @@
       </div>
     </div>
 
-    <!-- Export Panel -->
-    <div class="panel">
-      <h2>Export</h2>
+    <!-- Scene Setup & Export Panel -->
+    <div class="panel scrollable">
+      <h2>4️⃣ Scene Setup</h2>
 
       <div class="info-box">
         <div><strong>Current Scene:</strong></div>
         <div id="scene-info">No scene generated</div>
       </div>
 
-      <button onclick="testInGame()" style="background: #00ff00; color: #000;">🎮 Test in Game</button>
-      <button onclick="saveToLibrary()">Save to Library</button>
-
-      <div style="margin-top: 20px;">
-        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Recent Scenes</h3>
-        <div id="recent-scenes"></div>
-        <button onclick="showLibrary()" style="margin-top: 10px;">Show All Scenes</button>
+      <h3>Player Character</h3>
+      <button onclick="selectPlayerCharacter()" class="secondary">🎮 Set Player Sprite</button>
+      <div id="player-char-info" style="margin: 5px 0 10px; font-size: 11px; color: #888; min-height: 16px;">
+        Using default sprite
       </div>
 
-      <div style="margin-top: 20px;">
-        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Stats</h3>
-        <div style="font-size: 11px;">
+      <h3>Player Spawn Point</h3>
+      <button onclick="setSpawnPoint()" class="secondary">📍 Set Player Spawn</button>
+      <div id="spawn-info" style="margin: 5px 0 10px; font-size: 11px; color: #888; min-height: 16px;"></div>
+
+      <h3>Place Characters</h3>
+      <button onclick="placeCharacter()" class="secondary">👤 Place Character</button>
+      <div id="character-list" style="margin: 10px 0; font-size: 11px; max-height: 150px; overflow-y: auto;"></div>
+
+      <button onclick="toggleCharacterPreview()" id="char-preview-toggle" class="secondary" style="font-size: 11px;">
+        👁️ Show Character Sprites
+      </button>
+
+      <h3>Place Terminals</h3>
+      <button onclick="placeTerminal()" class="secondary">💻 Place Terminal</button>
+      <div id="terminal-list" style="margin: 10px 0; font-size: 11px;"></div>
+
+
+      <div style="margin-top: 25px; padding-top: 20px; border-top: 2px solid #333;">
+        <h3 style="color: #00ff00;">Test Scene</h3>
+        <button onclick="testInGame()" style="background: #00ff00; color: #000; border-color: #00ff00; padding: 15px; font-size: 15px; justify-content: center;">
+          🎮 Test in Game
+        </button>
+      </div>
+
+      <div style="margin-top: 25px; padding-top: 20px; border-top: 1px solid #333;">
+        <h3>Scene Library</h3>
+        <div id="recent-scenes"></div>
+        <button onclick="showLibrary()">📚 Show All Scenes</button>
+      </div>
+
+      <div style="margin-top: 20px; padding: 10px; background: #001a33; border: 1px solid #00ffff;">
+        <h3 style="color: #888; font-size: 12px; margin-bottom: 8px;">Stats</h3>
+        <div style="font-size: 11px; color: #666;">
           <div>Grid: <span id="grid-dimensions">-</span></div>
           <div>Walkable: <span id="walkable-count">-</span></div>
           <div>Blocked: <span id="blocked-count">-</span></div>
         </div>
-      </div>
-
-      <div style="margin-top: 20px;">
-        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Quick Actions</h3>
-
-        <button onclick="setSpawnPoint()" class="secondary">📍 Set Player Spawn</button>
-        <div id="spawn-info" style="margin: 5px 0 15px 0; font-size: 11px; color: #ffff00;"></div>
-
-        <button onclick="placeCharacter()" class="secondary">👤 Place Character</button>
-        <div id="character-list" style="margin: 10px 0; font-size: 11px; max-height: 150px; overflow-y: auto;"></div>
-
-        <button onclick="autoDetectWalkability()">🤖 Generate Walkability Mask</button>
-
-        <details style="margin-top: 15px; padding: 10px; background: #001a33; border: 1px solid #00ffff;">
-          <summary style="cursor: pointer; color: #ffff00; font-size: 12px; margin-bottom: 10px;">Advanced: Edit Prompt</summary>
-          <label style="font-size: 11px;">Segmentation Prompt:</label>
-          <input type="text" id="sam-prompt" value="walkable areas, floor, ground"
-                 style="width: 100%; padding: 8px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-size: 11px; margin-bottom: 10px;">
-          <div style="font-size: 10px; color: #888;">
-            Try: "floor tiles", "ground surface", "walkable floor", etc.
-          </div>
-        </details>
       </div>
     </div>
   </div>
@@ -389,8 +482,119 @@
     let characters = []; // {id, name, x, y, direction, frames, frameIndex, frameCount} - characters placed in scene
     let placingCharacter = false;
     let selectedCharacterForPlacement = null;
+    let terminals = []; // {id, name, x, y} - terminals placed in scene
+    let placingTerminal = false;
     let cursorPos = null; // {x, y} for brush preview
     let characterFrames = {}; // Store loaded frame images by character ID
+    let hasUnsavedChanges = false; // Track if scene has been modified since last save
+    let showCharacterSprites = false; // Toggle between dots and actual sprite previews
+    let playerCharacter = null; // Selected character for player sprite
+
+
+    // Mark scene as changed
+    function markSceneChanged() {
+      hasUnsavedChanges = true;
+      document.getElementById('unsaved-indicator').style.display = 'inline';
+      console.log('Scene marked as changed');
+    }
+
+    // Clear unsaved changes flag
+    function clearUnsavedChanges() {
+      hasUnsavedChanges = false;
+      document.getElementById('unsaved-indicator').style.display = 'none';
+    }
+
+    // Toggle character sprite preview
+    window.toggleCharacterPreview = async function() {
+      showCharacterSprites = !showCharacterSprites;
+      const btn = document.getElementById('char-preview-toggle');
+
+      if (showCharacterSprites) {
+        btn.textContent = '👁️ Show Dots';
+        btn.style.background = '#00ff00';
+        btn.style.color = '#000';
+
+        // Load frames for all placed characters
+        for (const char of characters) {
+          if (!characterFrames[char.id]) {
+            characterFrames[char.id] = { down: [] };
+
+            try {
+              const framePath = `/assets/characters/${char.id}/frames/down/frame_0001_transparent.png`;
+              const img = new Image();
+              img.crossOrigin = 'anonymous';
+
+              await new Promise((resolve, reject) => {
+                img.onload = () => {
+                  characterFrames[char.id].down[0] = img;
+                  resolve();
+                };
+                img.onerror = reject;
+                img.src = framePath;
+              });
+            } catch (err) {
+              console.warn(`Failed to load sprite for ${char.id}:`, err);
+            }
+          }
+        }
+      } else {
+        btn.textContent = '👁️ Show Character Sprites';
+        btn.style.background = '';
+        btn.style.color = '';
+      }
+
+      renderScene();
+    };
+
+    // Select player character
+    window.selectPlayerCharacter = async function() {
+      try {
+        // Fetch available characters
+        const response = await fetch('http://localhost:3001/api/characters');
+        if (!response.ok) throw new Error('Failed to fetch characters');
+
+        const data = await response.json();
+        const characters = data.characters || [];
+
+        if (characters.length === 0) {
+          showNotification('No characters available. Create one in Character Creator!', 'warning');
+          return;
+        }
+
+        // Show selection dialog
+        const names = characters.map(c => c.name || c.id).join('\n');
+        const selected = prompt(`Select player character:\n\n${names}\n\nEnter character name:`);
+
+        if (!selected) return;
+
+        // Find character by name
+        const char = characters.find(c =>
+          (c.name || c.id).toLowerCase() === selected.toLowerCase()
+        );
+
+        if (!char) {
+          showNotification('Character not found', 'error');
+          return;
+        }
+
+        // Set as player character
+        playerCharacter = {
+          id: char.id,
+          name: char.name || char.id,
+          frameCount: char.assets?.frames?.down?.count || 8
+        };
+
+        document.getElementById('player-char-info').textContent = `Player: ${playerCharacter.name}`;
+        markSceneChanged();
+        showNotification(`✓ Player set to ${playerCharacter.name}`, 'success', 2000);
+        console.log('Player character set:', playerCharacter);
+
+      } catch (error) {
+        console.error('Failed to select player character:', error);
+        showNotification('Failed to load characters', 'error');
+      }
+    };
+
     let animationFrameId = null; // requestAnimationFrame ID
     let lastFrameTime = 0; // For throttling animation updates
     const FRAME_RATE = 8; // frames per second
@@ -398,6 +602,15 @@
     // Inpainting state
     let inpaintingMode = false;
     let inpaintRect = null; // {x1, y1, x2, y2} for selected region
+    let resizingHandle = null; // 'nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', or null
+    let draggingRegion = false;
+    let dragStartPos = null;
+    let dragStartRect = null;
+
+    // Undo/redo history for inpainting
+    let inpaintHistory = []; // Stack of previous scene states
+    let inpaintRedoStack = []; // Stack for redo
+    const MAX_HISTORY = 10; // Keep last 10 versions
 
     // Legacy tile grid (for backwards compatibility)
     let walkabilityGrid = [];
@@ -499,12 +712,14 @@
               renderScene();
               updateStats();
               updateSceneInfo();
+              markSceneChanged(); // Mark as changed after generation
             };
             maskImg.src = maskUrl;
           } else {
             renderScene();
             updateStats();
             updateSceneInfo();
+            markSceneChanged(); // Mark as changed after generation
           }
 
           document.getElementById('loading').classList.remove('active');
@@ -602,25 +817,36 @@
       // Draw inpainting selection rectangle
       if (inpaintRect) {
         const { x1, y1, x2, y2 } = inpaintRect;
+        const width = x2 - x1;
+        const height = y2 - y1;
+        const isTooSmall = width < 20 || height < 20;
 
         // Fill selected region with semi-transparent overlay
         gridCtx.fillStyle = 'rgba(255, 0, 255, 0.2)';
-        gridCtx.fillRect(x1, y1, x2 - x1, y2 - y1);
+        gridCtx.fillRect(x1, y1, width, height);
 
-        // Draw border
-        gridCtx.strokeStyle = '#ff00ff';
+        // Draw border - red if too small, magenta if valid
+        gridCtx.strokeStyle = isTooSmall ? '#ff0000' : '#ff00ff';
         gridCtx.lineWidth = 3;
         gridCtx.setLineDash([10, 5]);
-        gridCtx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        gridCtx.strokeRect(x1, y1, width, height);
         gridCtx.setLineDash([]);
 
         // Draw corner handles
         const handleSize = 8;
         gridCtx.fillStyle = '#ff00ff';
-        gridCtx.fillRect(x1 - handleSize/2, y1 - handleSize/2, handleSize, handleSize);
-        gridCtx.fillRect(x2 - handleSize/2, y1 - handleSize/2, handleSize, handleSize);
-        gridCtx.fillRect(x1 - handleSize/2, y2 - handleSize/2, handleSize, handleSize);
-        gridCtx.fillRect(x2 - handleSize/2, y2 - handleSize/2, handleSize, handleSize);
+        gridCtx.fillRect(x1 - handleSize/2, y1 - handleSize/2, handleSize, handleSize); // NW
+        gridCtx.fillRect(x2 - handleSize/2, y1 - handleSize/2, handleSize, handleSize); // NE
+        gridCtx.fillRect(x1 - handleSize/2, y2 - handleSize/2, handleSize, handleSize); // SW
+        gridCtx.fillRect(x2 - handleSize/2, y2 - handleSize/2, handleSize, handleSize); // SE
+
+        // Draw edge handles
+        const midX = (x1 + x2) / 2;
+        const midY = (y1 + y2) / 2;
+        gridCtx.fillRect(midX - handleSize/2, y1 - handleSize/2, handleSize, handleSize); // N
+        gridCtx.fillRect(x2 - handleSize/2, midY - handleSize/2, handleSize, handleSize); // E
+        gridCtx.fillRect(midX - handleSize/2, y2 - handleSize/2, handleSize, handleSize); // S
+        gridCtx.fillRect(x1 - handleSize/2, midY - handleSize/2, handleSize, handleSize); // W
 
         // Draw label
         gridCtx.fillStyle = '#ffffff';
@@ -629,9 +855,9 @@
         gridCtx.font = 'bold 14px monospace';
         gridCtx.textAlign = 'center';
         gridCtx.textBaseline = 'middle';
-        const labelText = 'Inpaint region';
-        gridCtx.strokeText(labelText, (x1 + x2) / 2, (y1 + y2) / 2);
-        gridCtx.fillText(labelText, (x1 + x2) / 2, (y1 + y2) / 2);
+        const labelText = isTooSmall ? 'Selection too small!' : 'Inpaint region';
+        gridCtx.strokeText(labelText, midX, midY);
+        gridCtx.fillText(labelText, midX, midY);
       }
 
       // Draw spawn point marker
@@ -655,33 +881,93 @@
         gridCtx.stroke();
       }
 
-      // Draw character markers (simple circles with labels)
+
+      // Draw character markers (dots or sprites based on toggle)
       characters.forEach((char) => {
-        // Draw marker circle
-        gridCtx.fillStyle = '#ff00ff';
+        if (showCharacterSprites && characterFrames[char.id]?.down?.[0]) {
+          // Show actual character sprite
+          const frame = characterFrames[char.id].down[0];
+          const scale = 0.6; // Match game scale
+          const width = frame.width * scale;
+          const height = frame.height * scale;
+
+          // Draw sprite centered on position
+          gridCtx.save();
+          gridCtx.globalAlpha = 0.9;
+          gridCtx.drawImage(
+            frame,
+            char.x - width / 2,
+            char.y - height / 2,
+            width,
+            height
+          );
+          gridCtx.restore();
+
+          // Draw name label above sprite
+          gridCtx.fillStyle = '#ffffff';
+          gridCtx.strokeStyle = '#000000';
+          gridCtx.lineWidth = 3;
+          gridCtx.font = 'bold 12px monospace';
+          gridCtx.textAlign = 'center';
+          gridCtx.textBaseline = 'alphabetic';
+          gridCtx.strokeText(char.name, char.x, char.y - height / 2 - 5);
+          gridCtx.fillText(char.name, char.x, char.y - height / 2 - 5);
+        } else {
+          // Show simple dot marker
+          gridCtx.fillStyle = '#ff00ff';
+          gridCtx.strokeStyle = '#ffffff';
+          gridCtx.lineWidth = 2;
+          gridCtx.beginPath();
+          gridCtx.arc(char.x, char.y, 12, 0, Math.PI * 2);
+          gridCtx.fill();
+          gridCtx.stroke();
+
+          // Draw character icon in center
+          gridCtx.fillStyle = '#ffffff';
+          gridCtx.font = 'bold 14px monospace';
+          gridCtx.textAlign = 'center';
+          gridCtx.textBaseline = 'middle';
+          gridCtx.fillText('👤', char.x, char.y);
+
+          // Draw character label above marker
+          gridCtx.fillStyle = '#ffffff';
+          gridCtx.strokeStyle = '#000000';
+          gridCtx.lineWidth = 3;
+          gridCtx.font = 'bold 12px monospace';
+          gridCtx.textAlign = 'center';
+          gridCtx.textBaseline = 'alphabetic';
+          gridCtx.strokeText(char.name, char.x, char.y - 20);
+          gridCtx.fillText(char.name, char.x, char.y - 20);
+        }
+      });
+
+      // Draw terminal markers
+      terminals.forEach((term) => {
+        // Draw marker circle (cyan color to distinguish from characters)
+        gridCtx.fillStyle = '#00ffff';
         gridCtx.strokeStyle = '#ffffff';
         gridCtx.lineWidth = 2;
         gridCtx.beginPath();
-        gridCtx.arc(char.x, char.y, 12, 0, Math.PI * 2);
+        gridCtx.arc(term.x, term.y, 14, 0, Math.PI * 2);
         gridCtx.fill();
         gridCtx.stroke();
 
-        // Draw character icon in center
-        gridCtx.fillStyle = '#ffffff';
-        gridCtx.font = 'bold 14px monospace';
+        // Draw terminal icon
+        gridCtx.fillStyle = '#000000';
+        gridCtx.font = 'bold 18px monospace';
         gridCtx.textAlign = 'center';
         gridCtx.textBaseline = 'middle';
-        gridCtx.fillText('👤', char.x, char.y);
+        gridCtx.fillText('💻', term.x, term.y);
 
-        // Draw character label above marker
+        // Draw terminal label above marker
         gridCtx.fillStyle = '#ffffff';
         gridCtx.strokeStyle = '#000000';
         gridCtx.lineWidth = 3;
         gridCtx.font = 'bold 12px monospace';
         gridCtx.textAlign = 'center';
         gridCtx.textBaseline = 'alphabetic';
-        gridCtx.strokeText(char.name, char.x, char.y - 20);
-        gridCtx.fillText(char.name, char.x, char.y - 20);
+        gridCtx.strokeText(term.name, term.x, term.y - 22);
+        gridCtx.fillText(term.name, term.x, term.y - 22);
       });
 
       // Draw brush preview cursor
@@ -706,6 +992,60 @@
         gridCtx.moveTo(cursorPos.x, cursorPos.y - 4);
         gridCtx.lineTo(cursorPos.x, cursorPos.y + 4);
         gridCtx.stroke();
+      }
+
+      // Draw character placement preview
+      if (placingCharacter && selectedCharacterForPlacement && cursorPos) {
+        const charId = selectedCharacterForPlacement.id;
+
+        // Try to get first frame for preview
+        if (characterFrames[charId] && characterFrames[charId].down && characterFrames[charId].down[0]) {
+          const previewFrame = characterFrames[charId].down[0];
+
+          // Draw character preview at cursor with correct scale (0.6x to match game)
+          const scale = 0.6;
+          const width = previewFrame.width * scale;
+          const height = previewFrame.height * scale;
+
+          // Draw semi-transparent preview centered on cursor
+          gridCtx.save();
+          gridCtx.globalAlpha = 0.7;
+          gridCtx.drawImage(
+            previewFrame,
+            cursorPos.x - width / 2,
+            cursorPos.y - height / 2,
+            width,
+            height
+          );
+          gridCtx.restore();
+
+          // Draw placement crosshair
+          gridCtx.strokeStyle = '#00ffff';
+          gridCtx.lineWidth = 2;
+          gridCtx.beginPath();
+          gridCtx.moveTo(cursorPos.x - 10, cursorPos.y);
+          gridCtx.lineTo(cursorPos.x + 10, cursorPos.y);
+          gridCtx.moveTo(cursorPos.x, cursorPos.y - 10);
+          gridCtx.lineTo(cursorPos.x, cursorPos.y + 10);
+          gridCtx.stroke();
+
+          // Draw size info
+          gridCtx.fillStyle = '#00ffff';
+          gridCtx.strokeStyle = '#000000';
+          gridCtx.lineWidth = 3;
+          gridCtx.font = 'bold 10px monospace';
+          gridCtx.textAlign = 'center';
+          gridCtx.textBaseline = 'top';
+          gridCtx.strokeText(`${Math.round(width)}×${Math.round(height)}px`, cursorPos.x, cursorPos.y + height / 2 + 5);
+          gridCtx.fillText(`${Math.round(width)}×${Math.round(height)}px`, cursorPos.x, cursorPos.y + height / 2 + 5);
+        } else {
+          // Fallback: just show crosshair if frames not loaded
+          gridCtx.strokeStyle = '#ff00ff';
+          gridCtx.lineWidth = 2;
+          gridCtx.beginPath();
+          gridCtx.arc(cursorPos.x, cursorPos.y, 20, 0, Math.PI * 2);
+          gridCtx.stroke();
+        }
       }
     }
 
@@ -839,11 +1179,35 @@
     // The game engine (SceneLoader) will load frames when the scene is played
 
     // Select character for placement
-    function selectCharacterForPlacement(char) {
+    async function selectCharacterForPlacement(char) {
       selectedCharacterForPlacement = char;
       placingCharacter = true;
       console.log('Selected character for placement:', char);
-      console.log('placingCharacter:', placingCharacter, 'selectedCharacterForPlacement:', selectedCharacterForPlacement);
+
+      // Load first frame for preview
+      if (!characterFrames[char.id]) {
+        characterFrames[char.id] = { down: [] };
+
+        // Load just the first frame of down direction for preview
+        try {
+          const framePath = `/assets/characters/${char.id}/frames/down/frame_0001_transparent.png`;
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+
+          await new Promise((resolve, reject) => {
+            img.onload = () => {
+              characterFrames[char.id].down[0] = img;
+              console.log(`✓ Loaded preview frame for ${char.name}`);
+              resolve();
+            };
+            img.onerror = reject;
+            img.src = framePath;
+          });
+        } catch (err) {
+          console.warn(`Failed to load preview for ${char.id}:`, err);
+        }
+      }
+
       showNotification(`Click on scene to place ${char.name}`, 'info', 3000);
     }
 
@@ -858,6 +1222,8 @@
 
     // Auto-save characters to library scene
     function autoSaveCharacters() {
+      markSceneChanged();
+
       if (!currentSceneId) return;
 
       const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
@@ -872,11 +1238,137 @@
       console.log('✓ Characters auto-saved to library scene');
     }
 
+    // ============================================
+    // Terminal Placement
+    // ============================================
+
+    window.placeTerminal = function() {
+      if (!sceneImage) {
+        showNotification('Load a scene first', 'warning');
+        return;
+      }
+      placingTerminal = true;
+      showNotification('Click on scene to mark terminal location', 'info', 3000);
+    };
+
+    // Auto-save terminals to library scene
+    function autoSaveTerminals() {
+      markSceneChanged();
+
+      if (!currentSceneId) return;
+
+      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+      const sceneIndex = scenes.findIndex(s => s.id === currentSceneId);
+
+      if (sceneIndex === -1) return;
+
+      scenes[sceneIndex].data.terminals = terminals;
+      scenes[sceneIndex].updatedAt = new Date().toISOString();
+
+      localStorage.setItem('hacker-academy-scenes', JSON.stringify(scenes));
+      console.log('✓ Terminals auto-saved to library scene');
+    }
+
+    // Update terminal list display
+    function updateTerminalList() {
+      const listEl = document.getElementById('terminal-list');
+      if (!listEl) return;
+
+      listEl.innerHTML = '';
+
+      if (terminals.length === 0) {
+        listEl.innerHTML = '<div style="color: #666;">No terminals placed</div>';
+        return;
+      }
+
+      terminals.forEach((term, index) => {
+        const item = document.createElement('div');
+        item.style.cssText = `
+          padding: 5px;
+          margin-bottom: 5px;
+          background: #001a33;
+          border: 1px solid #00ffff;
+          cursor: pointer;
+        `;
+        item.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span>💻 ${term.name}</span>
+            <span style="font-size: 10px; color: #888;">(${term.x}, ${term.y})</span>
+          </div>
+        `;
+        item.onclick = () => {
+          if (confirm(`Remove ${term.name}?`)) {
+            terminals.splice(index, 1);
+            updateTerminalList();
+            autoSaveTerminals();
+            renderScene();
+          }
+        };
+        listEl.appendChild(item);
+      });
+    }
+
     // Set edit mode
     window.setMode = function(mode) {
       editMode = mode;
       console.log('Edit mode:', mode);
     };
+
+    // Helper: Get which resize handle is being clicked
+    function isInsideInpaintRect(x, y) {
+      if (!inpaintRect) return false;
+      const { x1, y1, x2, y2 } = inpaintRect;
+      return x >= x1 && x <= x2 && y >= y1 && y <= y2;
+    }
+
+    function getResizeHandle(x, y) {
+      if (!inpaintRect) return null;
+
+      const { x1, y1, x2, y2 } = inpaintRect;
+      const handleSize = 10;
+      const midX = (x1 + x2) / 2;
+      const midY = (y1 + y2) / 2;
+
+      // Check corners
+      if (Math.abs(x - x1) <= handleSize && Math.abs(y - y1) <= handleSize) return 'nw';
+      if (Math.abs(x - x2) <= handleSize && Math.abs(y - y1) <= handleSize) return 'ne';
+      if (Math.abs(x - x2) <= handleSize && Math.abs(y - y2) <= handleSize) return 'se';
+      if (Math.abs(x - x1) <= handleSize && Math.abs(y - y2) <= handleSize) return 'sw';
+
+      // Check edges
+      if (Math.abs(x - midX) <= handleSize && Math.abs(y - y1) <= handleSize) return 'n';
+      if (Math.abs(x - x2) <= handleSize && Math.abs(y - midY) <= handleSize) return 'e';
+      if (Math.abs(x - midX) <= handleSize && Math.abs(y - y2) <= handleSize) return 's';
+      if (Math.abs(x - x1) <= handleSize && Math.abs(y - midY) <= handleSize) return 'w';
+
+      return null;
+    }
+
+    // Helper: Resize inpaintRect based on handle and new position
+    function resizeInpaintRect(handle, x, y) {
+      if (!inpaintRect || !handle) return;
+
+      const { x1, y1, x2, y2 } = inpaintRect;
+
+      switch (handle) {
+        case 'nw': inpaintRect = { x1: x, y1: y, x2, y2 }; break;
+        case 'n':  inpaintRect = { x1, y1: y, x2, y2 }; break;
+        case 'ne': inpaintRect = { x1, y1: y, x2: x, y2 }; break;
+        case 'e':  inpaintRect = { x1, y1, x2: x, y2 }; break;
+        case 'se': inpaintRect = { x1, y1, x2: x, y2: y }; break;
+        case 's':  inpaintRect = { x1, y1, x2, y2: y }; break;
+        case 'sw': inpaintRect = { x1: x, y1, x2, y2: y }; break;
+        case 'w':  inpaintRect = { x1: x, y1, x2, y2 }; break;
+      }
+
+      // Normalize (ensure x1 < x2, y1 < y2)
+      if (inpaintRect.x1 > inpaintRect.x2) {
+        [inpaintRect.x1, inpaintRect.x2] = [inpaintRect.x2, inpaintRect.x1];
+      }
+      if (inpaintRect.y1 > inpaintRect.y2) {
+        [inpaintRect.y1, inpaintRect.y2] = [inpaintRect.y2, inpaintRect.y1];
+      }
+    }
 
     // Mouse handlers for painting on mask
     gridOverlay.addEventListener('mousedown', (e) => {
@@ -884,9 +1376,26 @@
       const x = Math.floor(e.clientX - rect.left);
       const y = Math.floor(e.clientY - rect.top);
 
-      // Inpainting mode - allow reselecting
+
+      // Inpainting mode - check for resize handles first
       if (inpaintingMode) {
-        // Clear previous selection if any
+        // Check if clicking on a resize handle
+        const handle = getResizeHandle(x, y);
+        if (handle) {
+          resizingHandle = handle;
+          renderScene();
+          return;
+        }
+
+        // Check if clicking inside region to drag it
+        if (inpaintRect && isInsideInpaintRect(x, y) && !resizingHandle) {
+          draggingRegion = true;
+          dragStartPos = { x, y };
+          dragStartRect = { ...inpaintRect };
+          return;
+        }
+
+        // Clear previous selection if clicking outside existing region
         inpaintRect = null;
         document.getElementById('inpaint-controls').style.display = 'none';
         document.getElementById('inpaint-status').textContent = 'Click and drag to select a region';
@@ -902,6 +1411,7 @@
         spawnPoint = { x, y };
         settingSpawn = false;
         document.getElementById('spawn-info').textContent = `Spawn: (${x}, ${y})`;
+        markSceneChanged();
         renderScene();
         console.log('Spawn point set:', spawnPoint);
 
@@ -942,6 +1452,33 @@
         return;
       }
 
+      // Placing terminal mode
+      if (placingTerminal) {
+        const terminalName = prompt('Terminal name:', 'Terminal');
+        if (!terminalName) {
+          placingTerminal = false;
+          return;
+        }
+
+        const terminal = {
+          id: `term_${Date.now()}`,
+          name: terminalName,
+          x: x,
+          y: y
+        };
+
+        terminals.push(terminal);
+        placingTerminal = false;
+
+        updateTerminalList();
+        autoSaveTerminals();
+        renderScene();
+        showNotification(`${terminal.name} placed at (${x}, ${y})`, 'success', 2000);
+        console.log('Terminal placed:', terminal);
+
+        return;
+      }
+
       if (maskEditMode === 'view' || !maskImageData) return;
 
       if (paintTool === 'brush') {
@@ -960,11 +1497,79 @@
         y: Math.floor(e.clientY - rect.top)
       };
 
+      // Resizing existing inpaint rectangle
+      if (resizingHandle && inpaintRect) {
+        const x = Math.max(0, Math.min(cursorPos.x, gridOverlay.width - 1));
+        const y = Math.max(0, Math.min(cursorPos.y, gridOverlay.height - 1));
+        resizeInpaintRect(resizingHandle, x, y);
+        renderScene();
+        return;
+      }
+
+      // Dragging region
+      if (draggingRegion && dragStartPos && dragStartRect) {
+        const dx = cursorPos.x - dragStartPos.x;
+        const dy = cursorPos.y - dragStartPos.y;
+
+        inpaintRect = {
+          x1: dragStartRect.x1 + dx,
+          y1: dragStartRect.y1 + dy,
+          x2: dragStartRect.x2 + dx,
+          y2: dragStartRect.y2 + dy
+        };
+
+        // Clamp to canvas bounds
+        const width = inpaintRect.x2 - inpaintRect.x1;
+        const height = inpaintRect.y2 - inpaintRect.y1;
+        if (inpaintRect.x1 < 0) {
+          inpaintRect.x1 = 0;
+          inpaintRect.x2 = width;
+        }
+        if (inpaintRect.x2 > gridOverlay.width) {
+          inpaintRect.x2 = gridOverlay.width;
+          inpaintRect.x1 = gridOverlay.width - width;
+        }
+        if (inpaintRect.y1 < 0) {
+          inpaintRect.y1 = 0;
+          inpaintRect.y2 = height;
+        }
+        if (inpaintRect.y2 > gridOverlay.height) {
+          inpaintRect.y2 = gridOverlay.height;
+          inpaintRect.y1 = gridOverlay.height - height;
+        }
+
+        gridOverlay.style.cursor = 'move';
+        renderScene();
+        return;
+      }
+
+      // Update cursor style based on handle hover
+      if (inpaintingMode && inpaintRect && !rectStart) {
+        const handle = getResizeHandle(cursorPos.x, cursorPos.y);
+        if (handle) {
+          const cursorMap = {
+            'nw': 'nw-resize',
+            'n': 'n-resize',
+            'ne': 'ne-resize',
+            'e': 'e-resize',
+            'se': 'se-resize',
+            's': 's-resize',
+            'sw': 'sw-resize',
+            'w': 'w-resize'
+          };
+          gridOverlay.style.cursor = cursorMap[handle];
+        } else if (isInsideInpaintRect(cursorPos.x, cursorPos.y)) {
+          gridOverlay.style.cursor = 'move';
+        } else {
+          gridOverlay.style.cursor = 'crosshair';
+        }
+      }
+
       // Inpainting mode - show selection rectangle
       if (inpaintingMode && rectStart) {
         rectEnd = {
-          x: Math.floor(e.clientX - rect.left),
-          y: Math.floor(e.clientY - rect.top)
+          x: Math.max(0, Math.min(Math.floor(e.clientX - rect.left), gridOverlay.width - 1)),
+          y: Math.max(0, Math.min(Math.floor(e.clientY - rect.top), gridOverlay.height - 1))
         };
         renderScene();
         return;
@@ -982,20 +1587,49 @@
         }
       } else if (paintTool === 'rectangle' && rectStart) {
         rectEnd = {
-          x: Math.floor(e.clientX - rect.left),
-          y: Math.floor(e.clientY - rect.top)
+          x: Math.max(0, Math.min(Math.floor(e.clientX - rect.left), gridOverlay.width - 1)),
+          y: Math.max(0, Math.min(Math.floor(e.clientY - rect.top), gridOverlay.height - 1))
         };
         renderScene(); // Show preview rectangle
       }
     });
 
     gridOverlay.addEventListener('mouseup', (e) => {
+      // Finish resizing
+      if (resizingHandle) {
+        resizingHandle = null;
+        const width = inpaintRect.x2 - inpaintRect.x1;
+        const height = inpaintRect.y2 - inpaintRect.y1;
+        const isTooSmall = width < 20 || height < 20;
+        document.getElementById('inpaint-status').textContent = isTooSmall
+          ? `⚠️ Too small: ${width}×${height} - need 20×20 minimum`
+          : `✓ Region ${width}×${height} - ready to inpaint!`;
+        renderScene();
+        return;
+      }
+
+      // Finish dragging
+      if (draggingRegion) {
+        draggingRegion = false;
+        dragStartPos = null;
+        dragStartRect = null;
+
+        const width = inpaintRect.x2 - inpaintRect.x1;
+        const height = inpaintRect.y2 - inpaintRect.y1;
+        document.getElementById('inpaint-status').textContent =
+          width < 20 || height < 20
+            ? `⚠️ Too small: ${width}×${height} - need 20×20 minimum`
+            : `✓ Region ${width}×${height} - ready to inpaint!`;
+        renderScene();
+        return;
+      }
+
       // Inpainting mode - finalize selection and show prompt controls
       if (inpaintingMode && rectStart) {
         const rect = gridOverlay.getBoundingClientRect();
         rectEnd = {
-          x: Math.floor(e.clientX - rect.left),
-          y: Math.floor(e.clientY - rect.top)
+          x: Math.max(0, Math.min(Math.floor(e.clientX - rect.left), gridOverlay.width - 1)),
+          y: Math.max(0, Math.min(Math.floor(e.clientY - rect.top), gridOverlay.height - 1))
         };
 
         // Set inpaint rectangle with normalized coordinates
@@ -1004,15 +1638,7 @@
         const x2 = Math.max(rectStart.x, rectEnd.x);
         const y2 = Math.max(rectStart.y, rectEnd.y);
 
-        // Check if selection is large enough
-        if ((x2 - x1) < 20 || (y2 - y1) < 20) {
-          showNotification('Selection too small - drag a larger region', 'warning');
-          rectStart = null;
-          rectEnd = null;
-          renderScene();
-          return;
-        }
-
+        // Always create selection, even if too small (can be resized)
         inpaintRect = { x1, y1, x2, y2 };
         rectStart = null;
         rectEnd = null;
@@ -1020,11 +1646,18 @@
 
         // Show prompt controls
         document.getElementById('inpaint-controls').style.display = 'block';
-        document.getElementById('inpaint-status').textContent = 'Region selected! Enter a prompt and click Apply Inpainting';
-        showNotification('Region selected! Now enter what you want to generate', 'success', 3000);
+        updateUndoRedoButtons();
 
-        // Focus on prompt textarea
-        document.getElementById('inpaint-prompt').focus();
+        // Check if selection is large enough
+        const isTooSmall = (x2 - x1) < 20 || (y2 - y1) < 20;
+        if (isTooSmall) {
+          document.getElementById('inpaint-status').textContent = '⚠️ Selection too small - resize to at least 20×20 pixels';
+          showNotification('Selection too small - drag corners to resize', 'warning', 3000);
+        } else {
+          document.getElementById('inpaint-status').textContent = '✓ Region selected! Enter prompt and click Apply';
+          showNotification('Region selected! Now enter what you want to generate', 'success', 3000);
+          document.getElementById('inpaint-prompt').focus();
+        }
 
         console.log('Inpaint region selected:', inpaintRect);
         return;
@@ -1035,8 +1668,8 @@
       } else if (paintTool === 'rectangle' && rectStart) {
         const rect = gridOverlay.getBoundingClientRect();
         rectEnd = {
-          x: Math.floor(e.clientX - rect.left),
-          y: Math.floor(e.clientY - rect.top)
+          x: Math.max(0, Math.min(Math.floor(e.clientX - rect.left), gridOverlay.width - 1)),
+          y: Math.max(0, Math.min(Math.floor(e.clientY - rect.top), gridOverlay.height - 1))
         };
         fillRectangle();
         rectStart = null;
@@ -1048,7 +1681,7 @@
     gridOverlay.addEventListener('mouseleave', () => {
       cursorPos = null; // Clear cursor preview
       isDrawing = false;
-      if (paintTool === 'rectangle' || inpaintingMode) {
+      if (paintTool === 'rectangle' && !inpaintingMode) {
         rectStart = null;
         rectEnd = null;
       }
@@ -1114,6 +1747,7 @@
         }
       }
 
+      markSceneChanged();
       renderScene();
     }
 
@@ -1141,6 +1775,7 @@
         }
       }
 
+      markSceneChanged();
       console.log(`Filled rectangle: (${x1},${y1}) to (${x2},${y2})`);
     }
 
@@ -1359,9 +1994,81 @@
         return;
       }
 
-      const name = prompt('Enter scene name:');
-      if (!name) return;
+      // If editing existing scene, update it without prompting
+      if (currentSceneId) {
+        updateExistingScene();
+        return;
+      }
 
+      // New scene - show stylized prompt for name
+      showPromptDialog('💾 Save New Scene', 'Enter scene name:', (name) => {
+        if (name && name.trim()) {
+          saveNewScene(name.trim());
+        }
+      });
+    };
+
+    function updateExistingScene() {
+      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+      const sceneIndex = scenes.findIndex(s => s.id === currentSceneId);
+
+      if (sceneIndex === -1) {
+        showNotification('Scene not found, saving as new', 'warning');
+        showPromptDialog('💾 Save Scene', 'Enter scene name:', (name) => {
+          if (name && name.trim()) {
+            saveNewScene(name.trim());
+          }
+        });
+        return;
+      }
+
+      // Convert edited mask to data URL if modified
+      let savedMaskUrl = sceneImageData.maskUrl;
+      if (maskImageData) {
+        const maskCanvas = document.createElement('canvas');
+        maskCanvas.width = maskImageData.width;
+        maskCanvas.height = maskImageData.height;
+        const maskCtx = maskCanvas.getContext('2d');
+        maskCtx.putImageData(maskImageData, 0, 0);
+        savedMaskUrl = maskCanvas.toDataURL('image/png');
+      }
+
+      // Update existing scene
+      scenes[sceneIndex].data.scene.maskUrl = savedMaskUrl;
+      scenes[sceneIndex].data.maskUrl = savedMaskUrl;
+      scenes[sceneIndex].data.spawnPoint = spawnPoint || scenes[sceneIndex].data.spawnPoint;
+      scenes[sceneIndex].data.playerCharacter = playerCharacter;
+      scenes[sceneIndex].data.characters = characters.map(char => ({
+        id: char.id,
+        name: char.name,
+        x: char.x,
+        y: char.y,
+        frameCount: char.frameCount,
+        portrait: char.portrait,
+        directions: char.id ? {
+          down: `/assets/characters/${char.id}/frames/down`,
+          up: `/assets/characters/${char.id}/frames/up`,
+          left: `/assets/characters/${char.id}/frames/left`,
+          right: `/assets/characters/${char.id}/frames/right`
+        } : null
+      }));
+      scenes[sceneIndex].data.terminals = terminals.map(term => ({
+        id: term.id,
+        name: term.name,
+        x: term.x,
+        y: term.y
+      }));
+      scenes[sceneIndex].updatedAt = new Date().toISOString();
+
+      localStorage.setItem('hacker-academy-scenes', JSON.stringify(scenes));
+      hasUnsavedChanges = false;
+      updateSaveIndicator();
+
+      showNotification(`✓ "${scenes[sceneIndex].name}" saved!`, 'success', 3000);
+      console.log('Scene updated:', scenes[sceneIndex].name);
+    }
+
+    function saveNewScene(name) {
       const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
 
       // Convert edited mask to data URL if modified
@@ -1375,8 +2082,10 @@
         savedMaskUrl = maskCanvas.toDataURL('image/png');
       }
 
+      const sceneId = Date.now().toString();
+
       const sceneData = {
-        id: Date.now().toString(),
+        id: sceneId,
         name: name,
         data: {
           scene: {
@@ -1385,6 +2094,7 @@
           },
           maskUrl: savedMaskUrl,  // Also at top level for easy access
           spawnPoint: spawnPoint || { x: 100, y: 100 },  // Save spawn point!
+          playerCharacter: playerCharacter,  // Save selected player character
           useMaskCollision: true,
           // Character placement data
           characters: characters.map(char => ({
@@ -1401,6 +2111,12 @@
               right: `/assets/characters/${char.id}/frames/right`
             } : null
           })),
+          terminals: terminals.map(term => ({
+            id: term.id,
+            name: term.name,
+            x: term.x,
+            y: term.y
+          })),
           // Legacy data (optional)
           walkability: walkabilityGrid,
           grid: {
@@ -1414,11 +2130,14 @@
       };
 
       scenes.push(sceneData);
+      currentSceneId = sceneData.id; // Track the new scene
+
       localStorage.setItem('hacker-academy-scenes', JSON.stringify(scenes));
 
       loadRecentScenes(); // Refresh recent scenes list
-      showNotification(`Saved "${name}" to library!`, 'success');
-      console.log('✓ Scene saved to library');
+      clearUnsavedChanges(); // Clear unsaved indicator
+      showNotification(`✓ "${name}" saved to library!`, 'success', 3000);
+      console.log('✓ New scene saved to library:', name);
     };
 
     window.showLibrary = function() {
@@ -1570,9 +2289,14 @@
           document.getElementById('spawn-info').textContent = '';
         }
 
+
         // Restore characters
         characters = scene.data.characters || [];
         console.log(`✓ Restored ${characters.length} characters from scene`);
+
+        // Restore terminals
+        terminals = scene.data.terminals || [];
+        console.log(`✓ Restored ${terminals.length} terminals from scene`);
 
         sceneCanvas.width = img.width;
         sceneCanvas.height = img.height;
@@ -1607,6 +2331,7 @@
           updateSceneInfo();
         }
 
+        clearUnsavedChanges(); // Scene loaded fresh from library
         console.log('✓ Loaded scene from library:', scene.name);
       };
       img.src = scene.data.scene.url;
@@ -1697,6 +2422,7 @@
 
           sceneImageData.maskUrl = data.maskUrl;
 
+          markSceneChanged();
           renderScene();
           document.getElementById('loading').classList.remove('active');
           showNotification('Walkability mask regenerated!', 'success', 3000);
@@ -1756,6 +2482,16 @@
         return;
       }
 
+      // Check if selection is large enough
+      const width = inpaintRect.x2 - inpaintRect.x1;
+      const height = inpaintRect.y2 - inpaintRect.y1;
+
+      if (width < 20 || height < 20) {
+        showNotification(`Selection too small (${width}×${height}) - resize to at least 20×20 pixels`, 'error');
+        document.getElementById('inpaint-status').textContent = `⚠️ Too small: ${width}×${height} - need 20×20 minimum`;
+        return;
+      }
+
       performInpainting();
     };
 
@@ -1775,6 +2511,109 @@
       renderScene();
       console.log('Inpainting mode deactivated');
     };
+
+    // Save current inpainting state to history
+    function saveInpaintState() {
+      if (!sceneImage || !sceneImageData) return;
+
+      // Clone current state
+      const canvas = document.createElement('canvas');
+      canvas.width = sceneImage.width;
+      canvas.height = sceneImage.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(sceneImage, 0, 0);
+
+      inpaintHistory.push({
+        imageUrl: canvas.toDataURL('image/png'),
+        imageData: { ...sceneImageData }
+      });
+
+      // Clear redo stack when new action is performed
+      inpaintRedoStack = [];
+
+      // Limit history size
+      if (inpaintHistory.length > MAX_HISTORY) {
+        inpaintHistory.shift();
+      }
+
+      updateUndoRedoButtons();
+    }
+
+    // Undo inpainting operation
+    window.undoInpaint = function() {
+      if (inpaintHistory.length === 0) {
+        showNotification('Nothing to undo', 'info');
+        return;
+      }
+
+      // Save current state to redo stack
+      if (sceneImage && sceneImageData) {
+        const canvas = document.createElement('canvas');
+        canvas.width = sceneImage.width;
+        canvas.height = sceneImage.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(sceneImage, 0, 0);
+
+        inpaintRedoStack.push({
+          imageUrl: canvas.toDataURL('image/png'),
+          imageData: { ...sceneImageData }
+        });
+      }
+
+      // Restore previous state
+      const previousState = inpaintHistory.pop();
+      const img = new Image();
+      img.onload = () => {
+        sceneImage = img;
+        sceneImageData = previousState.imageData;
+        renderScene();
+        markSceneChanged();
+        updateUndoRedoButtons();
+        showNotification('Undo successful', 'success', 2000);
+      };
+      img.src = previousState.imageUrl;
+    };
+
+    // Redo inpainting operation
+    window.redoInpaint = function() {
+      if (inpaintRedoStack.length === 0) {
+        showNotification('Nothing to redo', 'info');
+        return;
+      }
+
+      // Save current state back to history
+      saveInpaintState();
+      inpaintHistory.pop(); // Remove the duplicate we just added
+
+      // Restore redo state
+      const redoState = inpaintRedoStack.pop();
+      const img = new Image();
+      img.onload = () => {
+        sceneImage = img;
+        sceneImageData = redoState.imageData;
+        renderScene();
+        markSceneChanged();
+        updateUndoRedoButtons();
+        showNotification('Redo successful', 'success', 2000);
+      };
+      img.src = redoState.imageUrl;
+    };
+
+    // Update undo/redo button states
+    function updateUndoRedoButtons() {
+      const undoBtn = document.getElementById('undo-inpaint-btn');
+      const redoBtn = document.getElementById('redo-inpaint-btn');
+
+      if (undoBtn) {
+        undoBtn.disabled = inpaintHistory.length === 0;
+        undoBtn.style.opacity = inpaintHistory.length === 0 ? '0.5' : '1';
+      }
+
+      if (redoBtn) {
+        redoBtn.disabled = inpaintRedoStack.length === 0;
+        redoBtn.style.opacity = inpaintRedoStack.length === 0 ? '0.5' : '1';
+      }
+    }
 
     // Generate mask from selected rectangle
     function generateInpaintMask() {
@@ -1807,6 +2646,9 @@
         showNotification('Missing requirements for inpainting', 'error');
         return;
       }
+
+      // Save current state to history before inpainting
+      saveInpaintState();
 
       document.getElementById('loading').innerHTML = '<div class="spinner"></div><div>AI is editing your scene...</div>';
       document.getElementById('loading').classList.add('active');
@@ -1862,6 +2704,7 @@
           // Reset UI and state
           cancelInpainting();
 
+          markSceneChanged();
           renderScene();
           document.getElementById('loading').classList.remove('active');
           showNotification('Scene inpainted successfully!', 'success', 3000);
@@ -1908,6 +2751,7 @@
         maskUrl: maskDataUrl,  // Use edited mask if modified
         spawnPoint: spawnPoint || { x: 100, y: 100 },  // Use custom spawn or default
         characters: characters || [],  // Include placed characters
+        terminals: terminals || [],  // Include placed terminals
         useMaskCollision: true,  // Flag to use mask instead of grid
         // Legacy grid data (optional, for backwards compatibility)
         walkability: walkabilityGrid,
@@ -2033,8 +2877,56 @@
     // Animation removed - not needed in editor!
     // Characters are just markers; the game engine handles animation
 
+    // Toggle section visibility (collapse/expand)
+    window.toggleSection = function(sectionId) {
+      const section = document.getElementById(sectionId);
+      const toggleIcon = document.getElementById(`toggle-${sectionId.replace('section-', '')}`);
+
+      if (section.style.display === 'none') {
+        // Expand
+        section.style.display = 'block';
+        toggleIcon.textContent = '▼';
+      } else {
+        // Collapse
+        section.style.display = 'none';
+        toggleIcon.textContent = '▶';
+      }
+    };
+
     // Initialize
     loadRecentScenes();
+
+    // Cyberpunk Prompt Dialog
+    let promptCallback = null;
+
+    window.showPromptDialog = function(title, message, callback) {
+      document.getElementById('prompt-title').textContent = title;
+      document.getElementById('prompt-message').textContent = message;
+      document.getElementById('prompt-input').value = '';
+      document.getElementById('prompt-dialog').style.display = 'flex';
+      document.getElementById('prompt-input').focus();
+      promptCallback = callback;
+
+      // Enter key submits
+      document.getElementById('prompt-input').onkeypress = (e) => {
+        if (e.key === 'Enter') {
+          confirmPromptDialog();
+        }
+      };
+    };
+
+    window.closePromptDialog = function() {
+      document.getElementById('prompt-dialog').style.display = 'none';
+      promptCallback = null;
+    };
+
+    window.confirmPromptDialog = function() {
+      const value = document.getElementById('prompt-input').value;
+      if (promptCallback) {
+        promptCallback(value);
+      }
+      closePromptDialog();
+    };
 
     console.log('✓ Scene Generator ready');
   </script>
@@ -2043,6 +2935,19 @@
   <div id="loading">
     <div class="spinner"></div>
     <div>Generating scene...</div>
+  </div>
+
+  <!-- Cyberpunk Prompt Dialog -->
+  <div id="prompt-dialog" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 10000; align-items: center; justify-content: center;">
+    <div style="background: #1a1a1a; border: 3px solid #00ffff; padding: 30px; max-width: 500px; box-shadow: 0 0 40px rgba(0,255,255,0.5);">
+      <h3 id="prompt-title" style="color: #00ffff; margin-bottom: 20px; font-size: 20px; text-shadow: 0 0 10px #00ffff;"></h3>
+      <p id="prompt-message" style="color: #ffff00; margin-bottom: 20px; font-size: 14px;"></p>
+      <input type="text" id="prompt-input" style="width: 100%; padding: 12px; background: #000; color: #00ffff; border: 2px solid #00ffff; font-family: 'Courier New', monospace; font-size: 14px; margin-bottom: 20px;">
+      <div style="display: flex; gap: 15px; justify-content: flex-end;">
+        <button onclick="closePromptDialog()" style="background: #666; padding: 10px 30px;">Cancel</button>
+        <button onclick="confirmPromptDialog()" style="background: #00ffff; color: #000; padding: 10px 30px;">Confirm</button>
+      </div>
+    </div>
   </div>
 </body>
 </html>

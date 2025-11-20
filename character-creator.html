@@ -369,7 +369,11 @@ Return just the portrait prompt text.</textarea>
                             </div>
                         </div>
                         <div style="color: #888; font-size: 11px; margin: 10px 0;">Used for directional poses</div>
-                        <button onclick="regenerateBaseSprite()" style="padding: 8px 20px; font-size: 14px;">
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Sprite Prompt</summary>
+                            <textarea id="current-sprite-prompt" style="width: 100%; min-height: 100px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;"></textarea>
+                        </details>
+                        <button onclick="regenerateBaseSpriteWithPrompt()" style="padding: 8px 20px; font-size: 14px;">
                             🔄 Regenerate Sprite
                         </button>
                     </div>
@@ -384,7 +388,11 @@ Return just the portrait prompt text.</textarea>
                             </div>
                         </div>
                         <div style="color: #888; font-size: 11px; margin: 10px 0;">Used for dialogue boxes</div>
-                        <button onclick="regeneratePortrait()" style="padding: 8px 20px; font-size: 14px;">
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Portrait Prompt</summary>
+                            <textarea id="current-portrait-prompt" style="width: 100%; min-height: 100px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;"></textarea>
+                        </details>
+                        <button onclick="regeneratePortraitWithPrompt()" style="padding: 8px 20px; font-size: 14px;">
                             🔄 Regenerate Portrait
                         </button>
                     </div>
@@ -403,7 +411,10 @@ Return just the portrait prompt text.</textarea>
                             <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Prompt</summary>
                             <textarea id="prompt-walk-down" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
                         </details>
-                        <button onclick="regeneratePose('down')" style="width: 100%; padding: 8px;">Regenerate</button>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                            <button onclick="regeneratePose('down')" style="padding: 8px;">Regenerate</button>
+                            <button onclick="flipPose('down')" style="padding: 8px; background: #ff00ff;">⇆ Flip</button>
+                        </div>
                     </div>
 
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
@@ -413,7 +424,10 @@ Return just the portrait prompt text.</textarea>
                             <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Prompt</summary>
                             <textarea id="prompt-walk-right" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
                         </details>
-                        <button onclick="regeneratePose('right')" style="width: 100%; padding: 8px;">Regenerate</button>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                            <button onclick="regeneratePose('right')" style="padding: 8px;">Regenerate</button>
+                            <button onclick="flipPose('right')" style="padding: 8px; background: #ff00ff;">⇆ Flip</button>
+                        </div>
                     </div>
 
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
@@ -423,7 +437,10 @@ Return just the portrait prompt text.</textarea>
                             <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Prompt</summary>
                             <textarea id="prompt-walk-left" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
                         </details>
-                        <button onclick="regeneratePose('left')" style="width: 100%; padding: 8px;">Regenerate</button>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                            <button onclick="regeneratePose('left')" style="padding: 8px;">Regenerate</button>
+                            <button onclick="flipPose('left')" style="padding: 8px; background: #ff00ff;">⇆ Flip</button>
+                        </div>
                     </div>
 
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
@@ -433,7 +450,10 @@ Return just the portrait prompt text.</textarea>
                             <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Prompt</summary>
                             <textarea id="prompt-walk-up" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
                         </details>
-                        <button onclick="regeneratePose('up')" style="width: 100%; padding: 8px;">Regenerate</button>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                            <button onclick="regeneratePose('up')" style="padding: 8px;">Regenerate</button>
+                            <button onclick="flipPose('up')" style="padding: 8px; background: #ff00ff;">⇆ Flip</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1297,6 +1317,12 @@ Return just the portrait prompt text.</textarea>
                 promptInput.value = currentUserPrompt;
             }
 
+            // Populate sprite and portrait prompts if available
+            const spritePromptArea = document.getElementById('current-sprite-prompt');
+            if (spritePromptArea && spritePrompt) {
+                spritePromptArea.value = spritePrompt;
+            }
+
             // Show base sprite if provided
             if (baseSprite) {
                 document.getElementById('base-sprite-img').src = baseSprite;
@@ -1378,8 +1404,38 @@ Return just the portrait prompt text.</textarea>
             }
         }
 
-        window.regenerateBaseSprite = async function() {
+        window.regenerateBaseSpriteWithPrompt = async function() {
+            const customPrompt = document.getElementById('current-sprite-prompt').value.trim();
+
+            if (!customPrompt) {
+                showNotification('Enter a sprite prompt first', 'warning');
+                return;
+            }
+
+            await regenerateBaseSprite(customPrompt);
+        };
+
+        window.regeneratePortraitWithPrompt = async function() {
+            const userPrompt = document.getElementById('current-user-prompt').value.trim();
+
+            if (!userPrompt) {
+                showNotification('Enter a character prompt first', 'warning');
+                return;
+            }
+
+            await regeneratePortrait();
+        };
+
+        window.regenerateBaseSprite = async function(customPrompt = null) {
             const baseUrl = await findApiServer();
+
+            // Use custom prompt if provided, otherwise use stored spritePrompt
+            const promptToUse = customPrompt || spritePrompt;
+
+            if (!promptToUse) {
+                showNotification('No sprite prompt available', 'error');
+                return;
+            }
 
             showNotification('Regenerating base sprite...', 'info', 2000);
 
@@ -1389,7 +1445,7 @@ Return just the portrait prompt text.</textarea>
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         characterId: currentCharacterId,
-                        prompt: spritePrompt
+                        prompt: promptToUse
                     })
                 });
 
@@ -1470,6 +1526,41 @@ Return just the portrait prompt text.</textarea>
                 if (portraitLoading) {
                     portraitLoading.style.display = 'none';
                 }
+            }
+        };
+
+        window.flipPose = async function(direction) {
+            const baseUrl = await findApiServer();
+
+            showNotification(`Flipping ${direction} pose...`, 'info', 2000);
+
+            try {
+                const response = await fetch(`${baseUrl}/api/flip-pose`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        direction: direction
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Flip failed: ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                // Update the displayed image with cache-busting
+                const timestamp = Date.now();
+                const poseImg = document.getElementById(`pose-${direction}`);
+                poseImg.src = `${baseUrl}${data.poseUrl}?t=${timestamp}`;
+
+                // Update cached pose URL
+                generatedPoses[direction] = `${baseUrl}${data.poseUrl}`;
+
+                showNotification(`✓ ${direction} pose flipped!`, 'success', 3000);
+            } catch (error) {
+                showNotification(`Failed to flip: ${error.message}`, 'error');
             }
         };
 

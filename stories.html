@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stories - Hacker Academy</title>
+  <script src="/shared/cyberpunk-notifications.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Courier New', monospace;
+      background: #0a0a0a;
+      color: #00ffff;
+    }
+
+    .view {
+      display: none;
+      padding: 40px;
+      min-height: 100vh;
+    }
+
+    .view.active {
+      display: block;
+    }
+
+    h1 {
+      font-size: 48px;
+      color: #00ffff;
+      text-shadow: 0 0 30px #00ffff;
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      font-size: 32px;
+      color: #ff00ff;
+      margin-bottom: 20px;
+    }
+
+    h3 {
+      color: #ffff00;
+      margin: 20px 0 10px;
+      font-size: 18px;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #888;
+      margin-bottom: 40px;
+      font-size: 14px;
+    }
+
+    .header-actions {
+      display: flex;
+      justify-content: center;
+      gap: 15px;
+      margin-bottom: 40px;
+    }
+
+    button {
+      background: #00ffff;
+      color: #000;
+      border: none;
+      padding: 15px 30px;
+      font-family: 'Courier New', monospace;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    button:hover {
+      background: #00ff00;
+      transform: scale(1.05);
+    }
+
+    button.secondary {
+      background: #333;
+      color: #00ffff;
+    }
+
+    button.danger {
+      background: #ff0000;
+    }
+
+    .story-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+      gap: 25px;
+    }
+
+    .story-card {
+      background: #1a1a1a;
+      border: 3px solid #00ffff;
+      padding: 25px;
+      transition: all 0.3s;
+    }
+
+    .story-card:hover {
+      border-color: #00ff00;
+      box-shadow: 0 0 30px rgba(0, 255, 0, 0.3);
+      transform: translateY(-5px);
+    }
+
+    .story-title {
+      font-size: 24px;
+      color: #ff00ff;
+      margin-bottom: 10px;
+      font-weight: bold;
+    }
+
+    .story-description {
+      color: #888;
+      font-size: 13px;
+      margin-bottom: 15px;
+      line-height: 1.6;
+      min-height: 60px;
+    }
+
+    .story-meta {
+      font-size: 11px;
+      color: #666;
+      margin-bottom: 15px;
+      padding: 10px;
+      background: #0a0a0a;
+      border: 1px solid #333;
+    }
+
+    .story-meta div {
+      margin-bottom: 5px;
+    }
+
+    .story-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .story-actions button {
+      padding: 12px;
+      font-size: 14px;
+    }
+
+    .play-btn {
+      grid-column: 1 / -1;
+      background: #00ff00;
+      color: #000;
+      font-size: 18px;
+      padding: 15px;
+    }
+
+    .no-stories {
+      text-align: center;
+      padding: 100px 20px;
+      color: #666;
+    }
+
+    .no-stories p {
+      font-size: 18px;
+      margin-bottom: 30px;
+    }
+
+    .editor-panel {
+      max-width: 800px;
+      margin: 0 auto;
+      background: #1a1a1a;
+      border: 2px solid #00ffff;
+      padding: 30px;
+    }
+
+    input[type="text"], textarea {
+      width: 100%;
+      padding: 12px;
+      background: #000;
+      color: #00ffff;
+      border: 2px solid #00ffff;
+      font-family: 'Courier New', monospace;
+      font-size: 14px;
+      margin-bottom: 15px;
+    }
+
+    textarea {
+      min-height: 100px;
+      resize: vertical;
+    }
+
+    label {
+      display: block;
+      color: #ffff00;
+      margin-bottom: 8px;
+      font-size: 14px;
+    }
+
+    .info-box {
+      background: #001a33;
+      border: 1px solid #00ffff;
+      padding: 12px;
+      margin-bottom: 20px;
+      font-size: 12px;
+      color: #888;
+    }
+
+    .scene-list {
+      max-height: 300px;
+      overflow-y: auto;
+      margin: 15px 0;
+    }
+
+    .scene-item {
+      background: #111;
+      border: 1px solid #00ffff;
+      padding: 12px;
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+
+    .scene-item .name {
+      color: #00ffff;
+      font-weight: bold;
+      margin-bottom: 5px;
+    }
+
+    .scene-item .info {
+      color: #888;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Library View -->
+  <div id="library-view" class="view active">
+    <h1>📖 STORIES</h1>
+    <div class="subtitle">
+      Create, edit, and play complete story experiences
+    </div>
+
+    <div class="header-actions">
+      <button onclick="showEditor(null)">
+        + Create New Story
+      </button>
+      <button onclick="autoGenerateStory()" style="background: #ff00ff;">
+        🤖 Auto-Generate Story
+      </button>
+      <button onclick="window.location.href='build.html'" class="secondary">
+        ← Back to Build Menu
+      </button>
+    </div>
+
+    <div id="story-grid" class="story-grid">
+      <!-- Stories will be loaded here -->
+    </div>
+
+    <div id="no-stories" class="no-stories" style="display: none;">
+      <p>No stories created yet</p>
+      <button onclick="showEditor(null)">
+        Create Your First Story
+      </button>
+    </div>
+  </div>
+
+  <!-- Editor View -->
+  <div id="editor-view" class="view">
+    <div class="editor-panel">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+        <h2 id="editor-title">Create Story</h2>
+        <button onclick="backToLibrary()" class="secondary" style="padding: 10px 20px;">
+          ← Back to Stories
+        </button>
+      </div>
+
+      <label>Story Name:</label>
+      <input type="text" id="story-name" placeholder="e.g., Corporate Conspiracy">
+
+      <label>Description:</label>
+      <textarea id="story-description" placeholder="Brief description of the story..."></textarea>
+
+      <h3>Player Character</h3>
+      <div class="info-box">
+        Select which character the player controls in this story
+      </div>
+
+      <button onclick="selectPlayerCharacter()" class="secondary" style="width: 100%;">
+        🎮 Choose Player Character
+      </button>
+      <div id="player-char-info" style="margin: 15px 0; padding: 15px; background: #001a33; border: 1px solid #ffff00;">
+        <div style="color: #888; font-size: 13px;">No player character selected</div>
+      </div>
+
+      <h3>World</h3>
+      <div class="info-box">
+        Assign a world (collection of connected scenes) to this story
+      </div>
+
+      <button onclick="assignWorld()" class="secondary" style="width: 100%;">
+        🌍 Assign World
+      </button>
+
+      <div id="world-info" style="margin: 15px 0; padding: 15px; background: #001a33; border: 1px solid #00ffff;">
+        <div style="color: #888; font-size: 13px;">No world assigned</div>
+      </div>
+
+      <div class="scene-list" id="scene-list" style="display: none;">
+        <h4 style="color: #00ffff; font-size: 14px; margin-bottom: 10px;">Scenes in World:</h4>
+        <!-- Scenes will be listed here when world is assigned -->
+      </div>
+
+      <h3>👥 NPCs</h3>
+      <div class="info-box">
+        Characters in your story with AI personalities
+      </div>
+
+      <div id="npc-list" style="margin: 15px 0;">
+        <!-- NPCs will be listed here -->
+      </div>
+
+      <button onclick="addNPC()" class="secondary" style="width: 100%;">
+        + Add NPC Manually
+      </button>
+
+      <h3>🎯 Victory Condition</h3>
+      <div class="info-box">
+        Define how the player wins (detective game mechanic)
+      </div>
+
+      <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+        <input type="checkbox" id="victory-enabled" onchange="updateVictoryUI()" style="width: auto; margin: 0;">
+        <span>Enable victory condition</span>
+      </label>
+
+      <div id="victory-editor" style="display: none; margin-top: 15px; padding: 15px; background: #001a33; border: 1px solid #ffff00;">
+        <label>Required Phrase / Codeword:</label>
+        <input type="text" id="victory-phrase" placeholder='e.g., "Project Nightfall" or "the red key"'>
+
+        <label>Match Type:</label>
+        <select id="victory-match" style="width: 100%; padding: 10px; background: #000; color: #00ffff; border: 2px solid #00ffff; margin-bottom: 15px;">
+          <option value="contains">Contains (phrase anywhere in message)</option>
+          <option value="exact">Exact match</option>
+          <option value="keywords">Keywords (any word matches)</option>
+        </select>
+
+        <label>Victory Message:</label>
+        <textarea id="victory-message" placeholder="The character's eyes widen. You've discovered the truth!" style="min-height: 60px;"></textarea>
+
+        <div style="font-size: 11px; color: #888; margin-top: 10px;">
+          💡 Player wins by saying the required phrase in conversation. Target NPC will be auto-detected from the phrase context.
+        </div>
+      </div>
+
+      <div style="margin-top: 40px; padding-top: 20px; border-top: 2px solid #00ffff; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px;">
+        <button onclick="saveStory()" style="grid-column: 1 / 3;">💾 Save Story</button>
+        <button onclick="playCurrentStory()" style="background: #00ff00; color: #000;">▶️ Play</button>
+        <button onclick="deleteStory()" class="danger" style="grid-column: 1 / -1;">🗑️ Delete Story</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import StoryManager from './src/systems/StoryManager.js';
+    import CharacterSelector from './src/ui/CharacterSelector.js';
+
+    const storyManager = new StoryManager();
+    const characterSelector = new CharacterSelector();
+    let currentEditingStory = null;
+
+    function loadLibrary() {
+      const stories = storyManager.loadStories();
+      const grid = document.getElementById('story-grid');
+
+      if (stories.length === 0) {
+        document.getElementById('no-stories').style.display = 'block';
+        grid.style.display = 'none';
+        return;
+      }
+
+      document.getElementById('no-stories').style.display = 'none';
+      grid.style.display = 'grid';
+      grid.innerHTML = '';
+
+      stories.forEach(story => {
+        const card = document.createElement('div');
+        card.className = 'story-card';
+
+        const playerInfo = story.playerCharacter?.characterName || 'No player set';
+        const sceneCount = story.scenes?.length || 0;
+
+        card.innerHTML = `
+          <div class="story-title">${story.name}</div>
+          <div class="story-description">${story.description || 'No description provided'}</div>
+          <div class="story-meta">
+            <div>🎮 Player: <span style="color: #00ffff;">${playerInfo}</span></div>
+            <div>🎬 Scenes: <span style="color: #00ffff;">${sceneCount}</span></div>
+            <div>📅 Updated: <span style="color: #00ffff;">${new Date(story.updatedAt).toLocaleDateString()}</span></div>
+          </div>
+          <div class="story-actions">
+            <button class="play-btn" onclick="playStory('${story.id}')">
+              ▶️ PLAY STORY
+            </button>
+            <button class="secondary" onclick="editExistingStory('${story.id}')">
+              ✏️ Edit
+            </button>
+            <button class="secondary" onclick="deleteStoryFromLibrary('${story.id}')" style="background: #ff0000;">
+              🗑️ Delete
+            </button>
+          </div>
+        `;
+
+        grid.appendChild(card);
+      });
+
+      console.log(`✓ Loaded ${stories.length} stories`);
+    }
+
+    window.showEditor = function(storyId) {
+      if (storyId) {
+        // Edit existing
+        currentEditingStory = storyManager.getStory(storyId);
+        document.getElementById('editor-title').textContent = `Edit: ${currentEditingStory.name}`;
+        document.getElementById('story-name').value = currentEditingStory.name;
+        document.getElementById('story-description').value = currentEditingStory.description || '';
+      } else {
+        // Create new
+        currentEditingStory = StoryManager.createNewStory('New Story');
+        document.getElementById('editor-title').textContent = 'Create New Story';
+        document.getElementById('story-name').value = currentEditingStory.name;
+        document.getElementById('story-description').value = '';
+      }
+
+      // Initialize NPCs array if doesn't exist
+      currentEditingStory.npcs = currentEditingStory.npcs || [];
+
+      updatePlayerCharInfo();
+      updateWorldInfo();
+      updateSceneList();
+      updateNPCList();
+      updateVictoryConditionUI();
+
+      document.getElementById('library-view').classList.remove('active');
+      document.getElementById('editor-view').classList.add('active');
+    };
+
+    window.updateVictoryUI = function() {
+      const enabled = document.getElementById('victory-enabled').checked;
+      const editor = document.getElementById('victory-editor');
+      editor.style.display = enabled ? 'block' : 'none';
+    };
+
+    function updateVictoryConditionUI() {
+      const vc = currentEditingStory.victoryCondition || {};
+
+      document.getElementById('victory-enabled').checked = vc.enabled || false;
+      document.getElementById('victory-phrase').value = vc.requiredPhrase || '';
+      document.getElementById('victory-match').value = vc.matchType || 'contains';
+      document.getElementById('victory-message').value = vc.victoryMessage || 'You solved the mystery!';
+
+      updateVictoryUI();
+    }
+
+    window.editExistingStory = function(storyId) {
+      showEditor(storyId);
+    };
+
+    window.backToLibrary = function() {
+      currentEditingStory = null;
+      document.getElementById('editor-view').classList.remove('active');
+      document.getElementById('library-view').classList.add('active');
+      loadLibrary();
+    };
+
+    function updatePlayerCharInfo() {
+      const display = document.getElementById('player-char-info');
+
+      if (currentEditingStory.playerCharacter?.characterId) {
+        display.innerHTML = `
+          <div style="color: #00ff00; font-size: 13px; margin-bottom: 5px;">
+            ✓ ${currentEditingStory.playerCharacter.characterName || currentEditingStory.playerCharacter.characterId}
+          </div>
+          <div style="color: #888; font-size: 11px;">
+            Starts in: ${currentEditingStory.playerCharacter.startingScene || 'First scene'}
+          </div>
+        `;
+      } else {
+        display.innerHTML = `<div style="color: #888; font-size: 13px;">No player character selected</div>`;
+      }
+    }
+
+    function updateSceneList() {
+      const list = document.getElementById('scene-list');
+      list.innerHTML = '';
+
+      if (!currentEditingStory.scenes || currentEditingStory.scenes.length === 0) {
+        list.innerHTML = '<div style="color: #666; padding: 20px; text-align: center;">No scenes yet. Add scenes to build your story.</div>';
+        return;
+      }
+
+      currentEditingStory.scenes.forEach((scene, index) => {
+        const item = document.createElement('div');
+        item.className = 'scene-item';
+        item.innerHTML = `
+          <div class="name">${index + 1}. ${scene.name}</div>
+          <div class="info">${scene.characters?.length || 0} characters • ${scene.exits?.length || 0} exits</div>
+          <div style="display: flex; gap: 5px; margin-top: 10px;">
+            <button onclick="setStartScene(${index})" class="secondary" style="flex: 1; padding: 8px; font-size: 12px;">
+              ${currentEditingStory.playerCharacter?.startingScene === scene.id ? '✓ Starting Scene' : 'Set as Start'}
+            </button>
+            <button onclick="removeScene(${index})" class="danger" style="padding: 8px 15px; font-size: 12px;">
+              ×
+            </button>
+          </div>
+        `;
+        list.appendChild(item);
+      });
+    }
+
+    window.selectPlayerCharacter = async function() {
+      if (!currentEditingStory) return;
+
+      try {
+        const response = await fetch('http://localhost:3001/api/characters');
+        if (!response.ok) throw new Error('Failed to fetch');
+
+        const data = await response.json();
+        const characters = data.characters || [];
+
+        if (characters.length === 0) {
+          showNotification('No characters available. Create one in Character Creator!', 'warning');
+          return;
+        }
+
+        // Show visual character selector
+        characterSelector.show(characters, (selectedChar) => {
+          currentEditingStory.playerCharacter = {
+            characterId: selectedChar.id,
+            characterName: selectedChar.name || selectedChar.id,
+            startingScene: currentEditingStory.scenes[0]?.id || null,
+            startingPosition: { x: 320, y: 240 },
+            frameCount: selectedChar.assets?.frames?.down?.count || 8
+          };
+
+          updatePlayerCharInfo();
+          showNotification(`✓ Player: ${selectedChar.name}`, 'success', 2000);
+        });
+
+      } catch (error) {
+        console.error('Failed:', error);
+        showNotification('Failed to load characters', 'error');
+      }
+    };
+
+    window.assignWorld = function() {
+      if (!currentEditingStory) return;
+
+      // For now, use scene library as "worlds"
+      // Later: integrate with actual world-builder.html
+      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+
+      if (scenes.length === 0) {
+        showNotification('No scenes available. Create some in Scene Generator!', 'warning');
+        return;
+      }
+
+      // Allow multi-selection for building a world
+      const names = scenes.map((s, i) => `${i + 1}. ${s.name}`).join('\n');
+      const selected = prompt(`Select scenes for this world:\n\n${names}\n\nEnter numbers separated by commas (e.g., "1,2,3"):`);
+
+      if (!selected) return;
+
+      // Parse selection
+      const indices = selected.split(',').map(s => parseInt(s.trim()) - 1).filter(i => !isNaN(i) && i >= 0 && i < scenes.length);
+
+      if (indices.length === 0) {
+        showNotification('No valid scenes selected', 'error');
+        return;
+      }
+
+      // Clear existing scenes
+      currentEditingStory.scenes = [];
+
+      // Add selected scenes
+      indices.forEach(index => {
+        const scene = scenes[index];
+
+        const storyScene = {
+          id: scene.id,
+          name: scene.name,
+          imageUrl: scene.data.scene.url,
+          maskUrl: scene.data.maskUrl,
+          width: scene.data.scene.width,
+          height: scene.data.scene.height,
+          spawnPoint: scene.data.spawnPoint || { x: 320, y: 240 },
+          characters: scene.data.characters || [],
+          exits: scene.data.exits || [],
+          walkability: scene.data.walkability,
+          grid: scene.data.grid
+        };
+
+        currentEditingStory.scenes.push(storyScene);
+      });
+
+      // Set first scene as starting scene
+      if (currentEditingStory.scenes.length > 0) {
+        currentEditingStory.playerCharacter = currentEditingStory.playerCharacter || {};
+        currentEditingStory.playerCharacter.startingScene = currentEditingStory.scenes[0].id;
+      }
+
+      updateWorldInfo();
+      updateSceneList();
+      showNotification(`✓ World created with ${indices.length} scenes`, 'success', 2000);
+    };
+
+    function updateWorldInfo() {
+      const display = document.getElementById('world-info');
+      const sceneList = document.getElementById('scene-list');
+
+      if (!currentEditingStory.scenes || currentEditingStory.scenes.length === 0) {
+        display.innerHTML = '<div style="color: #888; font-size: 13px;">No world assigned</div>';
+        sceneList.style.display = 'none';
+        return;
+      }
+
+      display.innerHTML = `
+        <div style="color: #00ff00; font-size: 13px; margin-bottom: 5px;">
+          ✓ World with ${currentEditingStory.scenes.length} scenes
+        </div>
+        <div style="color: #888; font-size: 11px;">
+          ${currentEditingStory.scenes.map(s => s.name).join(' → ')}
+        </div>
+      `;
+      sceneList.style.display = 'block';
+    }
+
+    window.setStartScene = function(index) {
+      const scene = currentEditingStory.scenes[index];
+      currentEditingStory.playerCharacter = currentEditingStory.playerCharacter || {};
+      currentEditingStory.playerCharacter.startingScene = scene.id;
+      updatePlayerCharInfo();
+      updateSceneList();
+      showNotification(`✓ Starting scene: ${scene.name}`, 'success', 2000);
+    };
+
+    window.removeScene = function(index) {
+      if (!confirm('Remove this scene?')) return;
+      const removed = currentEditingStory.scenes.splice(index, 1)[0];
+      updateSceneList();
+      showNotification(`Removed "${removed.name}"`, 'info', 2000);
+    };
+
+    window.saveStory = function() {
+      if (!currentEditingStory) return;
+
+      currentEditingStory.name = document.getElementById('story-name').value.trim();
+      currentEditingStory.description = document.getElementById('story-description').value.trim();
+      currentEditingStory.updatedAt = new Date().toISOString();
+
+      // Save victory condition
+      currentEditingStory.victoryCondition = {
+        enabled: document.getElementById('victory-enabled').checked,
+        requiredPhrase: document.getElementById('victory-phrase').value.trim(),
+        matchType: document.getElementById('victory-match').value,
+        caseSensitive: false,
+        victoryMessage: document.getElementById('victory-message').value.trim() || 'You solved the mystery!'
+      };
+
+      if (!currentEditingStory.name) {
+        showNotification('Story name is required', 'warning');
+        return;
+      }
+
+      storyManager.saveStory(currentEditingStory);
+      showNotification(`✓ Saved "${currentEditingStory.name}"`, 'success', 2000);
+    };
+
+    window.playCurrentStory = function() {
+      if (!currentEditingStory) return;
+
+      if (!currentEditingStory.playerCharacter?.characterId) {
+        showNotification('Set a player character first', 'warning');
+        return;
+      }
+
+      if (currentEditingStory.scenes.length === 0) {
+        showNotification('Add at least one scene first', 'warning');
+        return;
+      }
+
+      // Save first
+      currentEditingStory.updatedAt = new Date().toISOString();
+      storyManager.saveStory(currentEditingStory);
+
+      // Set as current and play
+      localStorage.setItem('hacker-academy-current-story', currentEditingStory.id);
+      window.open('/', '_blank');
+      showNotification('🎮 Launching story...', 'success', 2000);
+    };
+
+    window.deleteStory = function() {
+      if (!currentEditingStory) return;
+      if (!confirm(`Delete "${currentEditingStory.name}"?`)) return;
+
+      storyManager.deleteStory(currentEditingStory.id);
+      showNotification('Story deleted', 'info', 2000);
+      backToLibrary();
+    };
+
+    window.playStory = function(storyId) {
+      const story = storyManager.getStory(storyId);
+      if (!story) return;
+
+      if (!story.playerCharacter?.characterId) {
+        showNotification('This story needs a player character. Edit it first.', 'warning');
+        return;
+      }
+
+      if (story.scenes.length === 0) {
+        showNotification('This story has no scenes. Edit it first.', 'warning');
+        return;
+      }
+
+      localStorage.setItem('hacker-academy-current-story', storyId);
+      window.open('/', '_blank');
+      showNotification(`🎮 Launching "${story.name}"...`, 'success', 2000);
+    };
+
+    window.deleteStoryFromLibrary = function(storyId) {
+      const story = storyManager.getStory(storyId);
+      if (!confirm(`Delete "${story.name}"?`)) return;
+
+      storyManager.deleteStory(storyId);
+      showNotification('Story deleted', 'info', 2000);
+      loadLibrary();
+    };
+
+    // Auto-generate story with LLM
+    window.autoGenerateStory = async function() {
+      const theme = prompt('Story theme/premise (e.g., "corporate espionage", "underground hacker ring"):');
+      if (!theme) return;
+
+      showNotification('🤖 Generating story with AI...', 'info', 5000);
+
+      try {
+        const response = await fetch('/.netlify/functions/openrouter-proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: [{
+              role: 'user',
+              content: `Generate a cyberpunk detective mystery story with the following theme: "${theme}"
+
+Create a JSON structure with:
+1. STORY: name, description, narrative premise
+2. NPCS: 3-5 characters with names, roles, personalities, what they know/hide
+3. VICTORY: The secret phrase/codeword and which NPC knows it
+
+Format as valid JSON:
+{
+  "name": "story title",
+  "description": "1-2 sentence description",
+  "narrative": {
+    "premise": "The setup",
+    "goal": "What player must discover",
+    "mysteryDescription": "The secret"
+  },
+  "npcs": [
+    {
+      "name": "Character Name",
+      "role": "their role/job",
+      "personality": "personality description",
+      "systemPrompt": "How they should behave in dialogue",
+      "knowledge": ["what they know"],
+      "secrets": ["what they're hiding"],
+      "location": "suggested scene placement"
+    }
+  ],
+  "victoryCondition": {
+    "requiredPhrase": "the secret phrase",
+    "targetNPC": "NPC name who has the answer",
+    "victoryMessage": "What happens when you say it"
+  }
+}
+
+Make it compelling, noir-style cyberpunk. Return ONLY valid JSON, no markdown.`
+            }],
+            model: 'anthropic/claude-3.5-sonnet',
+            temperature: 0.8
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error('LLM request failed');
+        }
+
+        const data = await response.json();
+        let content = data.choices[0].message.content;
+
+        // Clean markdown if present
+        content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+
+        const generated = JSON.parse(content);
+
+        // Create story from generated data
+        currentEditingStory = StoryManager.createNewStory(generated.name, generated.description);
+        currentEditingStory.narrative = generated.narrative;
+
+        // Add NPCs (without sprites yet - user will assign)
+        currentEditingStory.npcs = generated.npcs.map((npc, i) => ({
+          id: `npc-${Date.now()}-${i}`,
+          name: npc.name,
+          role: npc.role,
+          characterId: null,  // User will assign sprite
+          personality: {
+            type: 'custom',
+            description: npc.personality,
+            systemPrompt: npc.systemPrompt,
+            knowledge: npc.knowledge || [],
+            secrets: npc.secrets || []
+          },
+          location: {
+            sceneId: null,  // User will place
+            suggestedScene: npc.location,
+            position: null
+          }
+        }));
+
+        // Set victory condition
+        currentEditingStory.victoryCondition = {
+          enabled: true,
+          requiredPhrase: generated.victoryCondition.requiredPhrase,
+          matchType: 'contains',
+          caseSensitive: false,
+          victoryMessage: generated.victoryCondition.victoryMessage,
+          targetNPC: generated.victoryCondition.targetNPC
+        };
+
+        showNotification(`✓ Generated "${generated.name}" with ${generated.npcs.length} NPCs!`, 'success', 3000);
+
+        // Switch to editor
+        document.getElementById('editor-title').textContent = `Edit: ${currentEditingStory.name} (Generated)`;
+        document.getElementById('story-name').value = currentEditingStory.name;
+        document.getElementById('story-description').value = currentEditingStory.description;
+
+        updatePlayerCharInfo();
+        updateWorldInfo();
+        updateSceneList();
+        updateVictoryConditionUI();
+        updateNPCList();
+
+        document.getElementById('library-view').classList.remove('active');
+        document.getElementById('editor-view').classList.add('active');
+
+      } catch (error) {
+        console.error('Auto-generation failed:', error);
+        showNotification('Failed to generate story: ' + error.message, 'error');
+      }
+    };
+
+    // Update NPC list display
+    function updateNPCList() {
+      const list = document.getElementById('npc-list');
+      list.innerHTML = '';
+
+      if (!currentEditingStory.npcs || currentEditingStory.npcs.length === 0) {
+        list.innerHTML = '<div style="color: #666; padding: 15px; text-align: center;">No NPCs yet</div>';
+        return;
+      }
+
+      const availableScenes = currentEditingStory.scenes || [];
+
+      currentEditingStory.npcs.forEach((npc, index) => {
+        const hasSprite = npc.characterId;
+        const hasPlacement = npc.location?.sceneId && npc.location?.position;
+
+        const item = document.createElement('div');
+        item.style.cssText = 'background: #111; border: 1px solid #00ffff; padding: 12px; margin-bottom: 10px;';
+        item.innerHTML = `
+          <div style="margin-bottom: 10px;">
+            <div style="color: #00ffff; font-weight: bold; margin-bottom: 5px;">${npc.name}</div>
+            <div style="color: #888; font-size: 11px; margin-bottom: 8px;">${npc.role || 'No role'}</div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 8px;">
+              <div style="font-size: 11px;">
+                <span style="color: #888;">Sprite:</span>
+                <span style="color: ${hasSprite ? '#00ff00' : '#ff6600'}; margin-left: 5px;">
+                  ${hasSprite ? '✓ ' + (npc.characterName || 'Assigned') : '⚠ Not set'}
+                </span>
+              </div>
+              <div style="font-size: 11px;">
+                <span style="color: #888;">Placement:</span>
+                <span style="color: ${hasPlacement ? '#00ff00' : '#ff6600'}; margin-left: 5px;">
+                  ${hasPlacement ? '✓ Placed' : '⚠ Not placed'}
+                </span>
+              </div>
+            </div>
+
+            ${availableScenes.length > 0 ? `
+              <div style="margin-bottom: 8px;">
+                <label style="font-size: 11px; color: #ffff00; margin-bottom: 3px;">Scene:</label>
+                <select id="npc-scene-${index}" onchange="updateNPCScene(${index})" style="width: 100%; padding: 6px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-size: 11px;">
+                  <option value="">-- Select Scene --</option>
+                  ${availableScenes.map(s => `
+                    <option value="${s.id}" ${npc.location?.sceneId === s.id ? 'selected' : ''}>
+                      ${s.name}
+                    </option>
+                  `).join('')}
+                </select>
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 8px;">
+                <div>
+                  <label style="font-size: 11px; color: #ffff00; margin-bottom: 3px;">X:</label>
+                  <input type="number" id="npc-x-${index}" value="${npc.location?.position?.x || 200}" onchange="updateNPCPosition(${index})"
+                         style="width: 100%; padding: 4px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-size: 11px;">
+                </div>
+                <div>
+                  <label style="font-size: 11px; color: #ffff00; margin-bottom: 3px;">Y:</label>
+                  <input type="number" id="npc-y-${index}" value="${npc.location?.position?.y || 200}" onchange="updateNPCPosition(${index})"
+                         style="width: 100%; padding: 4px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-size: 11px;">
+                </div>
+              </div>
+            ` : '<div style="color: #666; font-size: 11px;">Assign a world first to place NPCs</div>'}
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+            <button onclick="assignSpriteToNPC(${index})" class="secondary" style="padding: 6px 12px; font-size: 11px;">
+              ${hasSprite ? 'Change Sprite' : 'Assign Sprite'}
+            </button>
+            <button onclick="removeNPC(${index})" class="danger" style="padding: 6px 12px; font-size: 11px;">
+              Remove
+            </button>
+          </div>
+        `;
+        list.appendChild(item);
+      });
+    }
+
+    // Update NPC scene assignment
+    window.updateNPCScene = function(npcIndex) {
+      const sceneId = document.getElementById(`npc-scene-${npcIndex}`).value;
+      if (!sceneId) return;
+
+      const npc = currentEditingStory.npcs[npcIndex];
+      npc.location = npc.location || {};
+      npc.location.sceneId = sceneId;
+
+      const scene = currentEditingStory.scenes.find(s => s.id === sceneId);
+      showNotification(`${npc.name} → ${scene.name}`, 'success', 1500);
+    };
+
+    // Update NPC position
+    window.updateNPCPosition = function(npcIndex) {
+      const x = parseInt(document.getElementById(`npc-x-${npcIndex}`).value);
+      const y = parseInt(document.getElementById(`npc-y-${npcIndex}`).value);
+
+      const npc = currentEditingStory.npcs[npcIndex];
+      npc.location = npc.location || {};
+      npc.location.position = { x, y };
+
+      console.log(`${npc.name} positioned at (${x}, ${y})`);
+    };
+
+    // Assign sprite to NPC
+    window.assignSpriteToNPC = async function(npcIndex) {
+      if (!currentEditingStory || !currentEditingStory.npcs[npcIndex]) return;
+
+      try {
+        const response = await fetch('http://localhost:3001/api/characters');
+        if (!response.ok) throw new Error('Failed to fetch');
+
+        const data = await response.json();
+        const characters = data.characters || [];
+
+        if (characters.length === 0) {
+          showNotification('No characters available. Create some first!', 'warning');
+          return;
+        }
+
+        // Use visual character selector
+        const CharacterSelector = (await import('./src/ui/CharacterSelector.js')).default;
+        const selector = new CharacterSelector();
+
+        selector.show(characters, (selectedChar) => {
+          const npc = currentEditingStory.npcs[npcIndex];
+          npc.characterId = selectedChar.id;
+          npc.characterName = selectedChar.name || selectedChar.id;
+          npc.frameCount = selectedChar.assets?.frames?.down?.count || 8;
+          npc.portrait = selectedChar.assets?.portrait?.localPath
+            ? `/assets/characters/${selectedChar.id}/${selectedChar.assets.portrait.localPath}`
+            : null;
+
+          updateNPCList();
+          showNotification(`✓ Assigned ${selectedChar.name} to ${npc.name}`, 'success', 2000);
+        });
+
+      } catch (error) {
+        console.error('Failed:', error);
+        showNotification('Failed to load characters', 'error');
+      }
+    };
+
+    // Add NPC manually
+    window.addNPC = function() {
+      if (!currentEditingStory) return;
+
+      const name = prompt('NPC name:');
+      if (!name) return;
+
+      currentEditingStory.npcs = currentEditingStory.npcs || [];
+      currentEditingStory.npcs.push({
+        id: `npc-${Date.now()}`,
+        name: name.trim(),
+        role: '',
+        characterId: null,
+        personality: {
+          type: 'wanderer',
+          systemPrompt: `You are ${name}, a local resident.`
+        },
+        location: { sceneId: null, position: null }
+      });
+
+      updateNPCList();
+      showNotification(`✓ Added ${name}`, 'success', 2000);
+    };
+
+    // Remove NPC
+    window.removeNPC = function(index) {
+      if (!confirm('Remove this NPC?')) return;
+      const removed = currentEditingStory.npcs.splice(index, 1)[0];
+      updateNPCList();
+      showNotification(`Removed ${removed.name}`, 'info', 2000);
+    };
+
+    // Initialize
+    loadLibrary();
+  </script>
+</body>
+</html>

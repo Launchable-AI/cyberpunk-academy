@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings - Hacker Academy</title>
+  <script src="/shared/cyberpunk-notifications.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Courier New', monospace;
+      background: #0a0a0a;
+      color: #00ffff;
+      padding: 40px;
+    }
+
+    #container {
+      max-width: 800px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      font-size: 36px;
+      color: #00ffff;
+      text-shadow: 0 0 20px #00ffff;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      color: #888;
+      margin-bottom: 30px;
+      font-size: 14px;
+    }
+
+    .panel {
+      background: #1a1a1a;
+      border: 2px solid #00ffff;
+      padding: 25px;
+      margin-bottom: 20px;
+    }
+
+    h2 {
+      color: #ff00ff;
+      margin-bottom: 20px;
+      font-size: 20px;
+    }
+
+    h3 {
+      color: #ffff00;
+      margin: 20px 0 10px;
+      font-size: 16px;
+    }
+
+    .info-box {
+      background: #001a33;
+      border: 1px solid #00ffff;
+      padding: 12px;
+      margin-bottom: 20px;
+      font-size: 12px;
+      color: #888;
+    }
+
+    button {
+      background: #00ffff;
+      color: #000;
+      border: none;
+      padding: 12px 24px;
+      font-family: 'Courier New', monospace;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.2s;
+      width: 100%;
+      margin-bottom: 10px;
+    }
+
+    button:hover {
+      background: #00ff00;
+      transform: scale(1.02);
+    }
+
+    button.secondary {
+      background: #333;
+      color: #00ffff;
+    }
+
+    .character-preview {
+      margin: 15px 0;
+      padding: 20px;
+      background: #001a33;
+      border: 2px solid #ffff00;
+      text-align: center;
+    }
+
+    .character-preview img {
+      max-width: 150px;
+      max-height: 150px;
+      image-rendering: pixelated;
+      background: #000;
+      border: 2px solid #00ffff;
+      padding: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div id="container">
+    <h1>⚙️ SETTINGS</h1>
+    <div class="subtitle">Configure defaults, prompts, and system preferences</div>
+
+    <button onclick="window.location.href='build.html'" class="secondary" style="width: auto; padding: 10px 20px; margin-bottom: 30px;">
+      ← Back to Build Menu
+    </button>
+
+    <!-- Default Player Character -->
+    <div class="panel">
+      <h2 onclick="toggleSection('section-player')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+        <span>🎮 Default Player Character</span>
+        <span id="toggle-player" style="font-size: 16px;">▼</span>
+      </h2>
+
+      <div id="section-player">
+        <div class="info-box">
+          Select which character to use as the default player when testing scenes (not in story mode).
+        </div>
+
+        <button onclick="selectDefaultPlayer()">
+          Select Default Player
+        </button>
+
+        <div class="character-preview" id="player-preview">
+          <div style="color: #888; font-size: 13px;">No custom default set (using built-in sprite)</div>
+        </div>
+
+        <button onclick="clearDefaultPlayer()" class="secondary">
+          Clear (Use Built-in Default)
+        </button>
+      </div>
+    </div>
+
+    <!-- Prompt Management -->
+    <div class="panel">
+      <h2 onclick="toggleSection('section-prompts')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+        <span>📝 AI Prompts</span>
+        <span id="toggle-prompts" style="font-size: 16px;">▼</span>
+      </h2>
+
+      <div id="section-prompts">
+        <div class="info-box">
+          Configure AI prompts for scene generation, character creation, and dialogue.
+          These are loaded from <code>config/prompts.json</code>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px;">
+          <button onclick="loadPrompts()">
+            🔄 Reload from Config
+          </button>
+          <button onclick="savePrompts()" style="background: #00ff00; color: #000;">
+            💾 Save Changes
+          </button>
+        </div>
+
+        <div id="prompts-display" style="margin: 15px 0; padding: 15px; background: #001a33; border: 1px solid #00ffff; max-height: 500px; overflow-y: auto; font-size: 11px; color: #888;">
+          <div style="text-align: center; color: #666;">Loading prompts...</div>
+        </div>
+
+        <div style="margin-top: 15px; padding: 10px; background: #1a1a00; border: 1px solid #ffff00; font-size: 11px; color: #ffff00;">
+          💡 Edit prompts above, then click Save Changes to update <code>config/prompts.json</code>
+        </div>
+      </div>
+    </div>
+
+    <!-- System Settings -->
+    <div class="panel">
+      <h2 onclick="toggleSection('section-system')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+        <span>⚙️ System</span>
+        <span id="toggle-system" style="font-size: 16px;">▼</span>
+      </h2>
+
+      <div id="section-system">
+        <h3>Character Scale</h3>
+        <div class="info-box">
+          Default: <strong>0.6x</strong> (matches story mode)
+        </div>
+
+        <h3>Debug Tools</h3>
+        <div class="info-box">
+          Debug panel accessible via ⚙️ gear icon in-game (bottom-right corner)
+        </div>
+
+        <h3>Storage</h3>
+        <div class="info-box">
+          Stories: localStorage['hacker-academy-stories']<br>
+          Scenes: localStorage['hacker-academy-scenes']<br>
+          Settings: localStorage['hacker-academy-settings']
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import CharacterSelector from './src/ui/CharacterSelector.js';
+
+    const characterSelector = new CharacterSelector();
+
+    function loadCurrentSettings() {
+      const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
+      updatePreview(settings.defaultPlayerCharacter);
+    }
+
+    function updatePreview(playerChar) {
+      const preview = document.getElementById('player-preview');
+
+      if (!playerChar) {
+        preview.innerHTML = '<div style="color: #888; font-size: 13px;">No custom default set (using built-in sprite)</div>';
+        return;
+      }
+
+      const spritePath = `/assets/characters/${playerChar.characterId}/variants/variant_1.png`;
+      const portraitPath = playerChar.portrait || null;
+
+      preview.innerHTML = `
+        ${portraitPath ? `<img src="${portraitPath}" style="max-width: 120px; max-height: 120px; margin-bottom: 10px;">` : ''}
+        <img src="${spritePath}" onerror="this.style.display='none'">
+        <div style="color: #00ff00; font-weight: bold; margin-top: 10px;">${playerChar.characterName}</div>
+        <div style="color: #888; font-size: 11px; margin-top: 5px;">
+          ID: ${playerChar.characterId}
+        </div>
+      `;
+    }
+
+    window.selectDefaultPlayer = async function() {
+      try {
+        const response = await fetch('http://localhost:3001/api/characters');
+        if (!response.ok) throw new Error('Failed to fetch');
+
+        const data = await response.json();
+        const characters = data.characters || [];
+
+        if (characters.length === 0) {
+          showNotification('No characters available. Create one in Character Creator!', 'warning');
+          return;
+        }
+
+        // Use visual character selector
+        characterSelector.show(characters, (selectedChar) => {
+          const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
+
+          settings.defaultPlayerCharacter = {
+            characterId: selectedChar.id,
+            characterName: selectedChar.name || selectedChar.id,
+            frameCount: selectedChar.assets?.frames?.down?.count || 8,
+            portrait: selectedChar.assets?.portrait?.localPath
+              ? `/assets/characters/${selectedChar.id}/${selectedChar.assets.portrait.localPath}`
+              : null
+          };
+
+          localStorage.setItem('hacker-academy-settings', JSON.stringify(settings));
+          updatePreview(settings.defaultPlayerCharacter);
+          showNotification(`✓ Default player: ${selectedChar.name}`, 'success', 2000);
+        });
+
+      } catch (error) {
+        console.error('Failed:', error);
+        showNotification('Failed to load characters', 'error');
+      }
+    };
+
+    window.clearDefaultPlayer = function() {
+      if (!confirm('Clear default player character?')) return;
+
+      const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
+      delete settings.defaultPlayerCharacter;
+      localStorage.setItem('hacker-academy-settings', JSON.stringify(settings));
+
+      updatePreview(null);
+      showNotification('Default player cleared', 'info', 2000);
+    };
+
+    let currentPrompts = null;
+
+    // Load prompts from config
+    window.loadPrompts = async function() {
+      try {
+        const response = await fetch('http://localhost:3001/api/prompts');
+        if (!response.ok) throw new Error('Failed to load prompts');
+
+        currentPrompts = await response.json();
+        const display = document.getElementById('prompts-display');
+
+        let html = '';
+        for (const [category, categoryPrompts] of Object.entries(currentPrompts)) {
+          html += `<div style="margin-bottom: 20px;">`;
+          html += `<div style="color: #00ffff; font-weight: bold; margin-bottom: 10px; text-transform: uppercase;">${category}</div>`;
+
+          for (const [key, value] of Object.entries(categoryPrompts)) {
+            html += `<div style="margin-bottom: 15px; padding: 10px; background: #0a0a0a; border-left: 3px solid #ffff00;">`;
+            html += `<div style="color: #ffff00; font-weight: bold; margin-bottom: 5px;">${key}</div>`;
+            html += `<textarea id="prompt-${category}-${key}" style="width: 100%; min-height: 100px; padding: 8px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-family: 'Courier New', monospace; font-size: 10px; resize: vertical;">${value}</textarea>`;
+            html += `</div>`;
+          }
+
+          html += `</div>`;
+        }
+
+        display.innerHTML = html;
+        showNotification('✓ Prompts loaded', 'success', 2000);
+
+      } catch (error) {
+        console.error('Failed to load prompts:', error);
+        showNotification('Failed to load prompts', 'error');
+      }
+    };
+
+    // Save prompts back to config
+    window.savePrompts = async function() {
+      if (!currentPrompts) {
+        showNotification('Load prompts first', 'warning');
+        return;
+      }
+
+      try {
+        // Collect updated prompts from textareas
+        const updatedPrompts = {};
+
+        for (const [category, categoryPrompts] of Object.entries(currentPrompts)) {
+          updatedPrompts[category] = {};
+
+          for (const key of Object.keys(categoryPrompts)) {
+            const textarea = document.getElementById(`prompt-${category}-${key}`);
+            if (textarea) {
+              updatedPrompts[category][key] = textarea.value;
+            }
+          }
+        }
+
+        // Save to server
+        const response = await fetch('http://localhost:3001/api/prompts', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatedPrompts)
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to save prompts');
+        }
+
+        currentPrompts = updatedPrompts;
+        showNotification('✓ Prompts saved to config/prompts.json!', 'success', 3000);
+
+      } catch (error) {
+        console.error('Failed to save prompts:', error);
+        showNotification('Failed to save prompts: ' + error.message, 'error');
+      }
+    };
+
+    // Toggle section visibility
+    window.toggleSection = function(sectionId) {
+      const section = document.getElementById(sectionId);
+      const toggleIcon = document.getElementById(`toggle-${sectionId.replace('section-', '')}`);
+
+      if (section.style.display === 'none') {
+        section.style.display = 'block';
+        toggleIcon.textContent = '▼';
+      } else {
+        section.style.display = 'none';
+        toggleIcon.textContent = '▶';
+      }
+    };
+
+    // Initialize
+    loadCurrentSettings();
+    loadPrompts();  // Load prompts by default
+  </script>
+</body>
+</html>
