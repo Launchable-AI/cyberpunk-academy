@@ -276,6 +276,33 @@
         <button onclick="setMaskMode('remove')" class="secondary">Paint Blocked</button>
         <button onclick="setMaskMode('view')" class="secondary">View Only</button>
       </div>
+
+      <div style="margin-top: 20px;">
+        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">AI Inpainting</h3>
+
+        <div class="info-box" style="font-size: 10px;">
+          Select a region and use AI to edit that part of the scene
+        </div>
+
+        <button id="inpaint-mode-btn" onclick="toggleInpaintingMode()" class="secondary" style="background: #ff00ff;">
+          🎨 Enter Inpainting Mode
+        </button>
+
+        <div id="inpaint-controls" style="display: none; margin-top: 15px;">
+          <label>Inpainting Prompt:</label>
+          <textarea id="inpaint-prompt" placeholder="e.g., a glowing neon sign saying 'CYBER CAFE'" style="min-height: 60px;"></textarea>
+
+          <button onclick="applyInpainting()" style="background: #00ff00; color: #000;">
+            ✨ Apply Inpainting
+          </button>
+
+          <button onclick="cancelInpainting()" class="secondary" style="background: #ff0000;">
+            Cancel
+          </button>
+        </div>
+
+        <div id="inpaint-status" style="margin-top: 10px; font-size: 11px; color: #ffff00;"></div>
+      </div>
     </div>
 
     <!-- Canvas Area -->
@@ -368,6 +395,10 @@
     let lastFrameTime = 0; // For throttling animation updates
     const FRAME_RATE = 8; // frames per second
 
+    // Inpainting state
+    let inpaintingMode = false;
+    let inpaintRect = null; // {x1, y1, x2, y2} for selected region
+
     // Legacy tile grid (for backwards compatibility)
     let walkabilityGrid = [];
     let gridCols = 0;
@@ -423,9 +454,6 @@
         spawnPoint = null;
         characters = [];
         document.getElementById('spawn-info').textContent = '';
-
-        // Stop animation loop
-        stopAnimationLoop();
 
         // Load scene image
         const img = new Image();
@@ -539,7 +567,7 @@
       }
 
       // Draw rectangle selection preview
-      if (paintTool === 'rectangle' && rectStart && rectEnd) {
+      if (paintTool === 'rectangle' && rectStart && rectEnd && !inpaintingMode) {
         const x1 = Math.min(rectStart.x, rectEnd.x);
         const y1 = Math.min(rectStart.y, rectEnd.y);
         const x2 = Math.max(rectStart.x, rectEnd.x);
@@ -550,6 +578,60 @@
         gridCtx.setLineDash([5, 5]);
         gridCtx.strokeRect(x1, y1, x2 - x1, y2 - y1);
         gridCtx.setLineDash([]);
+      }
+
+      // Draw inpainting selection preview while dragging
+      if (inpaintingMode && rectStart && rectEnd) {
+        const x1 = Math.min(rectStart.x, rectEnd.x);
+        const y1 = Math.min(rectStart.y, rectEnd.y);
+        const x2 = Math.max(rectStart.x, rectEnd.x);
+        const y2 = Math.max(rectStart.y, rectEnd.y);
+
+        // Fill with semi-transparent overlay
+        gridCtx.fillStyle = 'rgba(255, 0, 255, 0.2)';
+        gridCtx.fillRect(x1, y1, x2 - x1, y2 - y1);
+
+        // Draw border
+        gridCtx.strokeStyle = '#ff00ff';
+        gridCtx.lineWidth = 3;
+        gridCtx.setLineDash([10, 5]);
+        gridCtx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        gridCtx.setLineDash([]);
+      }
+
+      // Draw inpainting selection rectangle
+      if (inpaintRect) {
+        const { x1, y1, x2, y2 } = inpaintRect;
+
+        // Fill selected region with semi-transparent overlay
+        gridCtx.fillStyle = 'rgba(255, 0, 255, 0.2)';
+        gridCtx.fillRect(x1, y1, x2 - x1, y2 - y1);
+
+        // Draw border
+        gridCtx.strokeStyle = '#ff00ff';
+        gridCtx.lineWidth = 3;
+        gridCtx.setLineDash([10, 5]);
+        gridCtx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        gridCtx.setLineDash([]);
+
+        // Draw corner handles
+        const handleSize = 8;
+        gridCtx.fillStyle = '#ff00ff';
+        gridCtx.fillRect(x1 - handleSize/2, y1 - handleSize/2, handleSize, handleSize);
+        gridCtx.fillRect(x2 - handleSize/2, y1 - handleSize/2, handleSize, handleSize);
+        gridCtx.fillRect(x1 - handleSize/2, y2 - handleSize/2, handleSize, handleSize);
+        gridCtx.fillRect(x2 - handleSize/2, y2 - handleSize/2, handleSize, handleSize);
+
+        // Draw label
+        gridCtx.fillStyle = '#ffffff';
+        gridCtx.strokeStyle = '#000000';
+        gridCtx.lineWidth = 3;
+        gridCtx.font = 'bold 14px monospace';
+        gridCtx.textAlign = 'center';
+        gridCtx.textBaseline = 'middle';
+        const labelText = 'Inpaint region';
+        gridCtx.strokeText(labelText, (x1 + x2) / 2, (y1 + y2) / 2);
+        gridCtx.fillText(labelText, (x1 + x2) / 2, (y1 + y2) / 2);
       }
 
       // Draw spawn point marker
@@ -573,57 +655,33 @@
         gridCtx.stroke();
       }
 
-      // Draw character sprites
-      characters.forEach((char, index) => {
-        const charId = char.id;
-        const direction = char.direction || 'down';
-        const frameIndex = char.frameIndex || 0;
+      // Draw character markers (simple circles with labels)
+      characters.forEach((char) => {
+        // Draw marker circle
+        gridCtx.fillStyle = '#ff00ff';
+        gridCtx.strokeStyle = '#ffffff';
+        gridCtx.lineWidth = 2;
+        gridCtx.beginPath();
+        gridCtx.arc(char.x, char.y, 12, 0, Math.PI * 2);
+        gridCtx.fill();
+        gridCtx.stroke();
 
-        // Get frame data for this character
-        const frames = characterFrames[charId];
+        // Draw character icon in center
+        gridCtx.fillStyle = '#ffffff';
+        gridCtx.font = 'bold 14px monospace';
+        gridCtx.textAlign = 'center';
+        gridCtx.textBaseline = 'middle';
+        gridCtx.fillText('👤', char.x, char.y);
 
-        if (frames && frames[direction] && frames[direction].length > 0) {
-          // Draw animated sprite
-          const currentFrame = frames[direction][frameIndex];
-
-          if (currentFrame) {
-            const spriteWidth = currentFrame.width;
-            const spriteHeight = currentFrame.height;
-
-            // Scale sprite to reasonable size (max 64px height)
-            const maxHeight = 64;
-            const scale = spriteHeight > maxHeight ? maxHeight / spriteHeight : 1;
-            const drawWidth = spriteWidth * scale;
-            const drawHeight = spriteHeight * scale;
-
-            // Draw sprite centered on position
-            gridCtx.drawImage(
-              currentFrame,
-              char.x - drawWidth / 2,
-              char.y - drawHeight / 2,
-              drawWidth,
-              drawHeight
-            );
-          }
-        } else {
-          // Fallback to circle if no frames loaded
-          gridCtx.fillStyle = '#ff00ff';
-          gridCtx.strokeStyle = '#ffffff';
-          gridCtx.lineWidth = 2;
-          gridCtx.beginPath();
-          gridCtx.arc(char.x, char.y, 12, 0, Math.PI * 2);
-          gridCtx.fill();
-          gridCtx.stroke();
-        }
-
-        // Draw character label above sprite
+        // Draw character label above marker
         gridCtx.fillStyle = '#ffffff';
         gridCtx.strokeStyle = '#000000';
         gridCtx.lineWidth = 3;
         gridCtx.font = 'bold 12px monospace';
         gridCtx.textAlign = 'center';
-        gridCtx.strokeText(char.name, char.x, char.y - 40);
-        gridCtx.fillText(char.name, char.x, char.y - 40);
+        gridCtx.textBaseline = 'alphabetic';
+        gridCtx.strokeText(char.name, char.x, char.y - 20);
+        gridCtx.fillText(char.name, char.x, char.y - 20);
       });
 
       // Draw brush preview cursor
@@ -735,13 +793,7 @@
           return;
         }
 
-        // Load frames for each character
-        for (const char of availableCharacters) {
-          if (char.assets && char.assets.frames) {
-            await loadCharacterFrames(char);
-          }
-        }
-
+        // No frame loading needed - just display character list!
         list.innerHTML = '';
         availableCharacters.forEach(char => {
           const item = document.createElement('div');
@@ -762,7 +814,8 @@
             id: char.id,
             name: displayName,
             directory: char.directory,
-            frames: char.assets?.frames
+            frames: char.assets?.frames,
+            portrait: char.assets?.portrait?.localPath ? `/assets/characters/${char.id}/${char.assets.portrait.localPath}` : null
           });
 
           item.onmouseenter = () => {
@@ -782,58 +835,8 @@
       }
     }
 
-    // Load frames for a character
-    async function loadCharacterFrames(char) {
-      if (!char.assets || !char.assets.frames) return;
-
-      const frames = char.assets.frames;
-      const charId = char.id;
-
-      if (!characterFrames[charId]) {
-        characterFrames[charId] = {
-          down: [],
-          right: [],
-          left: [],
-          up: []
-        };
-      }
-
-      // Load frames for each direction
-      for (const direction of ['down', 'right', 'left', 'up']) {
-        if (frames[direction]) {
-          const dirData = frames[direction];
-          const frameCount = dirData.count || 0;
-          const directory = dirData.directory;
-
-          // Load frame images (frames start at 1, not 0)
-          for (let i = 1; i <= frameCount; i++) {
-            // Use transparent version if available, otherwise use regular frame
-            const frameNum = String(i).padStart(4, '0');
-            const framePath = `/character-assets/${charId}/${directory}/frame_${frameNum}_transparent.png`;
-
-            try {
-              const img = new Image();
-              img.crossOrigin = 'anonymous';
-              await new Promise((resolve, reject) => {
-                img.onload = resolve;
-                img.onerror = () => {
-                  // Try non-transparent version
-                  img.onerror = reject;
-                  img.src = `/character-assets/${charId}/${directory}/frame_${frameNum}.png`;
-                };
-                img.src = framePath;
-              });
-
-              characterFrames[charId][direction].push(img);
-            } catch (err) {
-              console.warn(`Failed to load frame ${i} for ${charId}/${direction}:`, err);
-            }
-          }
-
-          console.log(`✓ Loaded ${characterFrames[charId][direction].length} frames for ${charId}/${direction}`);
-        }
-      }
-    }
+    // Frame loading removed - not needed in editor!
+    // The game engine (SceneLoader) will load frames when the scene is played
 
     // Select character for placement
     function selectCharacterForPlacement(char) {
@@ -881,6 +884,19 @@
       const x = Math.floor(e.clientX - rect.left);
       const y = Math.floor(e.clientY - rect.top);
 
+      // Inpainting mode - allow reselecting
+      if (inpaintingMode) {
+        // Clear previous selection if any
+        inpaintRect = null;
+        document.getElementById('inpaint-controls').style.display = 'none';
+        document.getElementById('inpaint-status').textContent = 'Click and drag to select a region';
+
+        rectStart = { x, y };
+        rectEnd = null;
+        renderScene();
+        return;
+      }
+
       // Setting spawn point mode
       if (settingSpawn) {
         spawnPoint = { x, y };
@@ -901,28 +917,20 @@
         console.log('Placing character at:', x, y);
 
         const charId = selectedCharacterForPlacement.id;
-        const direction = 'down'; // Default to down direction
-        const frameData = characterFrames[charId];
-        const frameCount = frameData && frameData[direction] ? frameData[direction].length : 0;
+        const frameCount = selectedCharacterForPlacement.frames?.down?.count || 8;
 
         const character = {
           id: charId,
           name: selectedCharacterForPlacement.name,
           x: x,
           y: y,
-          direction: direction,
-          frameIndex: 0,
+          direction: 'down',
           frameCount: frameCount,
-          spriteKey: selectedCharacterForPlacement.spriteKey
+          portrait: selectedCharacterForPlacement.portrait || null
         };
         characters.push(character);
         placingCharacter = false;
         selectedCharacterForPlacement = null;
-
-        // Start animation loop if not already running
-        if (!animationFrameId) {
-          startAnimationLoop();
-        }
 
         renderScene();
         showNotification(`${character.name} placed at (${x}, ${y})`, 'success', 2000);
@@ -952,6 +960,16 @@
         y: Math.floor(e.clientY - rect.top)
       };
 
+      // Inpainting mode - show selection rectangle
+      if (inpaintingMode && rectStart) {
+        rectEnd = {
+          x: Math.floor(e.clientX - rect.left),
+          y: Math.floor(e.clientY - rect.top)
+        };
+        renderScene();
+        return;
+      }
+
       if (maskEditMode === 'view' || !maskImageData) {
         renderScene(); // Update cursor preview
         return;
@@ -972,6 +990,46 @@
     });
 
     gridOverlay.addEventListener('mouseup', (e) => {
+      // Inpainting mode - finalize selection and show prompt controls
+      if (inpaintingMode && rectStart) {
+        const rect = gridOverlay.getBoundingClientRect();
+        rectEnd = {
+          x: Math.floor(e.clientX - rect.left),
+          y: Math.floor(e.clientY - rect.top)
+        };
+
+        // Set inpaint rectangle with normalized coordinates
+        const x1 = Math.min(rectStart.x, rectEnd.x);
+        const y1 = Math.min(rectStart.y, rectEnd.y);
+        const x2 = Math.max(rectStart.x, rectEnd.x);
+        const y2 = Math.max(rectStart.y, rectEnd.y);
+
+        // Check if selection is large enough
+        if ((x2 - x1) < 20 || (y2 - y1) < 20) {
+          showNotification('Selection too small - drag a larger region', 'warning');
+          rectStart = null;
+          rectEnd = null;
+          renderScene();
+          return;
+        }
+
+        inpaintRect = { x1, y1, x2, y2 };
+        rectStart = null;
+        rectEnd = null;
+        renderScene();
+
+        // Show prompt controls
+        document.getElementById('inpaint-controls').style.display = 'block';
+        document.getElementById('inpaint-status').textContent = 'Region selected! Enter a prompt and click Apply Inpainting';
+        showNotification('Region selected! Now enter what you want to generate', 'success', 3000);
+
+        // Focus on prompt textarea
+        document.getElementById('inpaint-prompt').focus();
+
+        console.log('Inpaint region selected:', inpaintRect);
+        return;
+      }
+
       if (paintTool === 'brush') {
         isDrawing = false;
       } else if (paintTool === 'rectangle' && rectStart) {
@@ -990,7 +1048,7 @@
     gridOverlay.addEventListener('mouseleave', () => {
       cursorPos = null; // Clear cursor preview
       isDrawing = false;
-      if (paintTool === 'rectangle') {
+      if (paintTool === 'rectangle' || inpaintingMode) {
         rectStart = null;
         rectEnd = null;
       }
@@ -1015,10 +1073,7 @@
           showNotification(`Removed ${removed.name}`, 'info', 2000);
           console.log('Character removed:', removed);
 
-          // Stop animation if no characters remain
-          if (characters.length === 0) {
-            stopAnimationLoop();
-          }
+          // Character removed
 
           autoSaveCharacters();
           renderScene();
@@ -1331,6 +1386,21 @@
           maskUrl: savedMaskUrl,  // Also at top level for easy access
           spawnPoint: spawnPoint || { x: 100, y: 100 },  // Save spawn point!
           useMaskCollision: true,
+          // Character placement data
+          characters: characters.map(char => ({
+            id: char.id,
+            name: char.name,
+            x: char.x,
+            y: char.y,
+            frameCount: char.frameCount,
+            portrait: char.portrait,
+            directions: char.id ? {
+              down: `/assets/characters/${char.id}/frames/down`,
+              up: `/assets/characters/${char.id}/frames/up`,
+              left: `/assets/characters/${char.id}/frames/left`,
+              right: `/assets/characters/${char.id}/frames/right`
+            } : null
+          })),
           // Legacy data (optional)
           walkability: walkabilityGrid,
           grid: {
@@ -1395,21 +1465,62 @@
           background: #1a1a1a;
           border: 2px solid #00ffff;
           padding: 20px;
-          cursor: pointer;
           transition: all 0.2s;
         `;
 
         card.innerHTML = `
-          <h3 style="color: #ff00ff; margin-bottom: 10px;">${scene.name}</h3>
+          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
+            <div id="lib-name-display-${scene.id}" style="color: #ff00ff; font-size: 18px; font-weight: bold; flex: 1;">${scene.name}</div>
+            <input type="text" id="lib-name-edit-${scene.id}" value="${scene.name}"
+                   style="display: none; flex: 1; padding: 5px; background: #000; color: #ff00ff; border: 1px solid #ff00ff; font-family: monospace; font-size: 16px; font-weight: bold;">
+            <span id="lib-edit-icon-${scene.id}" style="cursor: pointer; color: #ffff00; font-size: 16px;">✏️</span>
+            <span id="lib-save-icon-${scene.id}" style="display: none; cursor: pointer; color: #00ff00; font-size: 18px;">💾</span>
+            <span id="lib-cancel-icon-${scene.id}" style="display: none; cursor: pointer; color: #ff0000; font-size: 18px;">✗</span>
+          </div>
           <div style="font-size: 11px; color: #888; margin-bottom: 15px;">
             <div>Size: ${scene.data.grid.cols}×${scene.data.grid.rows}</div>
             <div>Created: ${new Date(scene.createdAt).toLocaleDateString()}</div>
+            <div>Characters: ${scene.data.characters?.length || 0}</div>
           </div>
           <div style="display: flex; gap: 10px; margin-top: 15px;">
             <button onclick="loadSceneFromLibrary('${scene.id}'); this.closest('[style*=fixed]').remove();" style="flex: 1; padding: 10px; font-size: 12px;">Load</button>
             <button onclick="deleteScene('${scene.id}'); this.closest('[style*=fixed]').remove(); showLibrary();" style="flex: 1; padding: 10px; font-size: 12px; background: #ff0000;">Delete</button>
           </div>
         `;
+
+        // Edit functionality
+        card.querySelector(`#lib-edit-icon-${scene.id}`).addEventListener('click', (e) => {
+          e.stopPropagation();
+          document.getElementById(`lib-name-display-${scene.id}`).style.display = 'none';
+          document.getElementById(`lib-name-edit-${scene.id}`).style.display = 'block';
+          document.getElementById(`lib-edit-icon-${scene.id}`).style.display = 'none';
+          document.getElementById(`lib-save-icon-${scene.id}`).style.display = 'inline';
+          document.getElementById(`lib-cancel-icon-${scene.id}`).style.display = 'inline';
+          document.getElementById(`lib-name-edit-${scene.id}`).focus();
+        });
+
+        card.querySelector(`#lib-save-icon-${scene.id}`).addEventListener('click', (e) => {
+          e.stopPropagation();
+          const newName = document.getElementById(`lib-name-edit-${scene.id}`).value.trim();
+          if (newName) {
+            renameScene(scene.id, newName);
+            document.getElementById(`lib-name-display-${scene.id}`).textContent = newName;
+          }
+          cancelLibEdit();
+        });
+
+        card.querySelector(`#lib-cancel-icon-${scene.id}`).addEventListener('click', (e) => {
+          e.stopPropagation();
+          cancelLibEdit();
+        });
+
+        function cancelLibEdit() {
+          document.getElementById(`lib-name-display-${scene.id}`).style.display = 'block';
+          document.getElementById(`lib-name-edit-${scene.id}`).style.display = 'none';
+          document.getElementById(`lib-edit-icon-${scene.id}`).style.display = 'inline';
+          document.getElementById(`lib-save-icon-${scene.id}`).style.display = 'none';
+          document.getElementById(`lib-cancel-icon-${scene.id}`).style.display = 'none';
+        }
 
         card.addEventListener('mouseenter', () => {
           card.style.borderColor = '#00ff00';
@@ -1463,11 +1574,6 @@
         characters = scene.data.characters || [];
         console.log(`✓ Restored ${characters.length} characters from scene`);
 
-        // Start animation loop if we have characters
-        if (characters.length > 0 && !animationFrameId) {
-          startAnimationLoop();
-        }
-
         sceneCanvas.width = img.width;
         sceneCanvas.height = img.height;
         gridOverlay.width = img.width;
@@ -1504,6 +1610,20 @@
         console.log('✓ Loaded scene from library:', scene.name);
       };
       img.src = scene.data.scene.url;
+    };
+
+    window.renameScene = function(sceneId, newName) {
+      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+      const scene = scenes.find(s => s.id === sceneId);
+
+      if (scene) {
+        scene.name = newName;
+        scene.updatedAt = new Date().toISOString();
+        localStorage.setItem('hacker-academy-scenes', JSON.stringify(scenes));
+
+        showNotification(`✓ Renamed to "${newName}"`, 'success', 2000);
+        console.log('✓ Scene renamed:', newName);
+      }
     };
 
     window.deleteScene = function(sceneId) {
@@ -1590,6 +1710,180 @@
       }
     };
 
+    // ============================================
+    // AI Inpainting
+    // ============================================
+
+    // Toggle inpainting mode
+    window.toggleInpaintingMode = function() {
+      if (!sceneImage) {
+        showNotification('Load a scene first', 'warning');
+        return;
+      }
+
+      inpaintingMode = !inpaintingMode;
+
+      if (inpaintingMode) {
+        // Enter inpainting mode
+        inpaintRect = null;
+        settingSpawn = false;
+        placingCharacter = false;
+        maskEditMode = 'view';
+
+        document.getElementById('inpaint-mode-btn').textContent = '🎨 Exit Inpainting Mode';
+        document.getElementById('inpaint-mode-btn').style.background = '#ff6600';
+        document.getElementById('inpaint-status').textContent = 'Click and drag to select a region';
+        showNotification('Drag to select the region you want to edit', 'info', 3000);
+
+        console.log('Inpainting mode activated');
+      } else {
+        // Exit inpainting mode
+        cancelInpainting();
+      }
+    };
+
+    // Apply inpainting to selected region
+    window.applyInpainting = function() {
+      const prompt = document.getElementById('inpaint-prompt').value.trim();
+
+      if (!prompt) {
+        showNotification('Enter an inpainting prompt', 'warning');
+        return;
+      }
+
+      if (!inpaintRect) {
+        showNotification('Select a region first by dragging on the canvas', 'warning');
+        return;
+      }
+
+      performInpainting();
+    };
+
+    // Cancel inpainting mode
+    window.cancelInpainting = function() {
+      inpaintingMode = false;
+      inpaintRect = null;
+      rectStart = null;
+      rectEnd = null;
+
+      document.getElementById('inpaint-mode-btn').textContent = '🎨 Enter Inpainting Mode';
+      document.getElementById('inpaint-mode-btn').style.background = '#ff00ff';
+      document.getElementById('inpaint-controls').style.display = 'none';
+      document.getElementById('inpaint-status').textContent = '';
+      document.getElementById('inpaint-prompt').value = '';
+
+      renderScene();
+      console.log('Inpainting mode deactivated');
+    };
+
+    // Generate mask from selected rectangle
+    function generateInpaintMask() {
+      if (!inpaintRect || !sceneImage) return null;
+
+      const { x1, y1, x2, y2 } = inpaintRect;
+
+      // Create mask canvas - black everywhere except white in selected region
+      const maskCanvas = document.createElement('canvas');
+      maskCanvas.width = sceneImage.width;
+      maskCanvas.height = sceneImage.height;
+      const maskCtx = maskCanvas.getContext('2d');
+
+      // Fill with black (areas to preserve)
+      maskCtx.fillStyle = '#000000';
+      maskCtx.fillRect(0, 0, maskCanvas.width, maskCanvas.height);
+
+      // Fill selected region with white (area to inpaint)
+      maskCtx.fillStyle = '#ffffff';
+      maskCtx.fillRect(x1, y1, x2 - x1, y2 - y1);
+
+      return maskCanvas.toDataURL('image/png');
+    }
+
+    // Perform inpainting
+    async function performInpainting() {
+      const prompt = document.getElementById('inpaint-prompt').value.trim();
+
+      if (!sceneImage || !inpaintRect || !prompt) {
+        showNotification('Missing requirements for inpainting', 'error');
+        return;
+      }
+
+      document.getElementById('loading').innerHTML = '<div class="spinner"></div><div>AI is editing your scene...</div>';
+      document.getElementById('loading').classList.add('active');
+      document.getElementById('inpaint-status').textContent = 'Generating...';
+
+      try {
+        // Convert scene image to base64
+        const sceneCanvas = document.createElement('canvas');
+        sceneCanvas.width = sceneImage.width;
+        sceneCanvas.height = sceneImage.height;
+        const ctx = sceneCanvas.getContext('2d');
+        ctx.drawImage(sceneImage, 0, 0);
+        const imageBase64 = sceneCanvas.toDataURL('image/png');
+
+        // Generate mask
+        const maskBase64 = generateInpaintMask();
+
+        console.log('🎨 Starting inpainting...');
+        console.log('   Prompt:', prompt);
+        console.log('   Region:', inpaintRect);
+
+        const response = await fetch('http://localhost:3001/api/inpaint-scene', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageBase64,
+            maskBase64,
+            prompt,
+            guidance: 30,
+            numInferenceSteps: 28
+          })
+        });
+
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.error || 'Inpainting failed');
+        }
+
+        const data = await response.json();
+        console.log('✓ Inpainting complete:', data.url);
+
+        // Load the inpainted image
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          // Replace the scene image with the inpainted version
+          sceneImage = img;
+          sceneImageData = {
+            ...sceneImageData,
+            url: data.url
+          };
+
+          // Reset UI and state
+          cancelInpainting();
+
+          renderScene();
+          document.getElementById('loading').classList.remove('active');
+          showNotification('Scene inpainted successfully!', 'success', 3000);
+
+          console.log('✓ Scene updated with inpainted result');
+        };
+
+        img.onerror = () => {
+          document.getElementById('loading').classList.remove('active');
+          showNotification('Failed to load inpainted image', 'error');
+        };
+
+        img.src = data.url;
+
+      } catch (error) {
+        console.error('Inpainting error:', error);
+        showNotification('Inpainting failed: ' + error.message, 'error');
+        document.getElementById('loading').classList.remove('active');
+        document.getElementById('inpaint-status').textContent = '';
+      }
+    }
+
     // Test scene in game
     window.testInGame = function() {
       if (!sceneImage) {
@@ -1651,7 +1945,6 @@
           margin-bottom: 8px;
           background: #001a33;
           border: 1px solid #00ffff;
-          cursor: pointer;
           transition: all 0.2s;
           font-size: 11px;
           display: flex;
@@ -1662,13 +1955,66 @@
         const thumbnailUrl = scene.data.scene.url || '';
         item.innerHTML = `
           <img src="${thumbnailUrl}"
-               style="width: 60px; height: 60px; object-fit: cover; border: 1px solid #00ffff; image-rendering: pixelated;"
+               style="width: 60px; height: 60px; object-fit: cover; border: 1px solid #00ffff; image-rendering: pixelated; cursor: pointer;"
                onerror="this.style.display='none'">
-          <div style="flex: 1;">
-            <div style="color: #00ffff; margin-bottom: 3px;">${scene.name}</div>
+          <div style="flex: 1; cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 5px; margin-bottom: 3px;">
+              <div id="name-display-${scene.id}" style="color: #00ffff; flex: 1;">${scene.name}</div>
+              <input type="text" id="name-edit-${scene.id}" value="${scene.name}"
+                     style="display: none; flex: 1; padding: 3px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-family: monospace; font-size: 11px;">
+              <span id="edit-icon-${scene.id}" style="cursor: pointer; color: #ffff00; font-size: 12px;">✏️</span>
+              <span id="save-icon-${scene.id}" style="display: none; cursor: pointer; color: #00ff00; font-size: 14px;">💾</span>
+              <span id="cancel-icon-${scene.id}" style="display: none; cursor: pointer; color: #ff0000; font-size: 14px;">✗</span>
+            </div>
             <div style="color: #666; font-size: 10px;">${new Date(scene.createdAt).toLocaleDateString()}</div>
           </div>
         `;
+
+        // Load scene on image or name click
+        const loadHandler = (e) => {
+          if (!e.target.closest('span[id^="edit-icon"]') &&
+              !e.target.closest('span[id^="save-icon"]') &&
+              !e.target.closest('span[id^="cancel-icon"]') &&
+              !e.target.closest('input')) {
+            loadSceneFromLibrary(scene.id);
+          }
+        };
+        item.querySelector('img').addEventListener('click', loadHandler);
+        item.querySelector('[style*="flex: 1"]').addEventListener('click', loadHandler);
+
+        // Edit functionality
+        item.querySelector(`#edit-icon-${scene.id}`).addEventListener('click', (e) => {
+          e.stopPropagation();
+          document.getElementById(`name-display-${scene.id}`).style.display = 'none';
+          document.getElementById(`name-edit-${scene.id}`).style.display = 'block';
+          document.getElementById(`edit-icon-${scene.id}`).style.display = 'none';
+          document.getElementById(`save-icon-${scene.id}`).style.display = 'inline';
+          document.getElementById(`cancel-icon-${scene.id}`).style.display = 'inline';
+          document.getElementById(`name-edit-${scene.id}`).focus();
+        });
+
+        item.querySelector(`#save-icon-${scene.id}`).addEventListener('click', (e) => {
+          e.stopPropagation();
+          const newName = document.getElementById(`name-edit-${scene.id}`).value.trim();
+          if (newName) {
+            renameScene(scene.id, newName);
+            document.getElementById(`name-display-${scene.id}`).textContent = newName;
+          }
+          cancelEdit();
+        });
+
+        item.querySelector(`#cancel-icon-${scene.id}`).addEventListener('click', (e) => {
+          e.stopPropagation();
+          cancelEdit();
+        });
+
+        function cancelEdit() {
+          document.getElementById(`name-display-${scene.id}`).style.display = 'block';
+          document.getElementById(`name-edit-${scene.id}`).style.display = 'none';
+          document.getElementById(`edit-icon-${scene.id}`).style.display = 'inline';
+          document.getElementById(`save-icon-${scene.id}`).style.display = 'none';
+          document.getElementById(`cancel-icon-${scene.id}`).style.display = 'none';
+        }
 
         item.addEventListener('mouseenter', () => {
           item.style.borderColor = '#00ff00';
@@ -1680,60 +2026,12 @@
           item.style.background = '#001a33';
         });
 
-        item.addEventListener('click', () => {
-          loadSceneFromLibrary(scene.id);
-        });
-
         container.appendChild(item);
       });
     }
 
-    // ============================================
-    // Animation System
-    // ============================================
-
-    // Start the animation loop
-    function startAnimationLoop() {
-      if (animationFrameId) return; // Already running
-
-      function animate(currentTime) {
-        // Throttle to target frame rate
-        const elapsed = currentTime - lastFrameTime;
-        const frameInterval = 1000 / FRAME_RATE;
-
-        if (elapsed >= frameInterval) {
-          lastFrameTime = currentTime;
-
-          // Update frame indices for all characters
-          let needsRedraw = false;
-          characters.forEach(char => {
-            if (char.frameCount > 0) {
-              char.frameIndex = (char.frameIndex + 1) % char.frameCount;
-              needsRedraw = true;
-            }
-          });
-
-          // Redraw scene if any character animated
-          if (needsRedraw) {
-            renderScene();
-          }
-        }
-
-        animationFrameId = requestAnimationFrame(animate);
-      }
-
-      animationFrameId = requestAnimationFrame(animate);
-      console.log('✓ Animation loop started');
-    }
-
-    // Stop the animation loop
-    function stopAnimationLoop() {
-      if (animationFrameId) {
-        cancelAnimationFrame(animationFrameId);
-        animationFrameId = null;
-        console.log('✓ Animation loop stopped');
-      }
-    }
+    // Animation removed - not needed in editor!
+    // Characters are just markers; the game engine handles animation
 
     // Initialize
     loadRecentScenes();

@@ -2,6 +2,7 @@ import DialogueData from '../data/DialogueData.js';
 import OpenRouterService from '../services/OpenRouterService.js';
 import ConversationHistory from './ConversationHistory.js';
 import { MysteryData } from '../data/MysteryQuest.js';
+import PersonalityProfiles from '../data/PersonalityProfiles.js';
 
 /**
  * ConversationManager - Handles turn-based conversations
@@ -46,6 +47,13 @@ export default class ConversationManager {
     startConversation(npc) {
         this.currentNPC = npc;
         this.currentCharacterData = DialogueData[npc.npcType];
+
+        // Handle spawned characters without full dialogue data
+        if (!this.currentCharacterData && npc.characterData) {
+            // This is a spawned character from scene generator
+            this.handleSpawnedCharacterDialogue(npc);
+            return;
+        }
 
         // Check if NPC is locked out
         const isLocked = this.questManager.getCharacterFlag(npc.npcType, 'locked');
@@ -420,6 +428,93 @@ export default class ConversationManager {
         const formatted = this.conversationHistory.getFormattedHistory(npcType);
         console.log('Conversation History:\n', formatted);
         return formatted;
+    }
+
+    /**
+     * Handle AI dialogue for spawned characters
+     */
+    handleSpawnedCharacterDialogue(npc) {
+        // Stop movement
+        if (this.scene.player) {
+            this.scene.player.setVelocity(0, 0);
+        }
+        if (npc && npc.body) {
+            npc.body.setVelocity(0, 0);
+        }
+
+        this.currentNPC = npc;
+        this.conversationActive = true;
+        this.turnCount = 0;
+
+        const characterName = npc.npcName || 'Stranger';
+
+        // Check if character has custom personality data
+        if (npc.characterData && npc.characterData.personality) {
+            // Use saved personality profile
+            this.currentCharacterData = {
+                name: characterName,
+                portrait: null, // Will be set below
+                ...npc.characterData.personality
+            };
+        } else {
+            // Use default wanderer personality from profiles
+            this.currentCharacterData = {
+                name: characterName,
+                portrait: null, // Will be set below
+                ...PersonalityProfiles.wanderer
+            };
+
+            // Personalize the system prompt with character name
+            this.currentCharacterData.systemPrompt = this.currentCharacterData.systemPrompt.replace(
+                'You are a friendly resident',
+                `You are ${characterName}, a friendly resident`
+            );
+        }
+
+        // Get portrait if character has one
+        let portraitKey = 'player-walk-south-0'; // Default
+        if (npc.characterData && npc.characterData.portrait) {
+            const portraitPath = npc.characterData.portrait;
+            const portraitTextureKey = `portrait-${npc.characterId}`;
+
+            if (!this.scene.textures.exists(portraitTextureKey)) {
+                // Load the portrait
+                this.scene.load.image(portraitTextureKey, portraitPath);
+                this.scene.load.once('complete', () => {
+                    this.currentCharacterData.portrait = portraitTextureKey;
+                    this.startSpawnedCharacterConversation();
+                });
+                this.scene.load.start();
+                return;
+            } else {
+                portraitKey = portraitTextureKey;
+            }
+        }
+
+        this.currentCharacterData.portrait = portraitKey;
+        this.startSpawnedCharacterConversation();
+    }
+
+    /**
+     * Start AI conversation with spawned character
+     */
+    startSpawnedCharacterConversation() {
+        // Show trust indicator (always at neutral 0 for spawned characters)
+        if (this.scene.trustIndicator) {
+            this.scene.trustIndicator.show(this.currentCharacterData.name, 0);
+        }
+
+        // NPC speaks first (greeting)
+        const greeting = this.currentCharacterData.greetings[
+            Math.floor(Math.random() * this.currentCharacterData.greetings.length)
+        ];
+
+        this.showNPCDialogue(
+            greeting,
+            this.currentCharacterData.name,
+            this.currentCharacterData.portrait,
+            () => this.playerTurn()
+        );
     }
 
     /**

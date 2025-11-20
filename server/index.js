@@ -843,6 +843,80 @@ app.post('/api/regenerate-mask', async (req, res) => {
 });
 
 /**
+ * Inpaint scene region using Flux Fill Dev
+ */
+app.post('/api/inpaint-scene', async (req, res) => {
+    const { imageBase64, maskBase64, prompt, guidance, numInferenceSteps } = req.body;
+
+    if (!imageBase64 || !maskBase64 || !prompt) {
+        return res.status(400).json({ error: 'Image, mask, and prompt required' });
+    }
+
+    const apiKey = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+    if (!apiKey) {
+        return res.status(500).json({ error: 'Replicate API key not configured' });
+    }
+
+    try {
+        console.log('🎨 Inpainting scene region...');
+        console.log('   Prompt:', prompt);
+        console.log(`   Image size: ${Math.round(imageBase64.length / 1024)}kb`);
+        console.log(`   Mask size: ${Math.round(maskBase64.length / 1024)}kb`);
+
+        const Replicate = (await import('replicate')).default;
+        const replicate = new Replicate({ auth: apiKey });
+
+        const output = await replicate.run(
+            "black-forest-labs/flux-fill-dev",
+            {
+                input: {
+                    image: imageBase64,
+                    mask: maskBase64,
+                    prompt: prompt,
+                    num_outputs: 1,
+                    num_inference_steps: numInferenceSteps || 28,
+                    guidance: guidance || 30,
+                    output_format: "png",
+                    output_quality: 100
+                }
+            }
+        );
+
+        // Output is an array of URLs
+        const inpaintedUrl = Array.isArray(output) ? output[0] : output;
+
+        console.log('✓ Inpainting complete');
+        console.log('   Result URL:', inpaintedUrl);
+
+        // Download and save locally (Replicate URLs expire!)
+        const scenesDir = path.join(__dirname, '../public/scenes');
+        if (!fs.existsSync(scenesDir)) {
+            fs.mkdirSync(scenesDir, { recursive: true });
+        }
+
+        const timestamp = Date.now();
+        const filename = `inpainted_${timestamp}.png`;
+        const filepath = path.join(scenesDir, filename);
+
+        const imageResponse = await fetch(inpaintedUrl);
+        const imageBuffer = await imageResponse.arrayBuffer();
+        fs.writeFileSync(filepath, Buffer.from(imageBuffer));
+
+        const localUrl = `/scenes/${filename}`;
+        console.log('✓ Inpainted image saved:', localUrl);
+
+        return res.json({
+            url: localUrl,
+            replicateUrl: inpaintedUrl
+        });
+
+    } catch (error) {
+        console.error('Inpainting error:', error);
+        return res.status(500).json({ error: error.message });
+    }
+});
+
+/**
  * Analyze scene walkability using vision model
  */
 app.post('/api/analyze-walkability', async (req, res) => {

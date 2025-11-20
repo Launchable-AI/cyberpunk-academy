@@ -157,28 +157,52 @@ export default class GameScene extends Phaser.Scene {
         // Setup controls
         this.setupControls();
 
+        // Create interaction prompt (needed for all modes)
+        this.interactionPrompt = this.add.text(
+            this.cameras.main.width / 2,
+            this.cameras.main.height - 200,
+            '',
+            {
+                font: 'bold 14px monospace',
+                fill: '#00ffff',
+                stroke: '#000000',
+                strokeThickness: 3,
+                align: 'center'
+            }
+        );
+        this.interactionPrompt.setOrigin(0.5);
+        this.interactionPrompt.setScrollFactor(0);
+        this.interactionPrompt.setDepth(100);
+        this.interactionPrompt.setVisible(false);
+
         // Setup camera - zoom in more to see details
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
         this.cameras.main.setZoom(2.5);
 
         // Load test scene or last saved scene
-        let sceneLoaded = false;
+        let sceneResult = null;
 
         if (hasTestScene) {
             console.log('🎮 Test scene detected, loading...');
-            sceneLoaded = await this.sceneLoader.loadTestScene();
-            if (sceneLoaded) {
+            sceneResult = await this.sceneLoader.loadTestScene();
+            if (sceneResult && sceneResult.success) {
                 this.notifications.show('Test scene loaded! Press M for collision debug', 3000, 'success');
             }
         } else if (hasLastScene) {
             console.log('📂 Loading last saved scene...');
-            sceneLoaded = await this.sceneLoader.loadLastScene();
-            if (sceneLoaded) {
+            sceneResult = await this.sceneLoader.loadLastScene();
+            if (sceneResult && sceneResult.success) {
                 this.notifications.show('Loaded last scene. Press M for collision debug', 3000, 'info');
             }
         }
 
-        if (sceneLoaded) {
+        if (sceneResult && sceneResult.success) {
+            // Move player to spawn point from scene
+            if (sceneResult.spawnPoint) {
+                this.player.setPosition(sceneResult.spawnPoint.x, sceneResult.spawnPoint.y);
+                console.log('✓ Player spawned at:', sceneResult.spawnPoint);
+            }
+
             // Scale player up for scene mode
             this.player.setScale(2.5);
             console.log('✓ Player scaled 2.5x for scene mode');
@@ -300,23 +324,10 @@ export default class GameScene extends Phaser.Scene {
     }
 
     createPlayer() {
-        // Check if test scene has custom spawn point
-        const testSceneStr = localStorage.getItem('hacker-academy-test-scene');
+        // Create player at default position
+        // Spawn point will be set later when scene loads
         let startX = this.useProceduralMap ? 512 : 640;
         let startY = this.useProceduralMap ? 512 : 480;
-
-        if (testSceneStr) {
-            try {
-                const testScene = JSON.parse(testSceneStr);
-                if (testScene.spawnPoint) {
-                    startX = testScene.spawnPoint.x;
-                    startY = testScene.spawnPoint.y;
-                    console.log('✓ Using custom spawn point:', startX, startY);
-                }
-            } catch (e) {
-                console.warn('Could not parse spawn point');
-            }
-        }
 
         // Create player with first frame of walking animation
         this.player = this.physics.add.sprite(startX, startY, 'player-walk-south-0');
@@ -617,6 +628,11 @@ export default class GameScene extends Phaser.Scene {
 
         // Update NPC AI
         this.updateNPCs();
+
+        // Update spawned characters from scene
+        if (this.sceneLoader) {
+            this.sceneLoader.updateCharacters(time, delta);
+        }
 
         // Check for nearby NPCs
         this.checkNPCProximity();

@@ -98,11 +98,14 @@ export default class SceneLoader {
             // Spawn characters if any
             this.spawnCharacters();
 
-            return true;
+            // Return spawn point for player positioning
+            const spawnPoint = testSceneData.spawnPoint || { x: 320, y: 240 };
+
+            return { success: true, spawnPoint };
 
         } catch (error) {
             console.error('Failed to load last scene:', error);
-            return false;
+            return { success: false };
         }
     }
 
@@ -158,15 +161,18 @@ export default class SceneLoader {
             // Spawn characters if any
             this.spawnCharacters();
 
-            // Clear test scene flag (use once)
-            localStorage.removeItem('hacker-academy-test-scene');
+            // Return spawn point for player positioning
+            const spawnPoint = this.sceneData.spawnPoint || { x: 320, y: 240 };
 
-            return true;
+            // Keep test scene in localStorage so it persists across reloads
+            // (It will be replaced when you test a new scene from the editor)
+
+            return { success: true, spawnPoint };
 
         } catch (error) {
             console.error('Failed to load test scene:', error);
             localStorage.removeItem('hacker-academy-test-scene');
-            return false;
+            return { success: false };
         }
     }
 
@@ -495,22 +501,39 @@ export default class SceneLoader {
 
                 sprite.setDepth(10);
                 sprite.characterData = charData;
+                sprite.npcName = charData.name || 'Unknown';
+                sprite.characterId = charData.id;
 
-                // Play walk animation
-                const walkAnimKey = `${charData.id}-down`;
-                sprite.play(walkAnimKey);
-                console.log(`  ✓ Playing animation: ${walkAnimKey}`);
+                // Scale character to match scene scale (like player)
+                sprite.setScale(2.5);
 
-                // Adjust collision to feet only (like player)
-                const bodyWidth = sprite.width * 0.6;
-                const bodyHeight = sprite.height * 0.3;
+                // Adjust collision to feet only (BEFORE scaling affects body size)
+                const bodyWidth = sprite.displayWidth * 0.6;
+                const bodyHeight = sprite.displayHeight * 0.3;
                 sprite.body.setSize(bodyWidth, bodyHeight);
                 sprite.body.setOffset(
-                    (sprite.width - bodyWidth) / 2,
-                    sprite.height - bodyHeight
+                    (sprite.displayWidth - bodyWidth) / 2,
+                    sprite.displayHeight - bodyHeight
                 );
 
-                console.log(`    Sprite size: ${sprite.width}×${sprite.height} (no scaling applied)`);
+                // Add wandering AI
+                sprite.wanderTimer = 0;
+                sprite.wanderDelay = Phaser.Math.Between(2000, 5000); // Random delay between movements
+                sprite.currentDirection = 'down';
+                sprite.isIdle = true; // Start idle
+
+                // Play initial idle frame (first frame of down direction)
+                const idleFrame = `${charData.id}-down-1`;
+                if (this.scene.textures.exists(idleFrame)) {
+                    sprite.setTexture(idleFrame);
+                }
+
+                // Add to scene's NPC list for interaction
+                if (this.scene.npcs) {
+                    this.scene.npcs.push(sprite);
+                }
+
+                console.log(`    Sprite size: ${sprite.displayWidth}×${sprite.displayHeight} (scaled 2.5x)`);
 
                 this.spawnedCharacters.push(sprite);
                 console.log(`  ✓ Spawned ${charData.name} at (${charData.x}, ${charData.y})`);
@@ -520,6 +543,94 @@ export default class SceneLoader {
             }
         }
 
+        // Add collision between characters and environment
+        if (this.collisionBodies.length > 0) {
+            this.scene.physics.add.collider(this.spawnedCharacters, this.collisionBodies);
+            console.log(`✓ Added collision for ${this.spawnedCharacters.length} characters`);
+        }
+
+        // Add collision between characters themselves (prevent overlap)
+        if (this.spawnedCharacters.length > 1) {
+            this.scene.physics.add.collider(this.spawnedCharacters, this.spawnedCharacters);
+        }
+
         console.log(`✓ Spawned ${this.spawnedCharacters.length}/${characters.length} characters`);
+    }
+
+    /**
+     * Update spawned characters (call from scene's update loop)
+     */
+    updateCharacters(time, delta) {
+        if (!this.spawnedCharacters || this.spawnedCharacters.length === 0) return;
+
+        this.spawnedCharacters.forEach(sprite => {
+            // Skip if in conversation
+            if (sprite === this.scene.nearbyNPC && this.scene.conversationManager?.isActive()) {
+                sprite.body.setVelocity(0, 0);
+                sprite.anims.stop();
+                return;
+            }
+
+            // Wandering AI
+            sprite.wanderTimer += delta;
+
+            if (sprite.wanderTimer >= sprite.wanderDelay) {
+                // Time to change direction/state
+                sprite.wanderTimer = 0;
+                sprite.wanderDelay = Phaser.Math.Between(2000, 5000);
+
+                // 60% chance to move, 40% chance to idle
+                if (Phaser.Math.Between(0, 9) < 4) {
+                    // Idle - stop movement
+                    sprite.isIdle = true;
+                    sprite.body.setVelocity(0, 0);
+
+                    // Stop animation and show first frame
+                    if (sprite.anims.isPlaying) {
+                        sprite.anims.stop();
+                    }
+
+                    const firstFrame = `${sprite.characterId}-${sprite.currentDirection}-1`;
+                    if (this.scene.textures.exists(firstFrame)) {
+                        sprite.setTexture(firstFrame);
+                    }
+                } else {
+                    // Move in random direction
+                    sprite.isIdle = false;
+                    const directions = ['down', 'up', 'left', 'right'];
+                    const randomDir = Phaser.Utils.Array.GetRandom(directions);
+                    sprite.currentDirection = randomDir;
+
+                    // Set velocity based on direction (slower speed for natural wandering)
+                    const speed = 40;
+                    let vx = 0, vy = 0;
+
+                    switch (randomDir) {
+                        case 'down':
+                            vy = speed;
+                            break;
+                        case 'up':
+                            vy = -speed;
+                            break;
+                        case 'left':
+                            vx = -speed;
+                            break;
+                        case 'right':
+                            vx = speed;
+                            break;
+                    }
+
+                    sprite.body.setVelocity(vx, vy);
+
+                    // Play walk animation for this direction
+                    const animKey = `${sprite.characterId}-${randomDir}`;
+                    if (this.scene.anims.exists(animKey)) {
+                        if (!sprite.anims.isPlaying || sprite.anims.currentAnim.key !== animKey) {
+                            sprite.play(animKey);
+                        }
+                    }
+                }
+            }
+        });
     }
 }
