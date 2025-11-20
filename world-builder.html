@@ -296,6 +296,14 @@
         <label>Scene Name:</label>
         <input type="text" id="prop-scene-name" readonly style="opacity: 0.7;">
 
+        <div id="starting-scene-indicator" style="background: #003300; border: 2px solid #00ff00; padding: 8px; margin: 10px 0; font-size: 11px; display: none;">
+          ⭐ This is the starting scene
+        </div>
+
+        <button id="set-starting-scene-btn" onclick="setAsStartingScene()" class="secondary" style="margin-bottom: 10px;">
+          ⭐ Set as Starting Scene
+        </button>
+
         <label>Position:</label>
         <div class="coordinate-input">
           <input type="number" id="prop-scene-x" placeholder="X">
@@ -354,6 +362,12 @@
           <div id="current-world-name" style="color: #00ffff; font-weight: bold; font-size: 13px;">Unsaved World</div>
         </div>
 
+        <!-- Recent Worlds -->
+        <div id="recent-worlds-container" style="margin-bottom: 15px;">
+          <div style="color: #888; font-size: 12px; margin-bottom: 8px;">Recent Worlds:</div>
+          <div id="recent-worlds-list"></div>
+        </div>
+
         <button onclick="saveWorld()" style="background: #00ff00; color: #000;">
           💾 Save World
         </button>
@@ -405,7 +419,7 @@
         <!-- Scene Preview Canvas -->
         <div style="background: #1a1a1a; border: 2px solid #00ffff; padding: 15px;">
           <div class="info-box" style="margin-bottom: 15px;">
-            <strong>Click</strong> to set exit points (green) | <strong>Shift+Click</strong> to set entry points (blue)
+            <strong>Click & Drag</strong> to draw/resize trigger zones (green rectangles) | <strong>Shift+Click</strong> to set spawn points (cyan dots)
           </div>
 
           <div style="position: relative; display: inline-block;">
@@ -476,8 +490,9 @@
   <script type="module">
     // World Builder State
     let world = {
-      nodes: [],      // {id, sceneId, sceneName, x, y, exits: [{targetSceneId, exitX, exitY, entryX, entryY}]}
-      connections: [] // {id, fromNodeId, toNodeId, exitX, exitY, entryX, entryY}
+      nodes: [],      // {id, sceneId, sceneName, x, y, exits: [{targetSceneId, triggerZone: {x, y, width, height}, spawnPoint: {x, y}}]}
+      connections: [], // {id, fromNodeId, toNodeId}
+      startingSceneId: null // Which scene the player starts in
     };
 
     let currentWorldName = null; // Track the currently loaded world name
@@ -497,6 +512,9 @@
     let previewCanvas, previewCtx;
     let previewImage = null;
     let previewSceneData = null;
+    let isDrawingZone = false;
+    let zoneStartX = 0;
+    let zoneStartY = 0;
 
     // Node images cache
     let nodeImages = {}; // Cache loaded images by sceneId
@@ -506,8 +524,14 @@
     const NODE_HEIGHT = 150;
     const GRID_SIZE = 20;
 
-    // Define window functions early
+    // Define window functions early (actual implementation will be set later)
     window.refreshScenes = () => loadAvailableScenes();
+    window.saveWorld = () => console.warn('saveWorld not yet initialized');
+    window.loadWorld = () => console.warn('loadWorld not yet initialized');
+    window.newWorld = () => console.warn('newWorld not yet initialized');
+    window.testWorld = () => console.warn('testWorld not yet initialized');
+    window.quickLoadWorld = () => console.warn('quickLoadWorld not yet initialized');
+    window.setAsStartingScene = () => console.warn('setAsStartingScene not yet initialized');
 
     // Initialize
     window.addEventListener('load', init);
@@ -570,12 +594,18 @@
 
           world.nodes.push(node);
 
+          // If this is the first scene, set it as starting scene
+          if (world.nodes.length === 1 && !world.startingSceneId) {
+            world.startingSceneId = sceneId;
+          }
+
           // Load image for this node
           await loadNodeImage(sceneId, sceneData.data.scene.url);
 
           render();
           updateStats();
-          showNotification(`Added "${sceneName}" to world`, 'success');
+          const msg = world.nodes.length === 1 ? `Added "${sceneName}" as starting scene` : `Added "${sceneName}" to world`;
+          showNotification(msg, 'success');
         }
       });
 
@@ -598,6 +628,7 @@
       render();
       updateStats();
       updateWorldNameDisplay();
+      updateRecentWorldsList();
     }
 
     function resizeCanvas() {
@@ -694,12 +725,19 @@
 
       world.nodes.push(node);
 
+      // If this is the first scene, set it as starting scene
+      if (world.nodes.length === 1 && !world.startingSceneId) {
+        world.startingSceneId = sceneId;
+        showNotification(`Added "${sceneName}" as starting scene`, 'success');
+      } else {
+        showNotification(`Added "${sceneName}" to world`, 'success');
+      }
+
       // Load image for this node
       await loadNodeImage(sceneId, sceneData.data.scene.url);
 
       render();
       updateStats();
-      showNotification(`Added "${sceneName}" to world`, 'success');
       console.log('Added node:', node);
     }
 
@@ -934,6 +972,19 @@
         ctx.fillText(node.sceneName, node.x + NODE_WIDTH / 2, node.y + NODE_HEIGHT / 2 + 10);
       }
 
+      // Starting scene badge (star)
+      if (world.startingSceneId === node.sceneId) {
+        ctx.fillStyle = '#ffff00';
+        ctx.fillRect(node.x + 5, node.y + 5, 28, 22);
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(node.x + 5, node.y + 5, 28, 22);
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 18px "Courier New"';
+        ctx.textAlign = 'center';
+        ctx.fillText('⭐', node.x + 19, node.y + 16);
+      }
+
       // Exit count badge
       if (node.exits.length > 0) {
         ctx.fillStyle = '#ff00ff';
@@ -994,20 +1045,36 @@
       document.getElementById('prop-scene-x').value = Math.round(selectedNode.x);
       document.getElementById('prop-scene-y').value = Math.round(selectedNode.y);
 
+      // Show/hide starting scene indicator
+      const isStarting = world.startingSceneId === selectedNode.sceneId;
+      document.getElementById('starting-scene-indicator').style.display = isStarting ? 'block' : 'none';
+      document.getElementById('set-starting-scene-btn').style.display = isStarting ? 'none' : 'block';
+
       // Show exits
       const exitsEl = document.getElementById('scene-exits');
       exitsEl.innerHTML = '';
 
       if (selectedNode.exits.length === 0) {
-        exitsEl.innerHTML = '<div class="info-box">No exits configured</div>';
+        exitsEl.innerHTML = '<div class="info-box">No transitions configured</div>';
       } else {
         selectedNode.exits.forEach((exit, index) => {
           const targetNode = world.nodes.find(n => n.sceneId === exit.targetSceneId);
           const div = document.createElement('div');
           div.className = 'connection-item';
+
+          // Support both old and new format
+          const zoneInfo = exit.triggerZone
+            ? `Zone: ${exit.triggerZone.width}×${exit.triggerZone.height} at (${exit.triggerZone.x}, ${exit.triggerZone.y})`
+            : `Point: (${exit.exitX || 0}, ${exit.exitY || 0})`;
+          const spawnInfo = exit.spawnPoint
+            ? `Spawn: (${exit.spawnPoint.x}, ${exit.spawnPoint.y})`
+            : `Entry: (${exit.entryX || 0}, ${exit.entryY || 0})`;
+
           div.innerHTML = `
             <div class="from-to">→ ${targetNode ? targetNode.sceneName : 'Unknown'}</div>
-            <div class="exit-entry">Exit: (${exit.exitX}, ${exit.exitY}) → Entry: (${exit.entryX}, ${exit.entryY})</div>
+            <div class="exit-entry" style="font-size: 10px;">
+              ${zoneInfo}<br>${spawnInfo}
+            </div>
             <button onclick="editExit(${index})" style="width: 100%; padding: 5px; margin-top: 5px; font-size: 11px;">Edit</button>
           `;
           exitsEl.appendChild(div);
@@ -1029,6 +1096,14 @@
       showNotification('Position updated', 'success');
     };
 
+    window.setAsStartingScene = () => {
+      if (!selectedNode) return;
+      world.startingSceneId = selectedNode.sceneId;
+      showSceneProperties();
+      render();
+      showNotification(`"${selectedNode.sceneName}" set as starting scene`, 'success');
+    };
+
     window.addExit = () => {
       if (!selectedNode) return;
 
@@ -1040,20 +1115,26 @@
         return;
       }
 
-      // Simple prompt for now - we'll enhance this
+      // Create new transition with default zone
       const targetSceneId = otherScenes[0].sceneId;
 
       selectedNode.exits.push({
         targetSceneId: targetSceneId,
-        exitX: 100,
-        exitY: 100,
-        entryX: 100,
-        entryY: 100
+        triggerZone: {
+          x: 100,
+          y: 100,
+          width: 64,  // Default zone size
+          height: 64
+        },
+        spawnPoint: {
+          x: 100,
+          y: 100
+        }
       });
 
       render();
       showSceneProperties();
-      showNotification('Exit added! Edit coordinates in the list below', 'success');
+      showNotification('Transition added! Use scene preview to configure', 'success');
     };
 
     window.editExit = (index) => {
@@ -1091,10 +1172,12 @@
       const worlds = getSavedWorlds();
       const existingIndex = worlds.findIndex(w => w.name === name);
 
+      const now = Date.now();
       const worldEntry = {
         name: name,
         world: worldData,
-        timestamp: Date.now()
+        timestamp: existingIndex >= 0 ? worlds[existingIndex].timestamp : now, // Keep original creation time
+        lastAccessed: now // Track when it was last accessed
       };
 
       if (existingIndex >= 0) {
@@ -1104,6 +1187,7 @@
       }
 
       localStorage.setItem('hacker-academy-worlds', JSON.stringify(worlds));
+      updateRecentWorldsList();
     }
 
     function deleteWorldFromStorage(name) {
@@ -1229,6 +1313,13 @@
       world = worldEntry.world;
       currentWorldName = name;
 
+      // Update lastAccessed timestamp
+      const worldIndex = worlds.findIndex(w => w.name === name);
+      if (worldIndex >= 0) {
+        worlds[worldIndex].lastAccessed = Date.now();
+        localStorage.setItem('hacker-academy-worlds', JSON.stringify(worlds));
+      }
+
       // Load images for all nodes
       const imagePromises = world.nodes.map(async node => {
         // If node doesn't have imageUrl, try to get it from available scenes
@@ -1250,6 +1341,7 @@
       render();
       updateStats();
       updateWorldNameDisplay();
+      updateRecentWorldsList();
       closeLoadWorldModal();
       showNotification(`World "${name}" loaded!`, 'success');
       console.log('✓ World loaded:', name, world);
@@ -1271,7 +1363,8 @@
         updateWorldNameDisplay();
       }
 
-      // Refresh the load world modal
+      // Refresh UI
+      updateRecentWorldsList();
       loadWorld();
       showNotification(`World "${name}" deleted`, 'success');
     };
@@ -1289,6 +1382,105 @@
       }
     }
 
+    function updateRecentWorldsList() {
+      const listEl = document.getElementById('recent-worlds-list');
+      if (!listEl) return;
+
+      const worlds = getSavedWorlds();
+
+      // Sort by lastAccessed (most recent first), fallback to timestamp if no lastAccessed
+      const sortedWorlds = worlds
+        .map(w => ({ ...w, lastAccessed: w.lastAccessed || w.timestamp }))
+        .sort((a, b) => b.lastAccessed - a.lastAccessed)
+        .slice(0, 4); // Get top 4
+
+      if (sortedWorlds.length === 0) {
+        listEl.innerHTML = '<div style="color: #666; font-size: 11px; padding: 8px; text-align: center;">No worlds yet</div>';
+        return;
+      }
+
+      listEl.innerHTML = sortedWorlds.map(w => {
+        const nodeCount = w.world.nodes.length;
+        const isCurrent = currentWorldName === w.name;
+
+        return `
+          <div style="background: ${isCurrent ? '#003355' : '#001a33'}; border: 1px solid ${isCurrent ? '#ffff00' : '#00ffff'}; padding: 8px; margin-bottom: 6px; cursor: pointer; transition: all 0.2s; font-size: 11px;"
+               onmouseover="this.style.borderColor='#00ff00'"
+               onmouseout="this.style.borderColor='${isCurrent ? '#ffff00' : '#00ffff'}'"
+               onclick="quickLoadWorld('${w.name.replace(/'/g, "\\'")}')">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <div style="flex: 1; min-width: 0;">
+                <div style="color: ${isCurrent ? '#00ff00' : '#00ffff'}; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                  ${w.name}
+                </div>
+                <div style="color: #888; font-size: 10px; margin-top: 2px;">
+                  ${nodeCount} scene${nodeCount !== 1 ? 's' : ''}
+                </div>
+              </div>
+              ${isCurrent ? '<div style="color: #00ff00; font-size: 10px; margin-left: 8px;">●</div>' : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.quickLoadWorld = async (name) => {
+      // If already loaded, just notify
+      if (currentWorldName === name) {
+        showNotification(`"${name}" is already loaded`, 'info');
+        return;
+      }
+
+      // If current world has unsaved changes, warn
+      if (world.nodes.length > 0 && !currentWorldName) {
+        if (!confirm(`Load "${name}"?\n\nAny unsaved changes will be lost.`)) {
+          return;
+        }
+      }
+
+      // Use the same loading logic as confirmLoadWorld
+      const worlds = getSavedWorlds();
+      const worldEntry = worlds.find(w => w.name === name);
+
+      if (!worldEntry) {
+        showNotification('World not found', 'error');
+        updateRecentWorldsList();
+        return;
+      }
+
+      world = worldEntry.world;
+      currentWorldName = name;
+
+      // Update lastAccessed timestamp
+      const worldIndex = worlds.findIndex(w => w.name === name);
+      if (worldIndex >= 0) {
+        worlds[worldIndex].lastAccessed = Date.now();
+        localStorage.setItem('hacker-academy-worlds', JSON.stringify(worlds));
+      }
+
+      // Load images for all nodes
+      const imagePromises = world.nodes.map(async node => {
+        if (!node.imageUrl) {
+          const sceneData = availableScenes.find(s => s.id === node.sceneId);
+          if (sceneData) {
+            node.imageUrl = sceneData.data.scene.url;
+          }
+        }
+
+        if (node.imageUrl) {
+          await loadNodeImage(node.sceneId, node.imageUrl);
+        }
+      });
+
+      await Promise.all(imagePromises);
+
+      render();
+      updateStats();
+      updateWorldNameDisplay();
+      updateRecentWorldsList();
+      showNotification(`World "${name}" loaded!`, 'success');
+    };
+
     window.newWorld = () => {
       if (world.nodes.length > 0) {
         if (!confirm('Start a new world?\n\nAny unsaved changes will be lost.')) {
@@ -1296,7 +1488,7 @@
         }
       }
 
-      world = { nodes: [], connections: [] };
+      world = { nodes: [], connections: [], startingSceneId: null };
       currentWorldName = null;
       selectedNode = null;
       selectedConnection = null;
@@ -1304,13 +1496,19 @@
       render();
       updateStats();
       updateWorldNameDisplay();
+      updateRecentWorldsList();
       showNotification('New world created', 'success');
     };
 
     window.testWorld = () => {
-      // Set first node as starting scene
       if (world.nodes.length === 0) {
         showNotification('Add scenes to world first', 'warning');
+        return;
+      }
+
+      // Check if starting scene is set
+      if (!world.startingSceneId) {
+        showNotification('Please set a starting scene first', 'warning');
         return;
       }
 
@@ -1329,7 +1527,7 @@
       // Store the current world for testing
       localStorage.setItem('hacker-academy-test-world', JSON.stringify(world));
       localStorage.setItem('hacker-academy-world-mode', 'true');
-      localStorage.setItem('hacker-academy-start-scene', world.nodes[0].sceneId);
+      localStorage.setItem('hacker-academy-start-scene', world.startingSceneId);
 
       window.open('/', '_blank');
       showNotification('Opening game in world mode...', 'info');
@@ -1399,44 +1597,54 @@
       previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
       previewCtx.drawImage(previewImage, 0, 0);
 
-      // Draw exit markers
+      // Draw transition zones
       selectedNode.exits.forEach((exit, index) => {
-        // Draw exit point (green)
-        previewCtx.fillStyle = 'rgba(0, 255, 0, 0.5)';
-        previewCtx.strokeStyle = '#00ff00';
-        previewCtx.lineWidth = 2;
-        previewCtx.beginPath();
-        previewCtx.arc(exit.exitX, exit.exitY, 8, 0, Math.PI * 2);
-        previewCtx.fill();
-        previewCtx.stroke();
+        const isSelected = selectedExitIndex === index;
 
-        // Draw exit label
+        // Get zone coordinates (support both old and new format)
+        const zone = exit.triggerZone || {
+          x: exit.exitX || 100,
+          y: exit.exitY || 100,
+          width: 64,
+          height: 64
+        };
+
+        // Draw trigger zone rectangle (green)
+        previewCtx.fillStyle = isSelected ? 'rgba(0, 255, 0, 0.3)' : 'rgba(0, 255, 0, 0.2)';
+        previewCtx.strokeStyle = '#00ff00';
+        previewCtx.lineWidth = isSelected ? 3 : 2;
+        previewCtx.fillRect(zone.x, zone.y, zone.width, zone.height);
+        previewCtx.strokeRect(zone.x, zone.y, zone.width, zone.height);
+
+        // Draw zone label
         previewCtx.fillStyle = '#ffffff';
         previewCtx.strokeStyle = '#000000';
         previewCtx.lineWidth = 3;
         previewCtx.font = 'bold 12px monospace';
         previewCtx.textAlign = 'center';
-        previewCtx.strokeText(`Exit ${index + 1}`, exit.exitX, exit.exitY - 15);
-        previewCtx.fillText(`Exit ${index + 1}`, exit.exitX, exit.exitY - 15);
+        previewCtx.strokeText(`Transition ${index + 1}`, zone.x + zone.width / 2, zone.y - 8);
+        previewCtx.fillText(`Transition ${index + 1}`, zone.x + zone.width / 2, zone.y - 8);
 
-        // Draw entry point (cyan) - we'll show this for the selected exit
-        if (selectedExitIndex === index) {
-          previewCtx.fillStyle = 'rgba(0, 255, 255, 0.5)';
+        // Draw spawn point (cyan) - show for selected transition
+        if (isSelected) {
+          const spawn = exit.spawnPoint || { x: exit.entryX || 100, y: exit.entryY || 100 };
+
+          previewCtx.fillStyle = 'rgba(0, 255, 255, 0.8)';
           previewCtx.strokeStyle = '#00ffff';
           previewCtx.lineWidth = 2;
           previewCtx.beginPath();
-          previewCtx.arc(exit.entryX, exit.entryY, 8, 0, Math.PI * 2);
+          previewCtx.arc(spawn.x, spawn.y, 8, 0, Math.PI * 2);
           previewCtx.fill();
           previewCtx.stroke();
 
-          // Draw entry label
+          // Draw spawn label
           previewCtx.fillStyle = '#ffffff';
           previewCtx.strokeStyle = '#000000';
           previewCtx.lineWidth = 3;
           previewCtx.font = 'bold 12px monospace';
           previewCtx.textAlign = 'center';
-          previewCtx.strokeText('Entry', exit.entryX, exit.entryY - 15);
-          previewCtx.fillText('Entry', exit.entryX, exit.entryY - 15);
+          previewCtx.strokeText('Spawn', spawn.x, spawn.y - 15);
+          previewCtx.fillText('Spawn', spawn.x, spawn.y - 15);
         }
       });
     }
@@ -1454,6 +1662,19 @@
         const targetNode = world.nodes.find(n => n.sceneId === exit.targetSceneId);
         const otherScenes = world.nodes.filter(n => n.id !== selectedNode.id);
 
+        // Ensure new format (migrate old format if needed)
+        if (!exit.triggerZone && exit.exitX !== undefined) {
+          exit.triggerZone = { x: exit.exitX, y: exit.exitY, width: 64, height: 64 };
+          exit.spawnPoint = { x: exit.entryX, y: exit.entryY };
+          delete exit.exitX;
+          delete exit.exitY;
+          delete exit.entryX;
+          delete exit.entryY;
+        }
+
+        const zone = exit.triggerZone || { x: 100, y: 100, width: 64, height: 64 };
+        const spawn = exit.spawnPoint || { x: 100, y: 100 };
+
         const div = document.createElement('div');
         div.style.cssText = `
           background: ${selectedExitIndex === index ? '#003355' : '#001a33'};
@@ -1464,7 +1685,7 @@
         `;
 
         div.innerHTML = `
-          <div style="color: #ffff00; margin-bottom: 8px; font-weight: bold;">Exit ${index + 1}</div>
+          <div style="color: #ffff00; margin-bottom: 8px; font-weight: bold;">Transition ${index + 1}</div>
 
           <label style="display: block; margin: 5px 0 3px; font-size: 10px;">Target Scene:</label>
           <select id="exit-target-${index}" style="width: 100%; padding: 5px; margin-bottom: 8px; font-size: 11px;">
@@ -1475,25 +1696,41 @@
             `).join('')}
           </select>
 
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 8px;">
-            <div>
-              <label style="display: block; font-size: 10px; margin-bottom: 2px;">Exit X:</label>
-              <input type="number" id="exit-x-${index}" value="${exit.exitX}" style="width: 100%; padding: 4px; font-size: 11px;">
+          <div style="border-top: 1px solid #333; padding-top: 8px; margin-bottom: 8px;">
+            <label style="display: block; font-size: 10px; margin-bottom: 4px; color: #00ff00;">Trigger Zone (where player enters):</label>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 4px;">
+              <div>
+                <label style="display: block; font-size: 9px; margin-bottom: 2px;">X:</label>
+                <input type="number" id="zone-x-${index}" value="${zone.x}" style="width: 100%; padding: 4px; font-size: 11px;">
+              </div>
+              <div>
+                <label style="display: block; font-size: 9px; margin-bottom: 2px;">Y:</label>
+                <input type="number" id="zone-y-${index}" value="${zone.y}" style="width: 100%; padding: 4px; font-size: 11px;">
+              </div>
             </div>
-            <div>
-              <label style="display: block; font-size: 10px; margin-bottom: 2px;">Exit Y:</label>
-              <input type="number" id="exit-y-${index}" value="${exit.exitY}" style="width: 100%; padding: 4px; font-size: 11px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+              <div>
+                <label style="display: block; font-size: 9px; margin-bottom: 2px;">Width:</label>
+                <input type="number" id="zone-w-${index}" value="${zone.width}" style="width: 100%; padding: 4px; font-size: 11px;">
+              </div>
+              <div>
+                <label style="display: block; font-size: 9px; margin-bottom: 2px;">Height:</label>
+                <input type="number" id="zone-h-${index}" value="${zone.height}" style="width: 100%; padding: 4px; font-size: 11px;">
+              </div>
             </div>
           </div>
 
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 8px;">
-            <div>
-              <label style="display: block; font-size: 10px; margin-bottom: 2px;">Entry X:</label>
-              <input type="number" id="entry-x-${index}" value="${exit.entryX}" style="width: 100%; padding: 4px; font-size: 11px;">
-            </div>
-            <div>
-              <label style="display: block; font-size: 10px; margin-bottom: 2px;">Entry Y:</label>
-              <input type="number" id="entry-y-${index}" value="${exit.entryY}" style="width: 100%; padding: 4px; font-size: 11px;">
+          <div style="border-top: 1px solid #333; padding-top: 8px; margin-bottom: 8px;">
+            <label style="display: block; font-size: 10px; margin-bottom: 4px; color: #00ffff;">Spawn Point (in target scene):</label>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+              <div>
+                <label style="display: block; font-size: 9px; margin-bottom: 2px;">X:</label>
+                <input type="number" id="spawn-x-${index}" value="${spawn.x}" style="width: 100%; padding: 4px; font-size: 11px;">
+              </div>
+              <div>
+                <label style="display: block; font-size: 9px; margin-bottom: 2px;">Y:</label>
+                <input type="number" id="spawn-y-${index}" value="${spawn.y}" style="width: 100%; padding: 4px; font-size: 11px;">
+              </div>
             </div>
           </div>
 
@@ -1514,15 +1751,24 @@
           renderPreview();
         });
 
-        ['exit-x', 'exit-y', 'entry-x', 'entry-y'].forEach(field => {
-          div.querySelector(`#${field}-${index}`).addEventListener('change', (e) => {
-            const value = parseInt(e.target.value) || 0;
-            if (field.startsWith('exit-x')) exit.exitX = value;
-            else if (field.startsWith('exit-y')) exit.exitY = value;
-            else if (field.startsWith('entry-x')) exit.entryX = value;
-            else if (field.startsWith('entry-y')) exit.entryY = value;
-            renderPreview();
-          });
+        // Zone inputs
+        ['zone-x', 'zone-y', 'zone-w', 'zone-h', 'spawn-x', 'spawn-y'].forEach(field => {
+          const input = div.querySelector(`#${field}-${index}`);
+          if (input) {
+            input.addEventListener('change', (e) => {
+              const value = parseInt(e.target.value) || 0;
+              if (!exit.triggerZone) exit.triggerZone = { x: 100, y: 100, width: 64, height: 64 };
+              if (!exit.spawnPoint) exit.spawnPoint = { x: 100, y: 100 };
+
+              if (field === 'zone-x') exit.triggerZone.x = value;
+              else if (field === 'zone-y') exit.triggerZone.y = value;
+              else if (field === 'zone-w') exit.triggerZone.width = value;
+              else if (field === 'zone-h') exit.triggerZone.height = value;
+              else if (field === 'spawn-x') exit.spawnPoint.x = value;
+              else if (field === 'spawn-y') exit.spawnPoint.y = value;
+              renderPreview();
+            });
+          }
         });
 
         listEl.appendChild(div);
@@ -1544,13 +1790,19 @@
         return;
       }
 
-      // Create new exit with default values
+      // Create new transition with default zone
       const newExit = {
         targetSceneId: otherScenes[0].sceneId,
-        exitX: 100,
-        exitY: 100,
-        entryX: 100,
-        entryY: 100
+        triggerZone: {
+          x: 100,
+          y: 100,
+          width: 64,
+          height: 64
+        },
+        spawnPoint: {
+          x: 100,
+          y: 100
+        }
       };
 
       selectedNode.exits.push(newExit);
@@ -1558,7 +1810,7 @@
 
       updatePreviewExitsList();
       renderPreview();
-      showNotification('Exit added! Click on scene to set positions', 'success');
+      showNotification('Transition added! Adjust zone and spawn point', 'success');
     };
 
     window.deleteExitFromPreview = (index) => {
@@ -1576,10 +1828,11 @@
     document.addEventListener('DOMContentLoaded', () => {
       const previewCanvasEl = document.getElementById('scene-preview-canvas');
       if (previewCanvasEl) {
-        previewCanvasEl.addEventListener('click', (e) => {
+        // Mouse down - start drawing zone or set spawn point
+        previewCanvasEl.addEventListener('mousedown', (e) => {
           if (!previewImage || selectedExitIndex === null) {
             if (selectedExitIndex === null && selectedNode.exits.length > 0) {
-              showNotification('Select an exit from the list to edit its position', 'info');
+              showNotification('Select a transition from the list to edit', 'info');
             }
             return;
           }
@@ -1587,22 +1840,77 @@
           const rect = previewCanvasEl.getBoundingClientRect();
           const x = Math.floor(e.clientX - rect.left);
           const y = Math.floor(e.clientY - rect.top);
-
-          const mode = document.getElementById('preview-mode').value;
           const exit = selectedNode.exits[selectedExitIndex];
 
-          if (mode === 'exit') {
-            exit.exitX = x;
-            exit.exitY = y;
-            showNotification(`Exit point set to (${x}, ${y})`, 'success', 1500);
+          if (e.shiftKey) {
+            // Shift+Click to set spawn point
+            if (!exit.spawnPoint) exit.spawnPoint = { x: 0, y: 0 };
+            exit.spawnPoint.x = x;
+            exit.spawnPoint.y = y;
+            updatePreviewExitsList();
+            renderPreview();
+            showNotification(`Spawn point set to (${x}, ${y})`, 'success', 1500);
           } else {
-            exit.entryX = x;
-            exit.entryY = y;
-            showNotification(`Entry point set to (${x}, ${y})`, 'success', 1500);
+            // Start drawing zone
+            isDrawingZone = true;
+            zoneStartX = x;
+            zoneStartY = y;
+            if (!exit.triggerZone) exit.triggerZone = { x: x, y: y, width: 0, height: 0 };
+            exit.triggerZone.x = x;
+            exit.triggerZone.y = y;
+            exit.triggerZone.width = 1;
+            exit.triggerZone.height = 1;
           }
+        });
 
-          updatePreviewExitsList();
-          renderPreview();
+        // Mouse move - update zone size while drawing
+        previewCanvasEl.addEventListener('mousemove', (e) => {
+          if (!isDrawingZone || selectedExitIndex === null) return;
+
+          const rect = previewCanvasEl.getBoundingClientRect();
+          const x = Math.floor(e.clientX - rect.left);
+          const y = Math.floor(e.clientY - rect.top);
+          const exit = selectedNode.exits[selectedExitIndex];
+
+          if (exit.triggerZone) {
+            const width = x - zoneStartX;
+            const height = y - zoneStartY;
+
+            // Allow drawing in any direction
+            if (width < 0) {
+              exit.triggerZone.x = x;
+              exit.triggerZone.width = Math.abs(width);
+            } else {
+              exit.triggerZone.x = zoneStartX;
+              exit.triggerZone.width = width;
+            }
+
+            if (height < 0) {
+              exit.triggerZone.y = y;
+              exit.triggerZone.height = Math.abs(height);
+            } else {
+              exit.triggerZone.y = zoneStartY;
+              exit.triggerZone.height = height;
+            }
+
+            renderPreview();
+          }
+        });
+
+        // Mouse up - finish drawing zone
+        previewCanvasEl.addEventListener('mouseup', (e) => {
+          if (isDrawingZone && selectedExitIndex !== null) {
+            const exit = selectedNode.exits[selectedExitIndex];
+            isDrawingZone = false;
+
+            // Ensure minimum size
+            if (exit.triggerZone.width < 10) exit.triggerZone.width = 32;
+            if (exit.triggerZone.height < 10) exit.triggerZone.height = 32;
+
+            updatePreviewExitsList();
+            renderPreview();
+            showNotification(`Trigger zone set: ${exit.triggerZone.width}×${exit.triggerZone.height}`, 'success', 1500);
+          }
         });
       }
     });

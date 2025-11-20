@@ -115,22 +115,46 @@ export default class DialogueBox {
 
         this.loadingTimer = null;
 
-        // Close button (sticky X in top-right)
+        // Close button (cyberpunk styled)
+        this.closeButtonBg = this.scene.add.rectangle(0, 0, 32, 32, 0x1a0000, 0.9);
+        this.closeButtonBg.setStrokeStyle(2, 0xff0000);
+        this.closeButtonBg.setDepth(1004);
+        this.closeButtonBg.setVisible(false);
+        this.closeButtonBg.setInteractive({ useHandCursor: true });
+
         this.closeButton = this.scene.add.text(0, 0, '✕', {
-            font: 'bold 24px monospace',
+            font: 'bold 20px monospace',
             fill: '#ff0000',
-            backgroundColor: '#330000',
-            padding: { x: 8, y: 4 }
+            stroke: '#000000',
+            strokeThickness: 2
         });
         this.closeButton.setOrigin(0.5);
         this.closeButton.setDepth(1005);
         this.closeButton.setVisible(false);
-        this.closeButton.setInteractive({ useHandCursor: true });
-        this.closeButton.on('pointerdown', () => {
+
+        // Click handlers for both background and text
+        const closeHandler = () => {
             this.hide();
             if (this.scene.conversationManager) {
                 this.scene.conversationManager.endConversation();
             }
+        };
+
+        this.closeButtonBg.on('pointerdown', closeHandler);
+        this.closeButton.setInteractive({ useHandCursor: true });
+        this.closeButton.on('pointerdown', closeHandler);
+
+        // Hover effects
+        this.closeButtonBg.on('pointerover', () => {
+            this.closeButtonBg.setFillStyle(0x330000);
+            this.closeButtonBg.setStrokeStyle(2, 0xff6666);
+            this.closeButton.setStyle({ fill: '#ff6666' });
+        });
+
+        this.closeButtonBg.on('pointerout', () => {
+            this.closeButtonBg.setFillStyle(0x1a0000);
+            this.closeButtonBg.setStrokeStyle(2, 0xff0000);
+            this.closeButton.setStyle({ fill: '#ff0000' });
         });
 
         // Store all elements for easy show/hide
@@ -143,6 +167,7 @@ export default class DialogueBox {
             this.scrollUpArrow,
             this.scrollDownArrow,
             this.closeButton,
+            this.closeButtonBg,
             this.loadingSpinner
         ];
     }
@@ -223,7 +248,11 @@ export default class DialogueBox {
         this.loadingSpinnerY = boxY + 75;
 
         // Position close button (X) in top-right corner
-        this.closeButton.setPosition(boxX + width - 15, boxY + 15);
+        const closeX = boxX + width - 20;
+        const closeY = boxY + 20;
+        this.closeButtonBg.setPosition(closeX, closeY);
+        this.closeButtonBg.setScrollFactor(1);
+        this.closeButton.setPosition(closeX, closeY);
         this.closeButton.setScrollFactor(1);
 
         // Update name and portrait

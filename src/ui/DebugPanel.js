@@ -18,9 +18,13 @@ export default class DebugPanel {
         const width = 280;
         const height = 200;
 
-        // Position in bottom-right area
-        const x = this.scene.cameras.main.width - width - 20;
-        const y = this.scene.cameras.main.height - height - 80;
+        // Position at center of screen
+        const screenWidth = this.scene.scale.width;
+        const screenHeight = this.scene.scale.height;
+        const x = (screenWidth - width) / 2;
+        const y = (screenHeight - height) / 2;
+
+        console.log('📋 Creating DebugPanel at CENTER:', x, y, 'Screen size:', screenWidth, 'x', screenHeight);
 
         // Background panel
         this.panel = this.scene.add.rectangle(x, y, width, height, 0x0a0a1a, 0.95);
@@ -180,12 +184,16 @@ export default class DebugPanel {
     }
 
     show() {
+        console.log('📋 DebugPanel.show() called');
         this.isVisible = true;
 
         this.panel.setVisible(true);
         this.title.setVisible(true);
         this.closeBtn.setVisible(true);
         this.infoText.setVisible(true);
+
+        console.log('📋 Panel position:', this.panel.x, this.panel.y, 'Size:', this.panel.width, this.panel.height);
+        console.log('📋 Panel depth:', this.panel.depth, 'Visible:', this.panel.visible);
 
         // Show checkboxes
         if (this.collisionCheckbox) {
@@ -202,9 +210,11 @@ export default class DebugPanel {
         }
 
         this.updateCheckboxes();
+        console.log('📋 DebugPanel should now be visible');
     }
 
     hide() {
+        console.log('📋 DebugPanel.hide() called');
         this.isVisible = false;
 
         this.panel.setVisible(false);
@@ -231,6 +241,7 @@ export default class DebugPanel {
     }
 
     toggle() {
+        console.log('📋 DebugPanel.toggle() called, current isVisible:', this.isVisible);
         if (this.isVisible) {
             this.hide();
         } else {

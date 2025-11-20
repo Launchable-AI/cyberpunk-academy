@@ -96,11 +96,15 @@ export default class SceneLoader {
 
             console.log(`✓ Last scene loaded: ${lastScene.name}`);
 
-            // Spawn characters if any
-            this.spawnCharacters();
+            // Spawn characters if any (wait for them to load)
+            await this.spawnCharacters();
 
             // Load terminals if any
             this.loadTerminals();
+
+            if (this.scene.loadingScreen) {
+                this.scene.loadingScreen.updateStatus('Scene ready!');
+            }
 
             // Return spawn point for player positioning
             const spawnPoint = testSceneData.spawnPoint || { x: 320, y: 240 };
@@ -127,6 +131,10 @@ export default class SceneLoader {
             this.sceneData = JSON.parse(testSceneStr);
             console.log('✓ Loading test scene:', this.sceneData.scene.prompt);
 
+            if (this.scene.loadingScreen) {
+                this.scene.loadingScreen.updateStatus('Loading scene image...');
+            }
+
             // Load scene image
             const imageKey = 'test-scene-bg';
             this.scene.load.image(imageKey, this.sceneData.scene.url);
@@ -134,6 +142,9 @@ export default class SceneLoader {
             // Load mask if using pixel-based collision
             if (this.sceneData.useMaskCollision && this.sceneData.maskUrl) {
                 console.log('✓ Loading walkability mask...');
+                if (this.scene.loadingScreen) {
+                    this.scene.loadingScreen.updateStatus('Loading walkability mask...');
+                }
                 this.scene.load.image('test-scene-mask', this.sceneData.maskUrl);
             }
 
@@ -143,10 +154,18 @@ export default class SceneLoader {
                 this.scene.load.start();
             });
 
+            if (this.scene.loadingScreen) {
+                this.scene.loadingScreen.updateStatus('Rendering scene...');
+            }
+
             // Display scene as background
             const bg = this.scene.add.image(0, 0, imageKey);
             bg.setOrigin(0, 0);
             bg.setDepth(-1);
+
+            if (this.scene.loadingScreen) {
+                this.scene.loadingScreen.updateStatus('Generating collision map...');
+            }
 
             // Create collision from mask (pixel-perfect) or grid (legacy)
             if (this.sceneData.useMaskCollision && this.sceneData.maskUrl) {
@@ -162,11 +181,15 @@ export default class SceneLoader {
 
             console.log(`✓ Test scene loaded`);
 
-            // Spawn characters if any
-            this.spawnCharacters();
+            // Spawn characters if any (wait for them to load)
+            await this.spawnCharacters();
 
             // Load terminals if any
             this.loadTerminals();
+
+            if (this.scene.loadingScreen) {
+                this.scene.loadingScreen.updateStatus('Scene ready!');
+            }
 
             // Return spawn point for player positioning
             const spawnPoint = this.sceneData.spawnPoint || { x: 320, y: 240 };
@@ -239,16 +262,20 @@ export default class SceneLoader {
 
             console.log(`✓ Story scene loaded: ${sceneData.name}`);
 
-            // Spawn characters from story NPCs (if in story mode) or scene data
-            this.spawnCharacters();
+            // Spawn characters from story NPCs (if in story mode) or scene data (wait for them to load)
+            await this.spawnCharacters();
 
-            // Spawn story NPCs in this scene
+            // Spawn story NPCs in this scene (wait for them to load)
             if (this.storyManager?.currentStory) {
-                this.spawnStoryNPCs(sceneData.id);
+                await this.spawnStoryNPCs(sceneData.id);
             }
 
             // Spawn exit markers
             this.spawnExits();
+
+            if (this.scene.loadingScreen) {
+                this.scene.loadingScreen.updateStatus('Scene ready!');
+            }
 
             return { success: true, spawnPoint: sceneData.spawnPoint };
 
@@ -259,45 +286,76 @@ export default class SceneLoader {
     }
 
     /**
-     * Spawn exit markers for scene transitions
+     * Spawn transition zones for automatic scene transitions
      */
     spawnExits() {
         if (!this.sceneData?.exits) return;
 
-        this.sceneData.exits.forEach(exit => {
-            // Create visual exit marker
-            const marker = this.scene.add.circle(exit.x, exit.y, 30, 0x00ffff, 0.3);
-            marker.setStrokeStyle(3, 0x00ffff);
-            marker.setDepth(5);
+        this.sceneData.exits.forEach((exit, index) => {
+            // Support both old point-based and new zone-based format
+            let zone, targetSceneId, spawnPoint;
+
+            if (exit.triggerZone) {
+                // New zone-based format (from world builder)
+                zone = exit.triggerZone;
+                targetSceneId = exit.targetSceneId;
+                spawnPoint = exit.spawnPoint || { x: 100, y: 100 };
+            } else if (exit.x !== undefined) {
+                // Old point-based format (from scene generator)
+                zone = { x: exit.x - 32, y: exit.y - 32, width: 64, height: 64 };
+                targetSceneId = exit.targetScene;
+                spawnPoint = { x: exit.x, y: exit.y };
+            } else {
+                console.warn('Invalid exit format:', exit);
+                return;
+            }
+
+            // Create invisible physics zone for overlap detection
+            const zoneSprite = this.scene.add.zone(
+                zone.x + zone.width / 2,
+                zone.y + zone.height / 2,
+                zone.width,
+                zone.height
+            );
+            this.scene.physics.add.existing(zoneSprite);
+            zoneSprite.body.setAllowGravity(false);
+            zoneSprite.body.moves = false;
+
+            // Store transition data
+            zoneSprite.transitionData = {
+                targetSceneId: targetSceneId,
+                spawnPoint: spawnPoint
+            };
+
+            // Create subtle visual indicator
+            const debugGraphics = this.scene.add.graphics();
+            debugGraphics.lineStyle(2, 0x00ffff, 0.4);
+            debugGraphics.fillStyle(0x00ffff, 0.15);
+            debugGraphics.fillRect(zone.x, zone.y, zone.width, zone.height);
+            debugGraphics.strokeRect(zone.x, zone.y, zone.width, zone.height);
+            debugGraphics.setDepth(5);
 
             // Add label
-            const label = this.scene.add.text(exit.x, exit.y - 50, exit.label || 'EXIT', {
-                font: 'bold 14px monospace',
-                fill: '#00ffff',
-                stroke: '#000000',
-                strokeThickness: 3,
-                align: 'center'
-            });
+            const label = this.scene.add.text(
+                zone.x + zone.width / 2,
+                zone.y - 10,
+                '→',
+                {
+                    font: 'bold 16px monospace',
+                    fill: '#00ffff',
+                    stroke: '#000000',
+                    strokeThickness: 3,
+                    align: 'center'
+                }
+            );
             label.setOrigin(0.5);
             label.setDepth(6);
 
-            // Make interactive
-            marker.setInteractive({ useHandCursor: true });
-            marker.on('pointerdown', () => {
-                this.handleExitInteraction(exit);
-            });
+            // Store zone for collision detection
+            if (!this.scene.transitionZones) this.scene.transitionZones = [];
+            this.scene.transitionZones.push(zoneSprite);
 
-            // Pulse animation
-            this.scene.tweens.add({
-                targets: marker,
-                alpha: 0.6,
-                scale: 1.1,
-                duration: 1000,
-                yoyo: true,
-                repeat: -1
-            });
-
-            console.log(`  ✓ Exit marker: ${exit.label} → ${exit.targetScene}`);
+            console.log(`  ✓ Transition zone ${index + 1}: ${zone.width}×${zone.height} → Scene ${targetSceneId}`);
         });
     }
 
@@ -342,7 +400,8 @@ export default class SceneLoader {
         const imageData = tempCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
 
         // Direct grid sampling - no intermediate transforms!
-        const cellSize = 4;  // 4×4 pixel cells for good balance
+        // CRITICAL: Increased from 4 to 16 to reduce memory usage (16x fewer collision bodies!)
+        const cellSize = 16;  // 16×16 pixel cells - balances performance and collision accuracy
         const blockThreshold = 0.6; // Require 60% black pixels to block a cell
         const gridWidth = Math.ceil(maskCanvas.width / cellSize);
         const gridHeight = Math.ceil(maskCanvas.height / cellSize);
@@ -581,6 +640,10 @@ export default class SceneLoader {
         const characters = this.sceneData.characters;
         console.log(`🎭 Spawning ${characters.length} characters from scene...`);
 
+        if (this.scene.loadingScreen) {
+            this.scene.loadingScreen.updateStatus(`Spawning ${characters.length} character${characters.length > 1 ? 's' : ''}...`);
+        }
+
         for (const charData of characters) {
             try {
                 const frameCount = charData.frameCount || 8;
@@ -723,6 +786,10 @@ export default class SceneLoader {
         }
 
         console.log(`🎭 Spawning ${npcsInThisScene.length} story NPCs...`);
+
+        if (this.scene.loadingScreen) {
+            this.scene.loadingScreen.updateStatus(`Spawning ${npcsInThisScene.length} story NPC${npcsInThisScene.length > 1 ? 's' : ''}...`);
+        }
 
         for (const npcData of npcsInThisScene) {
             try {

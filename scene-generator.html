@@ -257,7 +257,7 @@
         <button onclick="saveToLibrary()" id="save-scene-btn" style="width: auto; padding: 10px 20px; background: #00ffff; color: #000;">
           💾 Save Scene
         </button>
-        <button onclick="window.location.href='build.html'" style="width: auto; padding: 10px 20px;">← Back to Builder</button>
+        <button onclick="if(window.parent !== window) { window.parent.showWelcome(); } else { window.location.href='build.html'; }" style="width: auto; padding: 10px 20px;">← Back to Builder</button>
       </div>
     </div>
 
@@ -432,6 +432,9 @@
       <button onclick="placeTerminal()" class="secondary">💻 Place Terminal</button>
       <div id="terminal-list" style="margin: 10px 0; font-size: 11px;"></div>
 
+      <h3>Scene Exits</h3>
+      <button onclick="placeExit()" class="secondary" style="width: 100%;">🚪 Place Exit</button>
+      <div id="exit-list" style="margin: 10px 0; font-size: 11px; min-height: 20px;"></div>
 
       <div style="margin-top: 25px; padding-top: 20px; border-top: 2px solid #333;">
         <h3 style="color: #00ff00;">Test Scene</h3>
@@ -484,6 +487,13 @@
     let selectedCharacterForPlacement = null;
     let terminals = []; // {id, name, x, y} - terminals placed in scene
     let placingTerminal = false;
+    let exits = []; // {x1, y1, x2, y2, label, targetScene} - scene exit zones (rectangles)
+    let placingExit = false;
+    let pendingExitLabel = null;
+    let exitRectStart = null;
+    let exitRectEnd = null;
+    let selectedExit = null; // For editing
+    let draggingExit = false; // Track if dragging an exit zone
     let cursorPos = null; // {x, y} for brush preview
     let characterFrames = {}; // Store loaded frame images by character ID
     let hasUnsavedChanges = false; // Track if scene has been modified since last save
@@ -970,6 +980,92 @@
         gridCtx.fillText(term.name, term.x, term.y - 22);
       });
 
+      // Draw exit zones
+      exits.forEach((exit, index) => {
+        const x1 = Math.min(exit.x1, exit.x2);
+        const x2 = Math.max(exit.x1, exit.x2);
+        const y1 = Math.min(exit.y1, exit.y2);
+        const y2 = Math.max(exit.y1, exit.y2);
+        const width = x2 - x1;
+        const height = y2 - y1;
+        const centerX = (x1 + x2) / 2;
+        const centerY = (y1 + y2) / 2;
+
+        const isSelected = selectedExit === index;
+
+        // Fill with semi-transparent cyan overlay
+        gridCtx.fillStyle = 'rgba(0, 255, 255, 0.2)';
+        gridCtx.fillRect(x1, y1, width, height);
+
+        // Draw border - green if selected, cyan otherwise
+        gridCtx.strokeStyle = isSelected ? '#00ff00' : '#00ffff';
+        gridCtx.lineWidth = isSelected ? 4 : 2;
+        gridCtx.setLineDash(isSelected ? [] : [8, 4]);
+        gridCtx.strokeRect(x1, y1, width, height);
+        gridCtx.setLineDash([]);
+
+        // Draw door icon
+        gridCtx.fillStyle = '#000000';
+        gridCtx.font = 'bold 24px monospace';
+        gridCtx.textAlign = 'center';
+        gridCtx.textBaseline = 'middle';
+        gridCtx.fillText('🚪', centerX, centerY - 8);
+
+        // Draw label below icon
+        gridCtx.fillStyle = '#ffffff';
+        gridCtx.strokeStyle = '#000000';
+        gridCtx.lineWidth = 3;
+        gridCtx.font = 'bold 12px monospace';
+        gridCtx.textAlign = 'center';
+        gridCtx.textBaseline = 'top';
+        gridCtx.strokeText(exit.label, centerX, centerY + 12);
+        gridCtx.fillText(exit.label, centerX, centerY + 12);
+
+        // Draw dimensions at bottom
+        gridCtx.font = 'bold 10px monospace';
+        gridCtx.fillStyle = '#00ffff';
+        gridCtx.strokeStyle = '#000000';
+        gridCtx.lineWidth = 2;
+        const dimText = `${width}×${height}`;
+        gridCtx.strokeText(dimText, centerX, y2 - 5);
+        gridCtx.fillText(dimText, centerX, y2 - 5);
+      });
+
+      // Draw exit zone preview while placing
+      if (placingExit && exitRectStart && exitRectEnd) {
+        const x1 = Math.min(exitRectStart.x, exitRectEnd.x);
+        const y1 = Math.min(exitRectStart.y, exitRectEnd.y);
+        const x2 = Math.max(exitRectStart.x, exitRectEnd.x);
+        const y2 = Math.max(exitRectStart.y, exitRectEnd.y);
+        const width = x2 - x1;
+        const height = y2 - y1;
+        const centerX = (x1 + x2) / 2;
+        const centerY = (y1 + y2) / 2;
+        const isTooSmall = width < 20 || height < 20;
+
+        // Fill with semi-transparent overlay
+        gridCtx.fillStyle = isTooSmall ? 'rgba(255, 0, 0, 0.2)' : 'rgba(0, 255, 255, 0.2)';
+        gridCtx.fillRect(x1, y1, width, height);
+
+        // Draw border - red if too small, cyan if valid
+        gridCtx.strokeStyle = isTooSmall ? '#ff0000' : '#00ffff';
+        gridCtx.lineWidth = 3;
+        gridCtx.setLineDash([8, 4]);
+        gridCtx.strokeRect(x1, y1, width, height);
+        gridCtx.setLineDash([]);
+
+        // Draw preview label
+        gridCtx.fillStyle = '#ffffff';
+        gridCtx.strokeStyle = '#000000';
+        gridCtx.lineWidth = 3;
+        gridCtx.font = 'bold 12px monospace';
+        gridCtx.textAlign = 'center';
+        gridCtx.textBaseline = 'middle';
+        const labelText = isTooSmall ? `Too small! ${width}×${height}` : `${pendingExitLabel} (${width}×${height})`;
+        gridCtx.strokeText(labelText, centerX, centerY);
+        gridCtx.fillText(labelText, centerX, centerY);
+      }
+
       // Draw brush preview cursor
       if (cursorPos && paintTool === 'brush' && maskEditMode !== 'view' && maskImageData) {
         const radius = Math.floor(parseInt(document.getElementById('brush-size').value) / 2);
@@ -1275,6 +1371,24 @@
       console.log('✓ Terminals auto-saved to library scene');
     }
 
+    // Auto-save exits to library scene
+    function autoSaveExits() {
+      markSceneChanged();
+
+      if (!currentSceneId) return;
+
+      const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+      const sceneIndex = scenes.findIndex(s => s.id === currentSceneId);
+
+      if (sceneIndex === -1) return;
+
+      scenes[sceneIndex].data.exits = exits;
+      scenes[sceneIndex].updatedAt = new Date().toISOString();
+
+      localStorage.setItem('hacker-academy-scenes', JSON.stringify(scenes));
+      console.log('✓ Exits auto-saved to library scene');
+    }
+
     // Update terminal list display
     function updateTerminalList() {
       const listEl = document.getElementById('terminal-list');
@@ -1307,6 +1421,67 @@
             terminals.splice(index, 1);
             updateTerminalList();
             autoSaveTerminals();
+            renderScene();
+          }
+        };
+        listEl.appendChild(item);
+      });
+    }
+
+    // ====================
+    // EXIT PLACEMENT
+    // ====================
+
+    window.placeExit = function() {
+      if (!sceneImage) {
+        showNotification('Load a scene first', 'warning');
+        return;
+      }
+
+      showPromptDialog('🚪 Place Exit', 'Enter exit label (e.g., "Downtown", "Alley"):', (label) => {
+        if (label && label.trim()) {
+          placingExit = true;
+          pendingExitLabel = label.trim();
+          showNotification(`Click on scene to place "${label}" exit`, 'info', 3000);
+        }
+      });
+    };
+
+    function updateExitList() {
+      const listEl = document.getElementById('exit-list');
+      if (!listEl) return;
+
+      listEl.innerHTML = '';
+
+      if (exits.length === 0) {
+        listEl.innerHTML = '<div style="color: #666;">No exits placed</div>';
+        return;
+      }
+
+      exits.forEach((exit, index) => {
+        const x1 = Math.min(exit.x1, exit.x2);
+        const x2 = Math.max(exit.x1, exit.x2);
+        const y1 = Math.min(exit.y1, exit.y2);
+        const y2 = Math.max(exit.y1, exit.y2);
+        const width = x2 - x1;
+        const height = y2 - y1;
+
+        const item = document.createElement('div');
+        item.style.cssText = 'padding: 5px; margin-bottom: 5px; background: #001a33; border: 1px solid #00ffff; cursor: pointer; font-size: 11px;';
+        item.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span>🚪 ${exit.label}</span>
+            <span style="font-size: 10px; color: #888;">${width}×${height}</span>
+          </div>
+          <div style="font-size: 9px; color: #666; margin-top: 2px;">
+            Position: (${x1}, ${y1}) to (${x2}, ${y2})
+          </div>
+        `;
+        item.onclick = () => {
+          if (confirm(`Remove ${exit.label}?`)) {
+            exits.splice(index, 1);
+            updateExitList();
+            autoSaveExits();
             renderScene();
           }
         };
@@ -1376,6 +1551,31 @@
       }
     }
 
+    // ====================
+    // EXIT ZONE HELPER FUNCTIONS
+    // ====================
+
+    // Helper: Check if point is inside exit zone rectangle
+    function isInsideExitZone(x, y, exitIndex) {
+      const exit = exits[exitIndex];
+      if (!exit) return false;
+      const x1 = Math.min(exit.x1, exit.x2);
+      const x2 = Math.max(exit.x1, exit.x2);
+      const y1 = Math.min(exit.y1, exit.y2);
+      const y2 = Math.max(exit.y1, exit.y2);
+      return x >= x1 && x <= x2 && y >= y1 && y <= y2;
+    }
+
+    // Helper: Find which exit zone contains the point (returns index or -1)
+    function getExitAtPoint(x, y) {
+      for (let i = exits.length - 1; i >= 0; i--) {
+        if (isInsideExitZone(x, y, i)) {
+          return i;
+        }
+      }
+      return -1;
+    }
+
     // Mouse handlers for painting on mask
     gridOverlay.addEventListener('mousedown', (e) => {
       const rect = gridOverlay.getBoundingClientRect();
@@ -1408,6 +1608,25 @@
 
         rectStart = { x, y };
         rectEnd = null;
+        renderScene();
+        return;
+      }
+
+      // Exit placement mode - start drawing exit rectangle
+      if (placingExit && pendingExitLabel) {
+        exitRectStart = { x, y };
+        exitRectEnd = null;
+        renderScene();
+        return;
+      }
+
+      // Check if clicking on an existing exit zone to drag it
+      const exitIndex = getExitAtPoint(x, y);
+      if (exitIndex !== -1 && !placingExit && !settingSpawn && !placingCharacter && !placingTerminal) {
+        selectedExit = exitIndex;
+        draggingExit = true;
+        dragStartPos = { x, y };
+        dragStartRect = { ...exits[exitIndex] };
         renderScene();
         return;
       }
@@ -1549,6 +1768,44 @@
         return;
       }
 
+      // Dragging exit zone
+      if (draggingExit && dragStartPos && dragStartRect && selectedExit !== null) {
+        const dx = cursorPos.x - dragStartPos.x;
+        const dy = cursorPos.y - dragStartPos.y;
+
+        exits[selectedExit] = {
+          ...exits[selectedExit],
+          x1: dragStartRect.x1 + dx,
+          y1: dragStartRect.y1 + dy,
+          x2: dragStartRect.x2 + dx,
+          y2: dragStartRect.y2 + dy
+        };
+
+        gridOverlay.style.cursor = 'move';
+        renderScene();
+        return;
+      }
+
+      // Update exit rectangle while placing
+      if (placingExit && exitRectStart) {
+        exitRectEnd = {
+          x: Math.max(0, Math.min(cursorPos.x, gridOverlay.width - 1)),
+          y: Math.max(0, Math.min(cursorPos.y, gridOverlay.height - 1))
+        };
+        renderScene();
+        return;
+      }
+
+      // Update cursor style when hovering over exit zones
+      if (!placingExit && !settingSpawn && !placingCharacter && !placingTerminal && !inpaintingMode) {
+        const hoverExit = getExitAtPoint(cursorPos.x, cursorPos.y);
+        if (hoverExit !== -1) {
+          gridOverlay.style.cursor = 'move';
+        } else {
+          gridOverlay.style.cursor = 'default';
+        }
+      }
+
       // Update cursor style based on handle hover
       if (inpaintingMode && inpaintRect && !rectStart) {
         const handle = getResizeHandle(cursorPos.x, cursorPos.y);
@@ -1627,6 +1884,65 @@
             ? `⚠️ Too small: ${width}×${height} - need 20×20 minimum`
             : `✓ Region ${width}×${height} - ready to inpaint!`;
         renderScene();
+        return;
+      }
+
+      // Finish dragging exit zone
+      if (draggingExit) {
+        draggingExit = false;
+        dragStartPos = null;
+        dragStartRect = null;
+        selectedExit = null;
+        updateExitList();
+        autoSaveExits();
+        renderScene();
+        return;
+      }
+
+      // Finalize exit zone placement
+      if (placingExit && exitRectStart && pendingExitLabel) {
+        const rect = gridOverlay.getBoundingClientRect();
+        exitRectEnd = {
+          x: Math.max(0, Math.min(Math.floor(e.clientX - rect.left), gridOverlay.width - 1)),
+          y: Math.max(0, Math.min(Math.floor(e.clientY - rect.top), gridOverlay.height - 1))
+        };
+
+        // Normalize coordinates
+        const x1 = Math.min(exitRectStart.x, exitRectEnd.x);
+        const y1 = Math.min(exitRectStart.y, exitRectEnd.y);
+        const x2 = Math.max(exitRectStart.x, exitRectEnd.x);
+        const y2 = Math.max(exitRectStart.y, exitRectEnd.y);
+
+        const width = x2 - x1;
+        const height = y2 - y1;
+
+        // Validate minimum size
+        if (width < 20 || height < 20) {
+          showNotification('Exit zone too small - minimum 20x20 pixels', 'warning', 3000);
+          exitRectStart = null;
+          exitRectEnd = null;
+          placingExit = false;
+          pendingExitLabel = null;
+          renderScene();
+          return;
+        }
+
+        // Create the exit zone
+        exits.push({
+          x1, y1, x2, y2,
+          label: pendingExitLabel,
+          targetScene: null
+        });
+
+        exitRectStart = null;
+        exitRectEnd = null;
+        placingExit = false;
+        pendingExitLabel = null;
+
+        updateExitList();
+        autoSaveExits();
+        renderScene();
+        showNotification(`Exit "${exits[exits.length - 1].label}" placed (${width}×${height})`, 'success', 2000);
         return;
       }
 
@@ -2064,11 +2380,18 @@
         x: term.x,
         y: term.y
       }));
+      scenes[sceneIndex].data.exits = exits.map(exit => ({
+        x1: exit.x1,
+        y1: exit.y1,
+        x2: exit.x2,
+        y2: exit.y2,
+        label: exit.label,
+        targetScene: exit.targetScene
+      }));
       scenes[sceneIndex].updatedAt = new Date().toISOString();
 
       localStorage.setItem('hacker-academy-scenes', JSON.stringify(scenes));
-      hasUnsavedChanges = false;
-      updateSaveIndicator();
+      clearUnsavedChanges();
 
       showNotification(`✓ "${scenes[sceneIndex].name}" saved!`, 'success', 3000);
       console.log('Scene updated:', scenes[sceneIndex].name);
@@ -2122,6 +2445,14 @@
             name: term.name,
             x: term.x,
             y: term.y
+          })),
+          exits: exits.map(exit => ({
+            x1: exit.x1,
+            y1: exit.y1,
+            x2: exit.x2,
+            y2: exit.y2,
+            label: exit.label,
+            targetScene: exit.targetScene
           })),
           // Legacy data (optional)
           walkability: walkabilityGrid,
@@ -2303,6 +2634,11 @@
         // Restore terminals
         terminals = scene.data.terminals || [];
         console.log(`✓ Restored ${terminals.length} terminals from scene`);
+
+        // Restore exits
+        exits = scene.data.exits || [];
+        console.log(`✓ Restored ${exits.length} exits from scene`);
+        updateExitList();
 
         sceneCanvas.width = img.width;
         sceneCanvas.height = img.height;

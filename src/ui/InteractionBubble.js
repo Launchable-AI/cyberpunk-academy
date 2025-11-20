@@ -115,37 +115,52 @@ export default class InteractionBubble {
     drawBubble(x, y, actionLabel) {
         this.bubble.clear();
 
-        // Measure text to size bubble
-        const width = 80;
-        const height = 35;
+        // Bigger bubble with more padding
+        const width = 95;
+        const height = 42;
         const bubbleX = x - width / 2;
         const bubbleY = y - height / 2;
 
-        // Draw speech bubble
-        this.bubble.fillStyle(0x000000, 0.9);
-        this.bubble.lineStyle(2, 0x00ffff, 1);
+        // Outer glow layers (cyberpunk effect)
+        this.bubble.lineStyle(6, 0x00ffff, 0.15);
+        this.bubble.strokeRoundedRect(bubbleX - 4, bubbleY - 4, width + 8, height + 8, 10);
 
-        // Rounded rectangle
+        this.bubble.lineStyle(3, 0x00ffff, 0.25);
+        this.bubble.strokeRoundedRect(bubbleX - 2, bubbleY - 2, width + 4, height + 4, 9);
+
+        // Main bubble background with gradient-like effect
+        this.bubble.fillStyle(0x0a0a1a, 0.95);
+        this.bubble.lineStyle(2, 0x00ffff, 1);
         this.bubble.fillRoundedRect(bubbleX, bubbleY, width, height, 8);
         this.bubble.strokeRoundedRect(bubbleX, bubbleY, width, height, 8);
 
-        // Tail (pointing down to character)
-        this.bubble.fillStyle(0x000000, 0.9);
+        // Inner accent border
+        this.bubble.lineStyle(1, 0xff00ff, 0.6);
+        this.bubble.strokeRoundedRect(bubbleX + 3, bubbleY + 3, width - 6, height - 6, 6);
+
+        // Tail (pointing down to character) with glow
+        this.bubble.fillStyle(0x0a0a1a, 0.95);
         this.bubble.lineStyle(2, 0x00ffff, 1);
         this.bubble.fillTriangle(
-            x - 6, bubbleY + height,
-            x + 6, bubbleY + height,
-            x, bubbleY + height + 10
+            x - 8, bubbleY + height,
+            x + 8, bubbleY + height,
+            x, bubbleY + height + 12
         );
         this.bubble.strokeTriangle(
-            x - 6, bubbleY + height,
-            x + 6, bubbleY + height,
-            x, bubbleY + height + 10
+            x - 8, bubbleY + height,
+            x + 8, bubbleY + height,
+            x, bubbleY + height + 12
         );
 
-        // Glow effect
-        this.bubble.lineStyle(4, 0x00ffff, 0.3);
-        this.bubble.strokeRoundedRect(bubbleX - 2, bubbleY - 2, width + 4, height + 4, 10);
+        // Add corner accents (cyberpunk style)
+        this.bubble.lineStyle(2, 0x00ff00, 0.8);
+        const cornerSize = 8;
+        // Top-left corner
+        this.bubble.lineBetween(bubbleX, bubbleY + 10, bubbleX, bubbleY);
+        this.bubble.lineBetween(bubbleX, bubbleY, bubbleX + 10, bubbleY);
+        // Top-right corner
+        this.bubble.lineBetween(bubbleX + width, bubbleY + 10, bubbleX + width, bubbleY);
+        this.bubble.lineBetween(bubbleX + width, bubbleY, bubbleX + width - 10, bubbleY);
     }
 
     update() {

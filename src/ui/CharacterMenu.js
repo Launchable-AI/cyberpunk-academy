@@ -7,7 +7,7 @@ export default class CharacterMenu {
         this.scene = scene;
         this.questManager = questManager;
         this.isVisible = false;
-        this.currentTab = 'quests'; // 'quests', 'skills', 'inventory'
+        this.currentTab = 'chats'; // 'chats', 'skills', 'inventory'
 
         // Player stats (placeholder for now)
         this.playerStats = {
@@ -39,8 +39,9 @@ export default class CharacterMenu {
     }
 
     create() {
-        const width = this.scene.cameras.main.width;
-        const height = this.scene.cameras.main.height;
+        // Use screen dimensions, not camera world dimensions
+        const width = this.scene.scale.width;
+        const height = this.scene.scale.height;
 
         // Dark overlay background
         this.elements.overlay = this.scene.add.rectangle(
@@ -68,9 +69,9 @@ export default class CharacterMenu {
         this.elements.scanlines.setDepth(6001);
         this.elements.scanlines.setVisible(false);
 
-        // Main panel (centered)
-        const panelWidth = Math.min(900, width - 100);
-        const panelHeight = Math.min(600, height - 100);
+        // Main panel (centered) - fixed reasonable size
+        const panelWidth = 700;  // Fixed width
+        const panelHeight = 500; // Fixed height
         const panelX = width / 2 - panelWidth / 2;
         const panelY = height / 2 - panelHeight / 2;
 
@@ -200,7 +201,7 @@ export default class CharacterMenu {
 
     createTabButtons(x, y, width) {
         const tabs = [
-            { id: 'quests', label: '📜 QUESTS', icon: '📜' },
+            { id: 'chats', label: '💬 CHATS', icon: '💬' },
             { id: 'skills', label: '⚡ SKILLS', icon: '⚡' },
             { id: 'inventory', label: '🎒 INVENTORY', icon: '🎒' }
         ];
@@ -265,10 +266,10 @@ export default class CharacterMenu {
         this.elements.contentBg.setVisible(false);
 
         // Content containers (will be populated based on tab)
-        this.elements.questContent = this.scene.add.container(x + 40, y + 20);
-        this.elements.questContent.setScrollFactor(0);
-        this.elements.questContent.setDepth(6003);
-        this.elements.questContent.setVisible(false);
+        this.elements.chatContent = this.scene.add.container(x + 40, y + 20);
+        this.elements.chatContent.setScrollFactor(0);
+        this.elements.chatContent.setDepth(6003);
+        this.elements.chatContent.setVisible(false);
 
         this.elements.skillsContent = this.scene.add.container(x + 40, y + 20);
         this.elements.skillsContent.setScrollFactor(0);
@@ -299,7 +300,7 @@ export default class CharacterMenu {
         });
 
         // Show/hide content
-        this.elements.questContent.setVisible(tabId === 'quests');
+        this.elements.chatContent.setVisible(tabId === 'chats');
         this.elements.skillsContent.setVisible(tabId === 'skills');
         this.elements.inventoryContent.setVisible(tabId === 'inventory');
 
@@ -311,8 +312,8 @@ export default class CharacterMenu {
 
     refreshContent() {
         switch (this.currentTab) {
-            case 'quests':
-                this.renderQuestLog();
+            case 'chats':
+                this.renderChatLog();
                 break;
             case 'skills':
                 this.renderSkillTree();
@@ -323,55 +324,107 @@ export default class CharacterMenu {
         }
     }
 
-    renderQuestLog() {
+    renderChatLog() {
         // Clear existing content
-        this.elements.questContent.removeAll(true);
+        this.elements.chatContent.removeAll(true);
 
-        const quests = this.questManager?.activeQuests || [];
-
-        if (quests.length === 0) {
-            const noQuests = this.scene.add.text(0, 0, 'No active quests', {
+        // Get conversation manager from scene
+        const conversationManager = this.scene.conversationManager;
+        if (!conversationManager || !conversationManager.conversationHistory) {
+            const noChats = this.scene.add.text(0, 0, 'No conversations yet', {
                 font: '16px monospace',
                 fill: '#888888'
             });
-            this.elements.questContent.add(noQuests);
+            this.elements.chatContent.add(noChats);
             return;
         }
 
+        // Get all NPCs that have conversation history
+        const npcs = ['zara-hacker', 'marcus-corporate', 'kai-vendor', 'echo-netrunner'];
         let yOffset = 0;
-        quests.forEach((quest, index) => {
-            // Quest title
-            const title = this.scene.add.text(0, yOffset, `> ${quest.title}`, {
-                font: 'bold 16px monospace',
-                fill: '#00ff00'
-            });
-            this.elements.questContent.add(title);
-            yOffset += 25;
 
-            // Quest description
-            const desc = this.scene.add.text(10, yOffset, quest.description, {
-                font: '12px monospace',
-                fill: '#ffffff',
-                wordWrap: { width: 800 }
-            });
-            this.elements.questContent.add(desc);
-            yOffset += 40;
+        npcs.forEach(npcType => {
+            const history = conversationManager.conversationHistory.getHistory(npcType);
+            if (!history || history.length === 0) return;
 
-            // Objectives
-            if (quest.objectives) {
-                quest.objectives.forEach(obj => {
-                    const checkbox = obj.completed ? '☑' : '☐';
-                    const objText = this.scene.add.text(20, yOffset, `${checkbox} ${obj.text}`, {
-                        font: '12px monospace',
-                        fill: obj.completed ? '#00ff00' : '#888888'
-                    });
-                    this.elements.questContent.add(objText);
-                    yOffset += 20;
+            const characterData = this.questManager?.getCharacter(npcType);
+            const npcName = characterData?.name || npcType;
+
+            // NPC Header with portrait placeholder
+            const headerBg = this.scene.add.rectangle(0, yOffset, 600, 40, 0x1a1a2e);
+            headerBg.setOrigin(0, 0);
+            headerBg.setStrokeStyle(2, 0x00ffff);
+            this.elements.chatContent.add(headerBg);
+
+            // Portrait placeholder (emoji for now)
+            const portrait = this.scene.add.text(10, yOffset + 20, '👤', {
+                font: '24px monospace'
+            });
+            portrait.setOrigin(0, 0.5);
+            this.elements.chatContent.add(portrait);
+
+            // NPC Name
+            const nameText = this.scene.add.text(45, yOffset + 10, npcName, {
+                font: 'bold 14px monospace',
+                fill: '#00ffff'
+            });
+            this.elements.chatContent.add(nameText);
+
+            // Conversation count
+            const countText = this.scene.add.text(45, yOffset + 26, `${history.length} exchanges`, {
+                font: '10px monospace',
+                fill: '#888888'
+            });
+            this.elements.chatContent.add(countText);
+
+            yOffset += 50;
+
+            // Show last 3 conversation turns
+            const recentHistory = history.slice(-3);
+            recentHistory.forEach((turn, index) => {
+                // Player message
+                const playerLabel = this.scene.add.text(10, yOffset, 'YOU:', {
+                    font: 'bold 11px monospace',
+                    fill: '#00ff00'
                 });
-            }
+                this.elements.chatContent.add(playerLabel);
+                yOffset += 15;
 
-            yOffset += 15;
+                const playerMsg = this.scene.add.text(20, yOffset, turn.player, {
+                    font: '10px monospace',
+                    fill: '#ffffff',
+                    wordWrap: { width: 560 }
+                });
+                this.elements.chatContent.add(playerMsg);
+                yOffset += playerMsg.height + 10;
+
+                // NPC response
+                const npcLabel = this.scene.add.text(10, yOffset, `${npcName.toUpperCase()}:`, {
+                    font: 'bold 11px monospace',
+                    fill: '#ff00ff'
+                });
+                this.elements.chatContent.add(npcLabel);
+                yOffset += 15;
+
+                const npcMsg = this.scene.add.text(20, yOffset, turn.npc, {
+                    font: '10px monospace',
+                    fill: '#cccccc',
+                    wordWrap: { width: 560 }
+                });
+                this.elements.chatContent.add(npcMsg);
+                yOffset += npcMsg.height + 15;
+            });
+
+            yOffset += 10;
         });
+
+        if (yOffset === 0) {
+            const noChats = this.scene.add.text(0, 0, 'No conversations yet. Talk to NPCs!', {
+                font: '16px monospace',
+                fill: '#888888'
+            });
+            this.elements.chatContent.add(noChats);
+        }
     }
 
     renderSkillTree() {
@@ -578,8 +631,8 @@ export default class CharacterMenu {
 
     update() {
         // Update dynamic content if menu is visible
-        if (this.isVisible && this.currentTab === 'quests') {
-            // Refresh quest log if needed
+        if (this.isVisible && this.currentTab === 'chats') {
+            // Refresh chat log if needed (could auto-refresh when new messages arrive)
         }
     }
 }

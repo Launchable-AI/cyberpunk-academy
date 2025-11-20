@@ -518,6 +518,15 @@ Return just the portrait prompt text.</textarea>
             <!-- Video Generation -->
             <div id="video-controls" style="display: none; margin-top: 40px;">
                 <h3 style="color: #ff00ff; margin-bottom: 20px;">Manual Video Generation</h3>
+
+                <!-- Generate All Button -->
+                <div style="margin-bottom: 20px; padding: 15px; background: #1a1a1a; border: 2px solid #00ff00;">
+                    <button onclick="generateAllVideos()" id="btn-generate-all" style="width: 100%; padding: 15px; background: #00ff00; color: #000; font-size: 16px; font-weight: bold; border: none; cursor: pointer;">
+                        🎬 Generate All Videos (4 Directions)
+                    </button>
+                    <div id="status-generate-all" style="color: #888; font-size: 12px; margin-top: 10px; text-align: center;"></div>
+                </div>
+
                 <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px;">
                     <!-- Down Direction -->
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
@@ -1625,6 +1634,52 @@ Return just the portrait prompt text.</textarea>
                 showNotification(`✓ ${direction} pose regenerated and saved!`, 'success');
             } catch (error) {
                 showNotification(`Failed to regenerate: ${error.message}`, 'error');
+            }
+        };
+
+        window.generateAllVideos = async function() {
+            const directions = ['down', 'right', 'left', 'up'];
+            const btn = document.getElementById('btn-generate-all');
+            const status = document.getElementById('status-generate-all');
+
+            btn.disabled = true;
+            btn.textContent = '⏳ Generating all videos...';
+            status.textContent = 'Starting generation for all 4 directions...';
+            status.style.color = '#ffff00';
+
+            let successCount = 0;
+            let failCount = 0;
+
+            for (let i = 0; i < directions.length; i++) {
+                const direction = directions[i];
+                status.textContent = `Generating ${direction} (${i + 1}/4)...`;
+
+                try {
+                    await generateVideo(direction);
+                    successCount++;
+                    console.log(`✓ ${direction} video generation started`);
+                } catch (error) {
+                    failCount++;
+                    console.error(`✗ Failed to start ${direction} video:`, error);
+                }
+
+                // Small delay between requests
+                if (i < directions.length - 1) {
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                }
+            }
+
+            btn.disabled = false;
+            btn.textContent = '🎬 Generate All Videos (4 Directions)';
+
+            if (failCount === 0) {
+                status.textContent = `✓ All ${successCount} videos started successfully! Check individual statuses below.`;
+                status.style.color = '#00ff00';
+                showNotification('All video generations started!', 'success');
+            } else {
+                status.textContent = `⚠️ ${successCount} succeeded, ${failCount} failed. Check individual statuses below.`;
+                status.style.color = '#ff9900';
+                showNotification(`${successCount} videos started, ${failCount} failed`, 'warning');
             }
         };
 

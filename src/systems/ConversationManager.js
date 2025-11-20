@@ -493,9 +493,16 @@ export default class ConversationManager {
             );
         }
 
-        // Get portrait if character has one
-        let portraitKey = 'player-walk-south-0'; // Default
-        if (npc.characterData && npc.characterData.portrait) {
+        // Get portrait - prioritize character's actual sprite texture
+        let portraitKey = null;
+
+        // First, try to use the character's current sprite texture (shows what they look like)
+        if (npc.texture && npc.texture.key && npc.texture.key !== '__MISSING') {
+            portraitKey = npc.texture.key;
+            console.log(`Using character sprite as portrait: ${portraitKey}`);
+        }
+        // Fallback to portrait image if sprite not available
+        else if (npc.characterData && npc.characterData.portrait) {
             const portraitPath = npc.characterData.portrait;
             const portraitTextureKey = `portrait-${npc.characterId}`;
 
@@ -511,6 +518,10 @@ export default class ConversationManager {
             } else {
                 portraitKey = portraitTextureKey;
             }
+        }
+        // Final fallback to default
+        else {
+            portraitKey = 'player-walk-south-0';
         }
 
         this.currentCharacterData.portrait = portraitKey;

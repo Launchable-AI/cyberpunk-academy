@@ -17,6 +17,7 @@ import InteractionBubble from '../ui/InteractionBubble.js';
 import CyberpunkNotification from '../ui/CyberpunkNotification.js';
 import TrustIndicator from '../ui/TrustIndicator.js';
 import TerminalOverlay from '../ui/TerminalOverlay.js';
+import LoadingScreen from '../ui/LoadingScreen.js';
 import { TileExtractor } from '../systems/TileExtractor.js';
 import { TilesetRegistry } from '../systems/TilesetRegistry.js';
 import { ChunkManager } from '../systems/ChunkManager.js';
@@ -49,6 +50,7 @@ export default class GameScene extends Phaser.Scene {
         this.terminals = [];
         this.nearbyTerminal = null;
         this.terminalOverlay = null;
+        this.loadingScreen = null;
 
         // Procedural map generation
         this.tileExtractor = null;
@@ -58,6 +60,10 @@ export default class GameScene extends Phaser.Scene {
 
         // Scene loading
         this.sceneLoader = null;
+
+        // Scene transitions
+        this.transitionZones = [];
+        this.isTransitioning = false;
     }
 
     preload() {
@@ -115,6 +121,14 @@ export default class GameScene extends Phaser.Scene {
     }
 
     async create() {
+        // Reset transition state
+        this.isTransitioning = false;
+        this.transitionZones = [];
+
+        // Create loading screen first
+        this.loadingScreen = new LoadingScreen(this);
+        this.loadingScreen.create();
+
         // Check for story to load
         const currentStoryId = localStorage.getItem('hacker-academy-current-story');
         let loadedFromStory = false;
@@ -123,13 +137,21 @@ export default class GameScene extends Phaser.Scene {
             const story = this.storyManager.loadStoryForPlay(currentStoryId);
             if (story) {
                 console.log('🎬 Loading story:', story.name);
+                this.loadingScreen.show(`Loading Story: ${story.name}`);
                 loadedFromStory = await this.loadStoryMode(story);
+                // Small delay to ensure everything is rendered
+                await new Promise(resolve => setTimeout(resolve, 300));
+                this.loadingScreen.hide();
             }
         }
 
         // Fallback to legacy scene loading if no story
         if (!loadedFromStory) {
+            this.loadingScreen.show('Loading Scene...');
             await this.loadLegacySceneMode();
+            // Small delay to ensure everything is rendered
+            await new Promise(resolve => setTimeout(resolve, 300));
+            this.loadingScreen.hide();
         }
     }
 
@@ -152,6 +174,9 @@ export default class GameScene extends Phaser.Scene {
         // Create debug panel and menu icons
         this.createDebugPanel();
         this.createCharacterMenuIcon();
+
+        // Create FPS counter
+        this.createFPSCounter();
 
         // Setup camera
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
@@ -261,12 +286,16 @@ export default class GameScene extends Phaser.Scene {
         this.hud = new HUD(this);
         this.questUI = new QuestUI(this, this.questManager);
         this.adminPanel = new AdminPanel(this, this.conversationManager, this.questManager);
+        this.characterMenu = new CharacterMenu(this, this.questManager);
         // DebugPanel created in createDebugPanel() with gear icon
         this.trustIndicator = new TrustIndicator(this);
         this.trustIndicator.create();
 
         // Setup controls
         this.setupControls();
+
+        // Create interaction bubble (needed for dialogue prompts)
+        this.interactionBubble = new InteractionBubble(this);
 
         // Create interaction prompt (needed for all modes)
         this.interactionPrompt = this.add.text(
@@ -289,6 +318,9 @@ export default class GameScene extends Phaser.Scene {
         // Create debug panel and menu icons
         this.createDebugPanel();
         this.createCharacterMenuIcon();
+
+        // Create FPS counter
+        this.createFPSCounter();
 
         // Setup camera - zoom in more to see details
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
@@ -696,13 +728,17 @@ export default class GameScene extends Phaser.Scene {
         // Create the debug panel UI
         this.debugPanel = new DebugPanel(this);
 
-        const screenWidth = this.cameras.main.width;
-        const screenHeight = this.cameras.main.height;
+        // Use proper screen dimensions from camera/scale
+        const screenWidth = this.scale.gameSize.width;
+        const screenHeight = this.scale.gameSize.height;
 
-        // === DEBUG GEAR ICON (bottom-right) ===
+        console.log(`🔧 Screen dimensions: ${screenWidth}x${screenHeight}`);
+
+        // === DEBUG GEAR ICON - CENTERED FOR TESTING ===
         const debugIconSize = 40;
-        const debugX = screenWidth - 60;
-        const debugY = screenHeight - 60;
+        const debugX = screenWidth / 2;  // CENTER for testing
+        const debugY = screenHeight / 2;  // CENTER for testing
+        console.log(`🎯 TESTING: Placing debug icon at CENTER: (${debugX}, ${debugY})`);
 
         // Background circle
         this.debugBtnBg = this.add.circle(debugX, debugY, debugIconSize / 2, 0x1a1a2e, 0.9);
@@ -718,35 +754,52 @@ export default class GameScene extends Phaser.Scene {
         this.debugBtn.setOrigin(0.5);
         this.debugBtn.setScrollFactor(0);
         this.debugBtn.setDepth(10001);
+        this.debugBtn.setInteractive({ useHandCursor: true });
 
-        // Click handlers
-        this.debugBtnBg.on('pointerdown', () => {
-            this.debugPanel.toggle();
-        });
+        // Click handlers (on both background and text to ensure clicks are captured)
+        const clickHandler = () => {
+            console.log('🔧 Debug panel toggle clicked!');
+            if (this.debugPanel) {
+                this.debugPanel.toggle();
+            } else {
+                console.error('Debug panel not initialized!');
+            }
+        };
 
-        this.debugBtnBg.on('pointerover', () => {
+        this.debugBtnBg.on('pointerdown', clickHandler);
+        this.debugBtn.on('pointerdown', clickHandler);
+
+        // Hover effects (on both elements)
+        const hoverIn = () => {
             this.debugBtnBg.setFillStyle(0x2a2a3e);
             this.debugBtnBg.setStrokeStyle(3, 0x00ff00);
             this.debugBtn.setScale(1.2);
-        });
+        };
 
-        this.debugBtnBg.on('pointerout', () => {
+        const hoverOut = () => {
             this.debugBtnBg.setFillStyle(0x1a1a2e);
             this.debugBtnBg.setStrokeStyle(3, 0x00ffff);
             this.debugBtn.setScale(1);
-        });
+        };
 
-        console.log(`✓ Debug gear icon created at (${debugX}, ${debugY})`);
+        this.debugBtnBg.on('pointerover', hoverIn);
+        this.debugBtnBg.on('pointerout', hoverOut);
+        this.debugBtn.on('pointerover', hoverIn);
+        this.debugBtn.on('pointerout', hoverOut);
+
+        console.log(`✓ Debug gear icon positioned at screen coords: (${debugX}, ${debugY})`);
     }
 
     createCharacterMenuIcon() {
-        const screenWidth = this.cameras.main.width;
-        const screenHeight = this.cameras.main.height;
+        // Use proper screen dimensions from camera/scale
+        const screenWidth = this.scale.gameSize.width;
+        const screenHeight = this.scale.gameSize.height;
 
-        // === CHARACTER MENU ICON (bottom-left) ===
+        // === CHARACTER MENU ICON (center, left of debug gear) ===
         const charIconSize = 40;
-        const charX = 60;
-        const charY = screenHeight - 60;
+        const spacing = 80; // Space between icons
+        const charX = (screenWidth / 2) - spacing;
+        const charY = screenHeight / 2;
 
         // Background circle
         this.charMenuBtnBg = this.add.circle(charX, charY, charIconSize / 2, 0x1a1a2e, 0.9);
@@ -762,40 +815,73 @@ export default class GameScene extends Phaser.Scene {
         this.charMenuBtn.setOrigin(0.5);
         this.charMenuBtn.setScrollFactor(0);
         this.charMenuBtn.setDepth(10001);
+        this.charMenuBtn.setInteractive({ useHandCursor: true });
 
-        // Label below
-        this.charMenuLabel = this.add.text(charX, charY + 35, 'CHARACTER', {
-            font: 'bold 10px monospace',
+        // Label below (smaller since it's centered)
+        this.charMenuLabel = this.add.text(charX, charY + 30, 'CHAR', {
+            font: 'bold 9px monospace',
             fill: '#ff00ff',
             stroke: '#000000',
-            strokeThickness: 2
+            strokeThickness: 1
         });
         this.charMenuLabel.setOrigin(0.5);
         this.charMenuLabel.setScrollFactor(0);
         this.charMenuLabel.setDepth(10001);
 
-        // Click handlers
-        this.charMenuBtnBg.on('pointerdown', () => {
+        // Click handlers (on both background and text)
+        const clickHandler = () => {
+            console.log('👤 Character menu toggle clicked!');
             if (this.characterMenu) {
                 this.characterMenu.toggle();
             }
-        });
+        };
 
-        this.charMenuBtnBg.on('pointerover', () => {
+        this.charMenuBtnBg.on('pointerdown', clickHandler);
+        this.charMenuBtn.on('pointerdown', clickHandler);
+
+        // Hover effects (on both elements)
+        const hoverIn = () => {
             this.charMenuBtnBg.setFillStyle(0x2a2a3e);
             this.charMenuBtnBg.setStrokeStyle(3, 0x00ff00);
             this.charMenuBtn.setScale(1.2);
             this.charMenuLabel.setStyle({ fill: '#00ff00' });
-        });
+        };
 
-        this.charMenuBtnBg.on('pointerout', () => {
+        const hoverOut = () => {
             this.charMenuBtnBg.setFillStyle(0x1a1a2e);
             this.charMenuBtnBg.setStrokeStyle(3, 0xff00ff);
             this.charMenuBtn.setScale(1);
             this.charMenuLabel.setStyle({ fill: '#ff00ff' });
-        });
+        };
 
-        console.log(`✓ Character menu icon created at (${charX}, ${charY})`);
+        this.charMenuBtnBg.on('pointerover', hoverIn);
+        this.charMenuBtnBg.on('pointerout', hoverOut);
+        this.charMenuBtn.on('pointerover', hoverIn);
+        this.charMenuBtn.on('pointerout', hoverOut);
+
+        console.log(`✓ Character menu icon positioned at screen coords: (${charX}, ${charY})`);
+    }
+
+    createFPSCounter() {
+        // Use proper screen dimensions from camera/scale
+        const screenWidth = this.scale.gameSize.width;
+        const screenHeight = this.scale.gameSize.height;
+
+        // === FPS COUNTER (top-right) ===
+        const fpsX = screenWidth - 10;
+        const fpsY = 10;
+
+        this.fpsText = this.add.text(fpsX, fpsY, 'FPS: --', {
+            font: 'bold 14px monospace',
+            fill: '#00ffff',
+            stroke: '#000000',
+            strokeThickness: 3
+        });
+        this.fpsText.setOrigin(1, 0);  // Right-align, top
+        this.fpsText.setScrollFactor(0);
+        this.fpsText.setDepth(10002);
+
+        console.log(`✓ FPS counter positioned at screen coords: (${fpsX}, ${fpsY})`);
     }
 
     setupControls() {
@@ -865,6 +951,11 @@ export default class GameScene extends Phaser.Scene {
     update(time, delta) {
         if (!this.player) return;
 
+        // Update FPS counter
+        if (this.fpsText) {
+            this.fpsText.setText('FPS: ' + Math.round(this.game.loop.actualFps));
+        }
+
         // Don't move if dialogue is active
         if (!this.dialogueBox.isActive()) {
             this.handlePlayerMovement();
@@ -886,6 +977,9 @@ export default class GameScene extends Phaser.Scene {
         // Check for nearby NPCs and terminals
         this.checkTerminalProximity();
         this.checkNPCProximity();
+
+        // Check for transition zone overlaps
+        this.checkTransitionZones();
     }
 
     checkTerminalProximity() {
@@ -950,6 +1044,71 @@ export default class GameScene extends Phaser.Scene {
         if (this.interactionPrompt) {
             this.interactionPrompt.setVisible(false);
         }
+    }
+
+    checkTransitionZones() {
+        // Check if player is overlapping any transition zones
+        if (!this.transitionZones || this.transitionZones.length === 0) return;
+        if (!this.player || !this.player.body) return;
+
+        // Prevent rapid re-triggering
+        if (this.isTransitioning) return;
+
+        for (let zone of this.transitionZones) {
+            if (!zone.body) continue;
+
+            // Check overlap using Phaser's built-in overlap detection
+            const overlapping = this.physics.overlap(this.player, zone);
+
+            if (overlapping) {
+                // Trigger transition
+                const targetSceneId = zone.transitionData.targetSceneId;
+                const spawnPoint = zone.transitionData.spawnPoint;
+
+                console.log(`🚪 Player entered transition zone → Scene ${targetSceneId}`);
+                console.log(`   Spawn point: (${spawnPoint.x}, ${spawnPoint.y})`);
+
+                this.triggerSceneTransition(targetSceneId, spawnPoint);
+                return;
+            }
+        }
+    }
+
+    triggerSceneTransition(targetSceneId, spawnPoint) {
+        // Prevent multiple transitions
+        this.isTransitioning = true;
+
+        // Find target scene in story
+        if (!this.storyManager || !this.storyManager.currentStory) {
+            console.warn('No story manager - cannot transition');
+            this.isTransitioning = false;
+            return;
+        }
+
+        const story = this.storyManager.currentStory;
+        const targetScene = story.scenes?.find(s => s.id === targetSceneId);
+
+        if (!targetScene) {
+            console.error(`Target scene ${targetSceneId} not found in story`);
+            this.isTransitioning = false;
+            return;
+        }
+
+        // Update current scene in story manager
+        this.storyManager.currentSceneId = targetSceneId;
+
+        // Store the spawn point for the next scene
+        if (spawnPoint) {
+            targetScene.spawnPoint = spawnPoint;
+        }
+
+        // Show transition effect
+        this.cameras.main.fadeOut(300, 0, 0, 0);
+
+        this.time.delayedCall(300, () => {
+            // Reload the scene
+            this.scene.restart();
+        });
     }
 
     handlePlayerMovement() {
@@ -1020,20 +1179,17 @@ export default class GameScene extends Phaser.Scene {
         // Normalize angle to 0-360
         angle = ((angle % 360) + 360) % 360;
 
-        // Map angles to directions (8-directional)
-        const directionMap = [
-            { min: 337.5, max: 360, dir: 'east' },
-            { min: 0, max: 22.5, dir: 'east' },
-            { min: 22.5, max: 67.5, dir: 'south-east' },
-            { min: 67.5, max: 112.5, dir: 'south' },
-            { min: 112.5, max: 157.5, dir: 'south-west' },
-            { min: 157.5, max: 202.5, dir: 'west' },
-            { min: 202.5, max: 247.5, dir: 'north-west' },
-            { min: 247.5, max: 292.5, dir: 'north' },
-            { min: 292.5, max: 337.5, dir: 'north-east' }
-        ];
-
-        return directionMap.find(d => angle >= d.min && angle < d.max)?.dir || 'south';
+        // Map angles to 4 cardinal directions only (characters have 4 directions: north/south/east/west)
+        // Each direction covers a 90-degree arc centered on that direction
+        if (angle >= 315 || angle < 45) {
+            return 'east';   // Right
+        } else if (angle >= 45 && angle < 135) {
+            return 'south';  // Down
+        } else if (angle >= 135 && angle < 225) {
+            return 'west';   // Left
+        } else {
+            return 'north';  // Up
+        }
     }
 
     updateNPCs() {
