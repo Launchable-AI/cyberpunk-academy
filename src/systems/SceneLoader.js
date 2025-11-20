@@ -10,6 +10,7 @@ export default class SceneLoader {
         this.collisionBodies = [];
         this.debugVisible = false;
         this.maskOverlay = null;
+        this.spawnedCharacters = []; // Track spawned character sprites
     }
 
     /**
@@ -94,6 +95,9 @@ export default class SceneLoader {
 
             console.log(`✓ Last scene loaded: ${lastScene.name}`);
 
+            // Spawn characters if any
+            this.spawnCharacters();
+
             return true;
 
         } catch (error) {
@@ -150,6 +154,9 @@ export default class SceneLoader {
             this.scene.physics.world.setBounds(0, 0, sceneWidth, sceneHeight);
 
             console.log(`✓ Test scene loaded`);
+
+            // Spawn characters if any
+            this.spawnCharacters();
 
             // Clear test scene flag (use once)
             localStorage.removeItem('hacker-academy-test-scene');
@@ -409,5 +416,110 @@ export default class SceneLoader {
         }
 
         return walkability[tileY] && walkability[tileY][tileX];
+    }
+
+    /**
+     * Spawn characters from scene data
+     */
+    async spawnCharacters() {
+        if (!this.sceneData || !this.sceneData.characters) {
+            console.log('No characters in scene data');
+            return;
+        }
+
+        const characters = this.sceneData.characters;
+        console.log(`🎭 Spawning ${characters.length} characters from scene...`);
+
+        for (const charData of characters) {
+            try {
+                const frameCount = charData.frameCount || 8;
+                const basePath = charData.directions?.down
+                    ? charData.directions.down.replace('/frames/down/', '/frames/')
+                    : `/assets/characters/${charData.id}/frames/`;
+
+                // Load frames for all 4 directions
+                const directions = ['down', 'right', 'left', 'up'];
+                for (const dir of directions) {
+                    const animKey = `${charData.id}-${dir}`;
+
+                    // Skip if animation already created
+                    if (this.scene.anims.exists(animKey)) continue;
+
+                    // Load all frame images for this direction
+                    for (let i = 1; i <= frameCount; i++) {
+                        const frameKey = `${charData.id}-${dir}-${i}`;
+                        if (!this.scene.textures.exists(frameKey)) {
+                            const framePath = `${basePath}${dir}/frame_${i.toString().padStart(4, '0')}_transparent.png`;
+                            this.scene.load.image(frameKey, framePath);
+                        }
+                    }
+                }
+
+                // Start load if needed
+                if (!this.scene.load.isLoading() && this.scene.load.totalToLoad > 0) {
+                    console.log(`  Loading ${frameCount * 4} frames for ${charData.name}...`);
+                    await new Promise(resolve => {
+                        this.scene.load.once('complete', resolve);
+                        this.scene.load.start();
+                    });
+                }
+
+                // Create Phaser animations for each direction
+                for (const dir of directions) {
+                    const animKey = `${charData.id}-${dir}`;
+
+                    if (!this.scene.anims.exists(animKey)) {
+                        const frames = [];
+                        for (let i = 1; i <= frameCount; i++) {
+                            frames.push({ key: `${charData.id}-${dir}-${i}` });
+                        }
+
+                        this.scene.anims.create({
+                            key: animKey,
+                            frames: frames,
+                            frameRate: charData.fps || 8,
+                            repeat: -1 // Loop forever
+                        });
+
+                        console.log(`  ✓ Created animation ${animKey} with ${frameCount} frames`);
+                    }
+                }
+
+                // Create character sprite using first frame
+                const firstFrameKey = `${charData.id}-down-1`;
+                const sprite = this.scene.physics.add.sprite(
+                    charData.x,
+                    charData.y,
+                    firstFrameKey
+                );
+
+                sprite.setDepth(10);
+                sprite.characterData = charData;
+
+                // Play walk animation
+                const walkAnimKey = `${charData.id}-down`;
+                sprite.play(walkAnimKey);
+                console.log(`  ✓ Playing animation: ${walkAnimKey}`);
+
+                // Adjust collision to feet only (like player)
+                const bodyWidth = sprite.width * 0.6;
+                const bodyHeight = sprite.height * 0.3;
+                sprite.body.setSize(bodyWidth, bodyHeight);
+                sprite.body.setOffset(
+                    (sprite.width - bodyWidth) / 2,
+                    sprite.height - bodyHeight
+                );
+
+                console.log(`    Sprite size: ${sprite.width}×${sprite.height} (no scaling applied)`);
+
+                this.spawnedCharacters.push(sprite);
+                console.log(`  ✓ Spawned ${charData.name} at (${charData.x}, ${charData.y})`);
+
+            } catch (error) {
+                console.error(`  ✗ Failed to spawn ${charData.name}:`, error.message);
+            }
+        }
+
+        console.log(`✓ Spawned ${this.spawnedCharacters.length}/${characters.length} characters`);
     }
 }

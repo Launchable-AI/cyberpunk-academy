@@ -1,18 +1,18 @@
 {
   "character": {
-    "reference_sprite": "Transform \"{USER_INPUT}\" into a reference sprite prompt.\n\nCreate a pixel art game sprite with face-forward view. Character facing camera head-on at eye level.\nInclude: pixel art style, straight-on frontal view, arms straight down at sides, hands empty and relaxed, white background, 16-bit retro style, symmetrical design, full body visible from head to feet.\n\nThis reference sprite will be used to generate 4-directional walking sprites.\n\nReturn just the sprite prompt text.",
+    "reference_sprite": "Transform \"{USER_INPUT}\" into a reference sprite prompt.\n\nCreate a pixel art game sprite with face-forward view. Character facing camera head-on at eye level.\nInclude: pixel art style, straight-on frontal view, arms straight down at sides, white background, 16-bit retro style, symmetrical design, full body visible from head to feet.\n\nThis reference sprite will be used to generate 4-directional walking sprites.\n\nReturn just the sprite prompt text.",
     "portrait": "Transform \"{USER_INPUT}\" into a portrait generation prompt for img2img transformation.\n\nCreate a close-up headshot portrait from the reference sprite.\nAdd: detailed facial features, expressive eyes, dramatic cyberpunk lighting, depth.\n\nReturn just the portrait prompt text.",
-    "walk_down": "High angle top-down view. Character facing camera, looking up at viewer. Front of body visible. Walking pose, one foot forward. Top-down game sprite perspective.",
-    "walk_right": "Rotate 90 degrees clockwise. RIGHT SIDE PROFILE. Character facing right. Camera from right side. Walking pose, one foot forward. See right shoulder, arm, leg only.",
-    "walk_left": "Rotate 90 degrees counter-clockwise. LEFT SIDE PROFILE. Character facing left. Camera from left side. Walking pose, one foot forward. See left shoulder, arm, leg only.",
-    "walk_up": "Rotate 180 degrees. BACK VIEW. Character facing AWAY from camera. Walking pose, one foot forward. See back of head, back of body. Character walking away.",
+    "walk_down": "High angle top-down view. Character facing camera, looking straight ahead. Front of body visible. Neutral pose. Top-down game sprite perspective.",
+    "walk_right": "Rotate 90 degrees counter-clockwise. RIGHT SIDE PROFILE. Character facing right. Camera from right side. Walking pose, one foot forward. See right shoulder, arm, leg only.",
+    "walk_left": "Rotate 90 degrees clockwise. LEFT SIDE PROFILE. Character facing left. Camera from left side. Walking pose, one foot forward. See left shoulder, arm, leg only.",
+    "walk_up": "Rotate 180 degrees. BACK VIEW. Character facing AWAY from camera. Neutral pose. See back of head, back of body. Character walking away.",
     "video_walk_down": "character walking in place toward camera, smooth walk cycle animation, steady walking pace, game sprite style, natural walking motion, loop seamlessly, stationary position",
     "video_walk_right": "character walking in place to the right, smooth side-view walk cycle, steady pace, game sprite animation, natural motion, stationary position",
     "video_walk_left": "character walking in place to the left, smooth side-view walk cycle, steady pace, game sprite animation, natural motion, stationary position",
     "video_walk_up": "character walking in place away from camera, smooth walk cycle animation, steady walking pace, game sprite style, natural motion, stationary position"
   },
   "scene": {
-    "generation": "Generate a {SCENE_TYPE} scene for a cyberpunk game. Top-down perspective. Include detailed environment, props, lighting. Style: pixel art or detailed 2D art.",
+    "generation": "Pixel art, top-down view, video game environment: ${prompt}. Detailed pixel art style, 16-bit aesthetic, clear readable tiles. EMPTY SCENE with NO characters, NO people, NO NPCs - only environment, buildings, objects, and terrain. Background art only.",
     "mask_walkable": "walkable areas, floor, ground, pathways, accessible surfaces"
   }
 }

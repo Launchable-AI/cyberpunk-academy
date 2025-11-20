@@ -384,15 +384,12 @@ Return ONLY valid JSON array:
         // Convert localhost URL to data URL if needed (Replicate can't access localhost)
         let imageForApi = baseImageUrl;
         if (baseImageUrl.includes('localhost') || baseImageUrl.includes('127.0.0.1')) {
-            console.log(`   Converting localhost URL to data URL (${Math.round(baseImageUrl.length/1024)}kb)...`);
             const imgResponse = await fetch(baseImageUrl);
             const buffer = await imgResponse.arrayBuffer();
             const base64 = Buffer.from(buffer).toString('base64');
             imageForApi = `data:image/png;base64,${base64}`;
-            console.log(`   Converted to base64 (${Math.round(imageForApi.length/1024)}kb)`);
+            console.log(`   ✓ Converted reference to base64 (${Math.round(base64.length/1024)}kb)`);
         }
-
-        console.log(`   Using reference image for ALL poses:`, typeof imageForApi === 'string' && imageForApi.startsWith('data:') ? `base64 (${Math.round(imageForApi.length/1024)}kb)` : imageForApi.substring(0, 60) + '...');
         console.log(`   Generating all 4 poses in parallel...`);
 
         // Generate all poses in parallel
@@ -761,8 +758,6 @@ Return ONLY valid JSON array:
         // Convert localhost/relative URLs to base64 (Replicate can't access localhost)
         let imageForApi = poseUrl;
         if (poseUrl.includes('localhost') || poseUrl.startsWith('/character-assets')) {
-            console.log(`   Converting local path to base64...`);
-
             // Convert URL to filesystem path
             let filePath;
             if (poseUrl.includes('localhost')) {
@@ -775,13 +770,10 @@ Return ONLY valid JSON array:
                 filePath = path.join(process.cwd(), 'public/assets/characters', urlPath);
             }
 
-            console.log(`   Reading from: ${filePath}`);
             const imageBuffer = fs.readFileSync(filePath);
             const base64 = imageBuffer.toString('base64');
             imageForApi = `data:image/png;base64,${base64}`;
-
-            const sizeKb = Math.round(base64.length / 1024);
-            console.log(`   ✓ Converted to base64 (${sizeKb}kb)`);
+            console.log(`   ✓ Converted pose to base64 (${Math.round(base64.length/1024)}kb)`);
         }
 
         try {
@@ -907,7 +899,7 @@ Return ONLY valid JSON array:
     }
 
     /**
-     * Extract frames from video using ffmpeg
+     * Extract frames from video using ffmpeg with downscaling
      */
     async extractFrames(characterId, direction, videoPath) {
         const framesDir = path.join(
@@ -923,15 +915,17 @@ Return ONLY valid JSON array:
             fs.mkdirSync(framesDir, { recursive: true });
         }
 
-        // Use ffmpeg to extract frames
+        // Use ffmpeg to extract frames with downscaling to max 128px height
         const { exec } = await import('child_process');
         const { promisify } = await import('util');
         const execAsync = promisify(exec);
 
         const outputPattern = path.join(framesDir, 'frame_%04d.png');
-        const command = `ffmpeg -i "${videoPath}" -vf "fps=8" "${outputPattern}" -y`;
+        // fps=8 extracts at 8fps, scale=-1:128 scales to 128px height maintaining aspect ratio
+        const command = `ffmpeg -i "${videoPath}" -vf "fps=8,scale=-1:128" "${outputPattern}" -y`;
 
         console.log(`   Running: ${command}`);
+        console.log(`   Downscaling frames to 128px height`);
         await execAsync(command);
 
         return framesDir;

@@ -90,23 +90,7 @@ export class CharacterPersistence {
 
         for (const dir of dirs) {
             if (dir.startsWith('char_')) {
-                // Try to load game-ready.json first (finalized characters)
-                const gameReadyPath = path.join(this.charactersDir, dir, 'game-ready.json');
-                if (fs.existsSync(gameReadyPath)) {
-                    try {
-                        const gameReady = JSON.parse(fs.readFileSync(gameReadyPath, 'utf8'));
-                        characters.push({
-                            id: dir,
-                            directory: dir,
-                            ...gameReady
-                        });
-                        continue;
-                    } catch (e) {
-                        console.warn(`Failed to read ${dir}/game-ready.json:`, e.message);
-                    }
-                }
-
-                // Fallback to metadata.json (in-progress characters)
+                // Always load metadata.json as source of truth
                 const metadata = this.loadMetadata(dir);
                 if (metadata) {
                     characters.push({

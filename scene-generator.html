@@ -236,21 +236,9 @@
       <label>Scene Description:</label>
       <textarea id="scene-prompt" placeholder="e.g., dark cyberpunk alley with neon signs, rain puddles, and trash cans"></textarea>
 
-      <details style="margin: 15px 0; padding: 10px; background: #001a33; border: 1px solid #00ffff;">
-        <summary style="cursor: pointer; color: #ffff00; font-size: 12px; margin-bottom: 10px;">Advanced: Edit Generation Prompt</summary>
-        <label style="font-size: 11px;">Full Prompt Template:</label>
-        <textarea id="scene-prompt-template"
-                  style="width: 100%; min-height: 120px; padding: 8px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-size: 11px; font-family: 'Courier New', monospace; line-height: 1.4;">Pixel art, top-down view, video game environment:
-{USER_PROMPT}
-
-Style: Detailed pixel art, 16-bit aesthetic, clear readable tiles
-Content: EMPTY SCENE - environment, buildings, objects, and terrain only
-Exclude: NO characters, NO people, NO NPCs
-Output: Background art only</textarea>
-        <div style="font-size: 10px; color: #888; margin-top: 5px;">
-          Use {USER_PROMPT} placeholder for scene description
-        </div>
-      </details>
+      <div style="margin: 10px 0; padding: 8px; background: #001a33; border: 1px solid #00ffff; font-size: 10px; color: #888;">
+        Prompt template is configured in <code>config/prompts.json</code>
+      </div>
 
       <label>Scene Size:</label>
       <select id="scene-size">
@@ -307,10 +295,8 @@ Output: Background art only</textarea>
         <div id="scene-info">No scene generated</div>
       </div>
 
-      <button onclick="saveToLibrary()">Save to Library</button>
       <button onclick="testInGame()" style="background: #00ff00; color: #000;">🎮 Test in Game</button>
-      <button onclick="exportScene()">Export JSON</button>
-      <button onclick="importScene()">Import JSON</button>
+      <button onclick="saveToLibrary()">Save to Library</button>
 
       <div style="margin-top: 20px;">
         <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Recent Scenes</h3>
@@ -373,10 +359,14 @@ Output: Background art only</textarea>
     let spawnPoint = null; // {x, y} for player spawn
     let settingSpawn = false;
     let currentSceneId = null; // Track which library scene is currently loaded
-    let characters = []; // {id, name, x, y, direction} - characters placed in scene
+    let characters = []; // {id, name, x, y, direction, frames, frameIndex, frameCount} - characters placed in scene
     let placingCharacter = false;
     let selectedCharacterForPlacement = null;
     let cursorPos = null; // {x, y} for brush preview
+    let characterFrames = {}; // Store loaded frame images by character ID
+    let animationFrameId = null; // requestAnimationFrame ID
+    let lastFrameTime = 0; // For throttling animation updates
+    const FRAME_RATE = 8; // frames per second
 
     // Legacy tile grid (for backwards compatibility)
     let walkabilityGrid = [];
@@ -400,21 +390,17 @@ Output: Background art only</textarea>
       const sizeStr = document.getElementById('scene-size').value;
       const [width, height] = sizeStr.split('x').map(Number);
 
-      // Get prompt template and replace placeholder
-      const promptTemplate = document.getElementById('scene-prompt-template').value;
-      const fullPrompt = promptTemplate.replace('{USER_PROMPT}', prompt);
-
-      console.log('Full generation prompt:', fullPrompt);
+      console.log('Scene description:', prompt);
 
       document.getElementById('loading').classList.add('active');
 
       try {
-        // Call image generation API
+        // Call image generation API (server will apply template from prompts.json)
         const response = await fetch('http://localhost:3001/api/generate-scene', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            prompt: fullPrompt,
+            prompt: prompt,  // Send just the description, server applies template
             width,
             height
           })
@@ -437,6 +423,9 @@ Output: Background art only</textarea>
         spawnPoint = null;
         characters = [];
         document.getElementById('spawn-info').textContent = '';
+
+        // Stop animation loop
+        stopAnimationLoop();
 
         // Load scene image
         const img = new Image();
@@ -584,27 +573,57 @@ Output: Background art only</textarea>
         gridCtx.stroke();
       }
 
-      // Draw character markers
+      // Draw character sprites
       characters.forEach((char, index) => {
-        // Draw character circle
-        gridCtx.fillStyle = '#ff00ff';
-        gridCtx.strokeStyle = '#ffffff';
-        gridCtx.lineWidth = 2;
-        gridCtx.beginPath();
-        gridCtx.arc(char.x, char.y, 12, 0, Math.PI * 2);
-        gridCtx.fill();
-        gridCtx.stroke();
+        const charId = char.id;
+        const direction = char.direction || 'down';
+        const frameIndex = char.frameIndex || 0;
 
-        // Draw character label
+        // Get frame data for this character
+        const frames = characterFrames[charId];
+
+        if (frames && frames[direction] && frames[direction].length > 0) {
+          // Draw animated sprite
+          const currentFrame = frames[direction][frameIndex];
+
+          if (currentFrame) {
+            const spriteWidth = currentFrame.width;
+            const spriteHeight = currentFrame.height;
+
+            // Scale sprite to reasonable size (max 64px height)
+            const maxHeight = 64;
+            const scale = spriteHeight > maxHeight ? maxHeight / spriteHeight : 1;
+            const drawWidth = spriteWidth * scale;
+            const drawHeight = spriteHeight * scale;
+
+            // Draw sprite centered on position
+            gridCtx.drawImage(
+              currentFrame,
+              char.x - drawWidth / 2,
+              char.y - drawHeight / 2,
+              drawWidth,
+              drawHeight
+            );
+          }
+        } else {
+          // Fallback to circle if no frames loaded
+          gridCtx.fillStyle = '#ff00ff';
+          gridCtx.strokeStyle = '#ffffff';
+          gridCtx.lineWidth = 2;
+          gridCtx.beginPath();
+          gridCtx.arc(char.x, char.y, 12, 0, Math.PI * 2);
+          gridCtx.fill();
+          gridCtx.stroke();
+        }
+
+        // Draw character label above sprite
         gridCtx.fillStyle = '#ffffff';
-        gridCtx.font = '10px monospace';
+        gridCtx.strokeStyle = '#000000';
+        gridCtx.lineWidth = 3;
+        gridCtx.font = 'bold 12px monospace';
         gridCtx.textAlign = 'center';
-        gridCtx.fillText(char.name, char.x, char.y - 18);
-
-        // Draw number
-        gridCtx.fillStyle = '#000000';
-        gridCtx.font = 'bold 10px monospace';
-        gridCtx.fillText((index + 1).toString(), char.x, char.y + 4);
+        gridCtx.strokeText(char.name, char.x, char.y - 40);
+        gridCtx.fillText(char.name, char.x, char.y - 40);
       });
 
       // Draw brush preview cursor
@@ -707,17 +726,24 @@ Output: Background art only</textarea>
         }
 
         const data = await response.json();
-        const characters = data.characters || [];
+        const availableCharacters = data.characters || [];
 
-        console.log(`✓ Loaded ${characters.length} custom characters`, characters);
+        console.log(`✓ Loaded ${availableCharacters.length} custom characters`, availableCharacters);
 
-        if (characters.length === 0) {
+        if (availableCharacters.length === 0) {
           list.innerHTML = '<div style="color: #666;">No characters yet. Create one in Character Creator!</div>';
           return;
         }
 
+        // Load frames for each character
+        for (const char of availableCharacters) {
+          if (char.assets && char.assets.frames) {
+            await loadCharacterFrames(char);
+          }
+        }
+
         list.innerHTML = '';
-        characters.forEach(char => {
+        availableCharacters.forEach(char => {
           const item = document.createElement('div');
           item.style.cssText = `
             padding: 5px;
@@ -736,7 +762,7 @@ Output: Background art only</textarea>
             id: char.id,
             name: displayName,
             directory: char.directory,
-            directions: char.directions
+            frames: char.assets?.frames
           });
 
           item.onmouseenter = () => {
@@ -753,6 +779,59 @@ Output: Background art only</textarea>
       } catch (error) {
         list.innerHTML = '<div style="color: #ff0000;">Failed to load characters</div>';
         console.error('Failed to load characters:', error);
+      }
+    }
+
+    // Load frames for a character
+    async function loadCharacterFrames(char) {
+      if (!char.assets || !char.assets.frames) return;
+
+      const frames = char.assets.frames;
+      const charId = char.id;
+
+      if (!characterFrames[charId]) {
+        characterFrames[charId] = {
+          down: [],
+          right: [],
+          left: [],
+          up: []
+        };
+      }
+
+      // Load frames for each direction
+      for (const direction of ['down', 'right', 'left', 'up']) {
+        if (frames[direction]) {
+          const dirData = frames[direction];
+          const frameCount = dirData.count || 0;
+          const directory = dirData.directory;
+
+          // Load frame images (frames start at 1, not 0)
+          for (let i = 1; i <= frameCount; i++) {
+            // Use transparent version if available, otherwise use regular frame
+            const frameNum = String(i).padStart(4, '0');
+            const framePath = `/character-assets/${charId}/${directory}/frame_${frameNum}_transparent.png`;
+
+            try {
+              const img = new Image();
+              img.crossOrigin = 'anonymous';
+              await new Promise((resolve, reject) => {
+                img.onload = resolve;
+                img.onerror = () => {
+                  // Try non-transparent version
+                  img.onerror = reject;
+                  img.src = `/character-assets/${charId}/${directory}/frame_${frameNum}.png`;
+                };
+                img.src = framePath;
+              });
+
+              characterFrames[charId][direction].push(img);
+            } catch (err) {
+              console.warn(`Failed to load frame ${i} for ${charId}/${direction}:`, err);
+            }
+          }
+
+          console.log(`✓ Loaded ${characterFrames[charId][direction].length} frames for ${charId}/${direction}`);
+        }
       }
     }
 
@@ -820,17 +899,30 @@ Output: Background art only</textarea>
       console.log('Mousedown - placingCharacter:', placingCharacter, 'selectedCharacterForPlacement:', selectedCharacterForPlacement);
       if (placingCharacter && selectedCharacterForPlacement) {
         console.log('Placing character at:', x, y);
+
+        const charId = selectedCharacterForPlacement.id;
+        const direction = 'down'; // Default to down direction
+        const frameData = characterFrames[charId];
+        const frameCount = frameData && frameData[direction] ? frameData[direction].length : 0;
+
         const character = {
-          id: selectedCharacterForPlacement.id,
+          id: charId,
           name: selectedCharacterForPlacement.name,
           x: x,
           y: y,
-          direction: 'south',
+          direction: direction,
+          frameIndex: 0,
+          frameCount: frameCount,
           spriteKey: selectedCharacterForPlacement.spriteKey
         };
         characters.push(character);
         placingCharacter = false;
         selectedCharacterForPlacement = null;
+
+        // Start animation loop if not already running
+        if (!animationFrameId) {
+          startAnimationLoop();
+        }
 
         renderScene();
         showNotification(`${character.name} placed at (${x}, ${y})`, 'success', 2000);
@@ -922,6 +1014,12 @@ Output: Background art only</textarea>
           const removed = characters.splice(i, 1)[0];
           showNotification(`Removed ${removed.name}`, 'info', 2000);
           console.log('Character removed:', removed);
+
+          // Stop animation if no characters remain
+          if (characters.length === 0) {
+            stopAnimationLoop();
+          }
+
           autoSaveCharacters();
           renderScene();
           return;
@@ -1365,6 +1463,11 @@ Output: Background art only</textarea>
         characters = scene.data.characters || [];
         console.log(`✓ Restored ${characters.length} characters from scene`);
 
+        // Start animation loop if we have characters
+        if (characters.length > 0 && !animationFrameId) {
+          startAnimationLoop();
+        }
+
         sceneCanvas.width = img.width;
         sceneCanvas.height = img.height;
         gridOverlay.width = img.width;
@@ -1510,6 +1613,7 @@ Output: Background art only</textarea>
         scene: sceneImageData,
         maskUrl: maskDataUrl,  // Use edited mask if modified
         spawnPoint: spawnPoint || { x: 100, y: 100 },  // Use custom spawn or default
+        characters: characters || [],  // Include placed characters
         useMaskCollision: true,  // Flag to use mask instead of grid
         // Legacy grid data (optional, for backwards compatibility)
         walkability: walkabilityGrid,
@@ -1582,6 +1686,53 @@ Output: Background art only</textarea>
 
         container.appendChild(item);
       });
+    }
+
+    // ============================================
+    // Animation System
+    // ============================================
+
+    // Start the animation loop
+    function startAnimationLoop() {
+      if (animationFrameId) return; // Already running
+
+      function animate(currentTime) {
+        // Throttle to target frame rate
+        const elapsed = currentTime - lastFrameTime;
+        const frameInterval = 1000 / FRAME_RATE;
+
+        if (elapsed >= frameInterval) {
+          lastFrameTime = currentTime;
+
+          // Update frame indices for all characters
+          let needsRedraw = false;
+          characters.forEach(char => {
+            if (char.frameCount > 0) {
+              char.frameIndex = (char.frameIndex + 1) % char.frameCount;
+              needsRedraw = true;
+            }
+          });
+
+          // Redraw scene if any character animated
+          if (needsRedraw) {
+            renderScene();
+          }
+        }
+
+        animationFrameId = requestAnimationFrame(animate);
+      }
+
+      animationFrameId = requestAnimationFrame(animate);
+      console.log('✓ Animation loop started');
+    }
+
+    // Stop the animation loop
+    function stopAnimationLoop() {
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+        console.log('✓ Animation loop stopped');
+      }
     }
 
     // Initialize

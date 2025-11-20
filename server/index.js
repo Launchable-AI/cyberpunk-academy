@@ -260,7 +260,7 @@ app.post('/api/map-generate', async (req, res) => {
  * Character variant generation endpoint (Stages 1-3)
  */
 app.post('/api/character-variants', async (req, res) => {
-    const { prompt, spritePrompt } = req.body;
+    const { prompt, spritePrompt, characterId } = req.body;
 
     if (!prompt) {
         return res.status(400).json({ error: 'Prompt required' });
@@ -271,7 +271,8 @@ app.post('/api/character-variants', async (req, res) => {
         const creator = new CharacterCreator();
 
         // Pass sprite prompt if provided (skip transformation)
-        const result = await creator.createVariants(prompt, 4, null, spritePrompt);
+        // If characterId is provided, update existing character instead of creating new one
+        const result = await creator.createVariants(prompt, 4, characterId, spritePrompt);
 
         return res.json(result);
     } catch (error) {
@@ -439,10 +440,19 @@ app.post('/api/generate-scene', async (req, res) => {
     }
 
     try {
+        // Load scene generation prompt from config
+        const promptsPath = path.join(__dirname, '../config/prompts.json');
+        const prompts = JSON.parse(fs.readFileSync(promptsPath, 'utf8'));
+        const sceneTemplate = prompts.scene?.generation || 'Pixel art, top-down view, video game environment: ${prompt}';
+
+        // Replace ${prompt} with user's description
+        const fullPrompt = sceneTemplate.replace('${prompt}', prompt);
+
         const Replicate = (await import('replicate')).default;
         const replicate = new Replicate({ auth: apiKey });
 
         console.log('🎨 Generating scene:', prompt);
+        console.log('   Full prompt:', fullPrompt);
         console.log('   Size:', width, 'x', height);
 
         // Map dimensions to closest aspect ratio
@@ -468,7 +478,7 @@ app.post('/api/generate-scene', async (req, res) => {
             },
             body: JSON.stringify({
                 input: {
-                    prompt: `Pixel art, top-down view, video game environment: ${prompt}. Detailed pixel art style, 16-bit aesthetic, clear readable tiles. EMPTY SCENE with NO characters, NO people, NO NPCs - only environment, buildings, objects, and terrain. Background art only.`,
+                    prompt: fullPrompt,
                     aspect_ratio: aspectRatio,
                     output_format: "png",
                     num_outputs: 1,
@@ -691,10 +701,15 @@ app.post('/api/finalize-character', async (req, res) => {
         const characterDir = path.join(process.cwd(), 'public/assets/characters', characterId);
         const metadata = persistence.loadMetadata(characterId);
 
-        // Create game-ready metadata
+        // Create game-ready metadata with all necessary fields for character library
         const gameMetadata = {
             id: characterId,
-            name: metadata.userPrompt,
+            name: metadata.name || metadata.userPrompt,
+            prompt: metadata.prompt || metadata.userPrompt,
+            userPrompt: metadata.userPrompt,
+            stage: 'finalized',
+            createdAt: metadata.createdAt,
+            updatedAt: metadata.updatedAt,
             frameCount: frameCount,
             directions: {
                 down: `/assets/characters/${characterId}/frames/down/`,
@@ -707,6 +722,7 @@ app.post('/api/finalize-character', async (req, res) => {
                 type: 'walk-cycle',
                 framesPerDirection: frameCount
             },
+            assets: metadata.assets || {},
             finalized: true,
             finalizedAt: new Date().toISOString()
         };
@@ -788,7 +804,7 @@ app.post('/api/regenerate-mask', async (req, res) => {
     try {
         console.log('🎯 Regenerating mask...');
         console.log('   Prompt:', prompt);
-        console.log('   Image: base64 (' + Math.round(imageBase64.length / 1024) + ' KB)');
+        console.log(`   Image size: ${Math.round(imageBase64.length / 1024)}kb`);
 
         const Replicate = (await import('replicate')).default;
         const replicate = new Replicate({ auth: apiKey });
@@ -1092,8 +1108,6 @@ app.post('/api/character-pose-single', async (req, res) => {
         // Convert localhost URL to base64 if needed
         let imageForApi = baseImage;
         if (baseImage && (baseImage.includes('localhost') || baseImage.startsWith('/character-assets'))) {
-            console.log(`Converting local image to base64 for pose regeneration...`);
-
             let filePath;
             if (baseImage.includes('localhost')) {
                 const urlPath = baseImage.split('/character-assets/')[1];
@@ -1106,9 +1120,7 @@ app.post('/api/character-pose-single', async (req, res) => {
             const imageBuffer = fs.readFileSync(filePath);
             const base64 = imageBuffer.toString('base64');
             imageForApi = `data:image/png;base64,${base64}`;
-
-            const sizeKb = Math.round(base64.length / 1024);
-            console.log(`✓ Converted to base64 (${sizeKb}kb)`);
+            console.log(`✓ Converted pose image to base64 (${Math.round(base64.length/1024)}kb)`);
         }
 
         const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-kontext-dev/predictions', {

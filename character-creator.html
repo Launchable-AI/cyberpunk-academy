@@ -301,7 +301,11 @@ Return just the portrait prompt text.</textarea>
 
         <!-- Step 3: Progress -->
         <div class="step" id="step-3">
-            <h2>Step 3: Generating Character Animations...</h2>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h2 style="margin: 0;">Step 3: Generating Character Animations...</h2>
+                <button onclick="returnToLibrary()" style="padding: 10px 20px; background: #ff00ff;">← Back to Library</button>
+            </div>
+
             <div class="progress">
                 <div class="progress-bar">
                     <div class="progress-fill" id="progress-fill"></div>
@@ -358,7 +362,12 @@ Return just the portrait prompt text.</textarea>
                     <!-- Base Sprite -->
                     <div style="text-align: center;">
                         <h4 style="color: #ffff00; margin-bottom: 10px;">Base Sprite (Pixel Art)</h4>
-                        <img id="base-sprite-img" style="max-width: 300px; max-height: 300px; border: 3px solid #ffff00; background: #000; padding: 10px; image-rendering: pixelated; display: block; margin: 0 auto;">
+                        <div style="position: relative; display: inline-block;">
+                            <img id="base-sprite-img" style="max-width: 300px; max-height: 300px; border: 3px solid #ffff00; background: #000; padding: 10px; image-rendering: pixelated; display: block; margin: 0 auto;">
+                            <div id="sprite-loading" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #ffff00; display: none;">
+                                Loading...
+                            </div>
+                        </div>
                         <div style="color: #888; font-size: 11px; margin: 10px 0;">Used for directional poses</div>
                         <button onclick="regenerateBaseSprite()" style="padding: 8px 20px; font-size: 14px;">
                             🔄 Regenerate Sprite
@@ -368,7 +377,12 @@ Return just the portrait prompt text.</textarea>
                     <!-- Portrait -->
                     <div style="text-align: center;">
                         <h4 style="color: #ffff00; margin-bottom: 10px;">Portrait (Dialogue)</h4>
-                        <img id="portrait-img" style="max-width: 300px; max-height: 300px; border: 3px solid #ff00ff; background: #000; padding: 10px; display: block; margin: 0 auto;">
+                        <div style="position: relative; display: inline-block;">
+                            <img id="portrait-img" style="max-width: 300px; max-height: 300px; border: 3px solid #ff00ff; background: #000; padding: 10px; display: block; margin: 0 auto;">
+                            <div id="portrait-loading" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #ff00ff; display: none; font-size: 14px;">
+                                ⏳ Generating...
+                            </div>
+                        </div>
                         <div style="color: #888; font-size: 11px; margin: 10px 0;">Used for dialogue boxes</div>
                         <button onclick="regeneratePortrait()" style="padding: 8px 20px; font-size: 14px;">
                             🔄 Regenerate Portrait
@@ -495,6 +509,7 @@ Return just the portrait prompt text.</textarea>
                         <button onclick="generateVideo('down')" id="btn-video-down" style="width: 100%; margin: 5px 0;">Start Generation</button>
                         <button onclick="checkVideo('down')" id="btn-check-down" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
                         <button onclick="processFrames('down')" id="btn-process-down" style="width: 100%; margin: 5px 0; display: none;">Process Frames</button>
+                        <button onclick="reprocessFrames('down')" id="btn-reprocess-down" style="width: 100%; margin: 5px 0; display: none; background: #ff00ff;">🔄 Reprocess Frames</button>
                         <div id="status-down" style="color: #888; font-size: 12px;">Not started</div>
                         <video id="video-down" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
@@ -509,6 +524,7 @@ Return just the portrait prompt text.</textarea>
                         <button onclick="generateVideo('right')" id="btn-video-right" style="width: 100%; margin: 5px 0;">Start Generation</button>
                         <button onclick="checkVideo('right')" id="btn-check-right" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
                         <button onclick="processFrames('right')" id="btn-process-right" style="width: 100%; margin: 5px 0; display: none;">Process Frames</button>
+                        <button onclick="reprocessFrames('right')" id="btn-reprocess-right" style="width: 100%; margin: 5px 0; display: none; background: #ff00ff;">🔄 Reprocess Frames</button>
                         <div id="status-right" style="color: #888; font-size: 12px;">Not started</div>
                         <video id="video-right" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
@@ -523,6 +539,7 @@ Return just the portrait prompt text.</textarea>
                         <button onclick="generateVideo('left')" id="btn-video-left" style="width: 100%; margin: 5px 0;">Start Generation</button>
                         <button onclick="checkVideo('left')" id="btn-check-left" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
                         <button onclick="processFrames('left')" id="btn-process-left" style="width: 100%; margin: 5px 0; display: none;">Process Frames</button>
+                        <button onclick="reprocessFrames('left')" id="btn-reprocess-left" style="width: 100%; margin: 5px 0; display: none; background: #ff00ff;">🔄 Reprocess Frames</button>
                         <div id="status-left" style="color: #888; font-size: 12px;">Not started</div>
                         <video id="video-left" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
@@ -537,6 +554,7 @@ Return just the portrait prompt text.</textarea>
                         <button onclick="generateVideo('up')" id="btn-video-up" style="width: 100%; margin: 5px 0;">Start Generation</button>
                         <button onclick="checkVideo('up')" id="btn-check-up" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
                         <button onclick="processFrames('up')" id="btn-process-up" style="width: 100%; margin: 5px 0; display: none;">Process Frames</button>
+                        <button onclick="reprocessFrames('up')" id="btn-reprocess-up" style="width: 100%; margin: 5px 0; display: none; background: #ff00ff;">🔄 Reprocess Frames</button>
                         <div id="status-up" style="color: #888; font-size: 12px;">Not started</div>
                         <video id="video-up" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
@@ -629,8 +647,18 @@ Return just the portrait prompt text.</textarea>
                 const card = document.createElement('div');
                 card.style.cssText = 'background: #1a1a1a; border: 2px solid #333; padding: 15px; cursor: pointer;';
 
-                const preview = char.assets.selectedVariant !== null
-                    ? `<img src="assets/characters/${char.id}/variants/variant_${char.assets.selectedVariant + 1}.png" style="width: 100%; margin-bottom: 10px;">`
+                // Show base sprite if available, otherwise show selected variant
+                let previewPath = null;
+                if (char.assets.baseSprite) {
+                    previewPath = `assets/characters/${char.id}/${char.assets.baseSprite.localPath}`;
+                } else if (char.assets.selectedVariant !== null) {
+                    previewPath = `assets/characters/${char.id}/variants/variant_${char.assets.selectedVariant + 1}.png`;
+                }
+
+                // Add cache-busting timestamp to force reload of updated sprites
+                const cacheBust = char.updatedAt ? `?t=${new Date(char.updatedAt).getTime()}` : '';
+                const preview = previewPath
+                    ? `<img src="${previewPath}${cacheBust}" style="width: 100%; margin-bottom: 10px; image-rendering: pixelated;">`
                     : '';
 
                 const displayName = char.name || char.userPrompt || char.prompt || 'Unnamed';
@@ -798,10 +826,26 @@ Return just the portrait prompt text.</textarea>
                         video.load();
                         video.style.display = 'block';
 
-                        // Update status and buttons
-                        status.textContent = '✓ Video saved! Ready to process frames.';
-                        status.style.color = '#00ff00';
-                        processBtn.style.display = 'block';
+                        // Check if frames already processed for this direction
+                        const hasProcessedFrames = char.assets.frames && char.assets.frames[dir];
+
+                        const reprocessBtn = document.getElementById(`btn-reprocess-${dir}`);
+
+                        if (hasProcessedFrames) {
+                            // Frames already processed - show ready state + reprocess option
+                            status.textContent = `✓ Video & ${char.assets.frames[dir].count} frames ready!`;
+                            status.style.color = '#00ff00';
+                            btn.style.display = 'block';
+                            btn.textContent = 'Regenerate';
+                            btn.disabled = false;
+                            reprocessBtn.style.display = 'block';
+                        } else {
+                            // Video saved but frames not processed yet
+                            status.textContent = '✓ Video saved! Ready to process frames.';
+                            status.style.color = '#00ff00';
+                            processBtn.style.display = 'block';
+                            reprocessBtn.style.display = 'block';
+                        }
                     }
                 }
 
@@ -1055,13 +1099,14 @@ Return just the portrait prompt text.</textarea>
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         prompt: document.getElementById('char-prompt').value,
-                        spritePrompt: editedPrompt  // Use edited sprite prompt
+                        spritePrompt: editedPrompt,  // Use edited sprite prompt
+                        characterId: currentCharacterId  // Preserve existing character if editing
                     })
                 });
 
                 const data = await response.json();
                 sessionId = data.sessionId;
-                currentCharacterId = data.characterId;
+                currentCharacterId = data.characterId || currentCharacterId;
 
                 displayVariants(data.variants);
 
@@ -1281,6 +1326,7 @@ Return just the portrait prompt text.</textarea>
 
         async function generatePortrait() {
             const portraitImg = document.getElementById('portrait-img');
+            const portraitLoading = document.getElementById('portrait-loading');
             const baseUrl = await findApiServer();
 
             // Get prompt from current-user-prompt field, fallback to stored or input
@@ -1294,6 +1340,12 @@ Return just the portrait prompt text.</textarea>
             }
 
             console.log('Generating portrait with prompt:', prompt);
+
+            // Show loading state
+            if (portraitLoading) {
+                portraitLoading.style.display = 'block';
+                portraitImg.style.opacity = '0.3';
+            }
 
             try {
                 const response = await fetch(`${baseUrl}/api/generate-portrait`, {
@@ -1312,11 +1364,17 @@ Return just the portrait prompt text.</textarea>
 
                 const data = await response.json();
                 portraitImg.src = data.portraitUrl;
+                portraitImg.style.opacity = '1';
 
                 console.log('Portrait generated:', data.portraitUrl);
             } catch (error) {
                 console.error('Portrait generation error:', error);
                 portraitImg.style.border = '3px solid #ff0000';
+                portraitImg.style.opacity = '1';
+            } finally {
+                if (portraitLoading) {
+                    portraitLoading.style.display = 'none';
+                }
             }
         }
 
@@ -1340,10 +1398,23 @@ Return just the portrait prompt text.</textarea>
                 }
 
                 const data = await response.json();
-                document.getElementById('base-sprite-img').src = data.spriteUrl;
-                selectedVariantUrl = data.spriteUrl;
 
-                showNotification('Base sprite regenerated!', 'success', 3000);
+                // Update UI and stored reference
+                const displayUrl = data.spriteUrl.startsWith('http')
+                    ? data.spriteUrl
+                    : `${baseUrl}${data.spriteUrl}`;
+
+                // Add cache-busting to force browser reload
+                const cacheBustUrl = displayUrl.includes('?')
+                    ? `${displayUrl}&t=${Date.now()}`
+                    : `${displayUrl}?t=${Date.now()}`;
+
+                document.getElementById('base-sprite-img').src = cacheBustUrl;
+                selectedVariantUrl = displayUrl;  // Store without cache-bust for API calls
+
+                console.log('Base sprite updated, new URL:', displayUrl);
+
+                showNotification('✓ Base sprite regenerated! Library preview will update when you return.', 'success', 4000);
             } catch (error) {
                 showNotification('Failed to regenerate: ' + error.message, 'error');
             }
@@ -1351,6 +1422,8 @@ Return just the portrait prompt text.</textarea>
 
         window.regeneratePortrait = async function() {
             const baseUrl = await findApiServer();
+            const portraitImg = document.getElementById('portrait-img');
+            const portraitLoading = document.getElementById('portrait-loading');
 
             // Get prompt from current-user-prompt field, fallback to stored or input
             const prompt = document.getElementById('current-user-prompt')?.value ||
@@ -1363,7 +1436,12 @@ Return just the portrait prompt text.</textarea>
             }
 
             console.log('Regenerating portrait with prompt:', prompt);
-            showNotification('Regenerating portrait...', 'info', 2000);
+
+            // Show loading state
+            if (portraitLoading) {
+                portraitLoading.style.display = 'block';
+                portraitImg.style.opacity = '0.3';
+            }
 
             try {
                 const response = await fetch(`${baseUrl}/api/generate-portrait`, {
@@ -1381,11 +1459,17 @@ Return just the portrait prompt text.</textarea>
                 }
 
                 const data = await response.json();
-                document.getElementById('portrait-img').src = data.portraitUrl;
+                portraitImg.src = data.portraitUrl;
+                portraitImg.style.opacity = '1';
 
                 showNotification('Portrait regenerated!', 'success', 3000);
             } catch (error) {
+                portraitImg.style.opacity = '1';
                 showNotification('Failed to regenerate: ' + error.message, 'error');
+            } finally {
+                if (portraitLoading) {
+                    portraitLoading.style.display = 'none';
+                }
             }
         };
 
@@ -1396,6 +1480,9 @@ Return just the portrait prompt text.</textarea>
             showNotification(`Regenerating ${direction} pose...`, 'info', 2000);
 
             try {
+                // Use current base sprite or down pose as reference
+                const baseImage = selectedVariantUrl || generatedPoses.down;
+
                 // Call pose generation with custom prompt
                 const response = await fetch(`${baseUrl}/api/character-pose-single`, {
                     method: 'POST',
@@ -1403,7 +1490,7 @@ Return just the portrait prompt text.</textarea>
                     body: JSON.stringify({
                         characterId: currentCharacterId,
                         direction,
-                        baseImage: generatedPoses.down,
+                        baseImage: baseImage,
                         customPrompt: promptText
                     })
                 });
@@ -1503,6 +1590,11 @@ Return just the portrait prompt text.</textarea>
             }
         };
 
+        window.reprocessFrames = async function(direction) {
+            // Same as processFrames but called from Reprocess button
+            await processFrames(direction);
+        };
+
         window.processFrames = async function(direction) {
             const status = document.getElementById(`status-${direction}`);
             const processBtn = document.getElementById(`btn-process-${direction}`);
@@ -1533,11 +1625,13 @@ Return just the portrait prompt text.</textarea>
                 status.textContent = `✓ ${data.frameCount} frames extracted & processed!`;
                 status.style.color = '#00ff00';
 
-                // Reset buttons
+                // Show both regenerate and reprocess buttons
+                const reprocessBtn = document.getElementById(`btn-reprocess-${direction}`);
                 processBtn.style.display = 'none';
                 btn.style.display = 'block';
                 btn.disabled = false;
                 btn.textContent = 'Regenerate';
+                reprocessBtn.style.display = 'block';
 
                 // Display frames
                 if (data.frames && data.frames.length > 0) {
@@ -1591,18 +1685,35 @@ Return just the portrait prompt text.</textarea>
                 if (data.status === 'succeeded') {
                     // Video ready - display it
                     const baseUrl = await findApiServer();
-                    video.src = `${baseUrl}${data.videoUrl}`;
-                    video.load(); // Force video element to load the new source
+
+                    // Add cache-busting timestamp to force reload
+                    const timestamp = Date.now();
+                    const videoUrl = `${baseUrl}${data.videoUrl}?t=${timestamp}`;
+
+                    // Force complete video reload
+                    video.pause();
+                    video.removeAttribute('src');
+                    video.load();
+
+                    // Set new source and reload
+                    video.src = videoUrl;
+                    video.load();
                     video.style.display = 'block';
+
                     status.textContent = '✓ Video saved! Ready to process frames.';
                     status.style.color = '#00ff00';
 
-                    console.log(`Video loaded: ${video.src}`);
+                    console.log(`Video loaded: ${direction}.mp4`);
 
-                    // Show process frames button
+                    // Always show process frames button for new video
+                    // (Old frames are from old video and should be regenerated)
                     const processBtn = document.getElementById(`btn-process-${direction}`);
+                    const reprocessBtn = document.getElementById(`btn-reprocess-${direction}`);
                     checkBtn.style.display = 'none';
+                    btn.style.display = 'none';
                     processBtn.style.display = 'block';
+                    processBtn.disabled = false;
+                    reprocessBtn.style.display = 'block';
 
                     showNotification(`${direction} video ready!`, 'success', 3000);
                 } else if (data.status === 'failed') {
@@ -1886,7 +1997,9 @@ Return just the portrait prompt text.</textarea>
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        prompt: document.getElementById('char-prompt').value
+                        prompt: document.getElementById('char-prompt').value,
+                        spritePrompt: spritePrompt,  // Include sprite prompt
+                        characterId: currentCharacterId  // Preserve existing character if editing
                     })
                 });
 
@@ -1895,7 +2008,7 @@ Return just the portrait prompt text.</textarea>
                 }
 
                 const data = await response.json();
-                currentCharacterId = data.characterId;
+                currentCharacterId = data.characterId || currentCharacterId;
 
                 // Update variants on same page
                 displayVariants(data.variants);
@@ -1934,6 +2047,14 @@ Return just the portrait prompt text.</textarea>
             document.querySelectorAll('.step').forEach(step => step.classList.remove('active'));
             document.getElementById('step-0').classList.add('active');
             loadCharacterLibrary();
+        };
+
+        window.returnToLibrary = function() {
+            // Return to library from any step
+            document.querySelectorAll('.step').forEach(step => step.classList.remove('active'));
+            document.getElementById('step-0').classList.add('active');
+            loadCharacterLibrary();
+            console.log('✓ Returned to library');
         };
 
         // Initialize on page load
