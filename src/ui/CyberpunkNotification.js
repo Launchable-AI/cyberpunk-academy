@@ -93,9 +93,14 @@ export default class CyberpunkNotification {
     animateScanline(graphics, x, y, width, height, color) {
         let offset = 0;
 
-        this.scene.time.addEvent({
+        const timerEvent = this.scene.time.addEvent({
             delay: 100,
             callback: () => {
+                if (!graphics || !graphics.scene) {
+                    // Graphics destroyed, stop the timer
+                    timerEvent.remove();
+                    return;
+                }
                 graphics.clear();
                 graphics.lineStyle(1, color, 0.3);
 
@@ -108,6 +113,9 @@ export default class CyberpunkNotification {
             },
             loop: true
         });
+
+        // Store timer on graphics object so it can be cleaned up
+        graphics.scanlineTimer = timerEvent;
     }
 
     getIcon(type) {
@@ -133,6 +141,11 @@ export default class CyberpunkNotification {
                 notification.bg.destroy();
                 notification.text.destroy();
                 notification.iconText.destroy();
+
+                // Stop scanline timer before destroying
+                if (notification.scanline.scanlineTimer) {
+                    notification.scanline.scanlineTimer.remove();
+                }
                 notification.scanline.destroy();
 
                 // Remove from active list
