@@ -20,16 +20,18 @@
 
         #app {
             display: grid;
-            grid-template-columns: 200px 1fr;
+            grid-template-columns: 280px 1fr;
             grid-template-rows: 60px 1fr;
             height: 100vh;
+            gap: 10px;
+            padding: 10px;
         }
 
         /* Header */
         #header {
             grid-column: 1 / -1;
             background: #1a1a1a;
-            border-bottom: 2px solid #00ffff;
+            border: 2px solid #00ffff;
             padding: 15px 20px;
             display: flex;
             align-items: center;
@@ -40,47 +42,79 @@
             font-size: 24px;
             color: #00ffff;
             text-shadow: 0 0 10px #00ffff;
+            text-transform: uppercase;
+            letter-spacing: 2px;
         }
 
         #header-buttons button {
-            background: #ff00ff;
-            margin-left: 10px;
+            width: auto;
+            padding: 10px 20px;
         }
 
         /* Sidebar Navigation */
         #sidebar {
             background: #1a1a1a;
-            border-right: 2px solid #00ffff;
+            border: 2px solid #00ffff;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-section {
             padding: 20px 0;
         }
 
+        .sidebar-section-title {
+            padding: 0 20px 10px;
+            color: #ffff00;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-bottom: 1px solid #333;
+            margin-bottom: 5px;
+        }
+
         .nav-item {
-            padding: 15px 20px;
+            padding: 12px 20px;
             cursor: pointer;
-            border-left: 3px solid transparent;
-            transition: all 0.2s;
+            transition: all 0.15s ease;
             color: #00ffff;
+            display: flex;
+            align-items: center;
+            border-left: 3px solid transparent;
+            font-size: 14px;
         }
 
         .nav-item:hover {
-            background: #222;
-            border-left-color: #ffff00;
+            background: #001a33;
+            border-left-color: #00ffff;
         }
 
         .nav-item.active {
-            background: #2a2a2a;
+            background: #001a33;
             border-left-color: #00ff00;
             color: #00ff00;
         }
 
+        .nav-item.deprecated {
+            opacity: 0.4;
+        }
+
+        .nav-item.deprecated:hover {
+            opacity: 0.6;
+        }
+
         .nav-icon {
             margin-right: 10px;
+            font-size: 16px;
         }
 
         /* Content Area */
         #content {
             background: #000;
+            border: 2px solid #00ffff;
             overflow: hidden;
+            position: relative;
         }
 
         iframe {
@@ -98,73 +132,91 @@
             height: 100%;
             padding: 40px;
             text-align: center;
+            background: #0a0a0a;
         }
 
         #welcome h2 {
-            font-size: 48px;
+            font-size: 36px;
             color: #00ffff;
-            text-shadow: 0 0 30px #00ffff;
-            margin-bottom: 20px;
+            text-shadow: 0 0 20px #00ffff;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 3px;
         }
 
         #welcome p {
-            font-size: 18px;
+            font-size: 14px;
             color: #888;
             margin-bottom: 40px;
             max-width: 600px;
+            line-height: 1.6;
         }
 
         .tool-grid {
             display: grid;
-            grid-template-columns: repeat(3, 250px);
-            gap: 30px;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            max-width: 1000px;
+            width: 100%;
         }
 
         .tool-card {
             background: #1a1a1a;
             border: 2px solid #00ffff;
-            padding: 30px;
+            padding: 25px;
             cursor: pointer;
-            transition: all 0.3s;
+            transition: all 0.2s ease;
+            text-align: left;
         }
 
         .tool-card:hover {
             border-color: #00ff00;
-            box-shadow: 0 0 30px rgba(0, 255, 0, 0.3);
-            transform: translateY(-5px);
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.2);
+            transform: translateY(-3px);
         }
 
         .tool-card h3 {
-            font-size: 24px;
-            color: #ff00ff;
-            margin-bottom: 15px;
+            font-size: 18px;
+            color: #00ffff;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
         }
 
         .tool-card p {
-            font-size: 14px;
+            font-size: 12px;
             color: #888;
-            line-height: 1.6;
+            line-height: 1.5;
         }
 
         .tool-icon {
-            font-size: 48px;
-            margin-bottom: 15px;
+            font-size: 36px;
+            margin-bottom: 12px;
+            display: block;
         }
 
         button {
             background: #00ffff;
             color: #000;
-            border: none;
+            border: 2px solid #00ffff;
             padding: 10px 20px;
             font-family: 'Courier New', monospace;
-            font-size: 14px;
+            font-size: 13px;
             font-weight: bold;
             cursor: pointer;
-            transition: all 0.2s;
+            transition: all 0.15s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
         }
 
         button:hover {
             background: #00ff00;
+            border-color: #00ff00;
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.3);
+        }
+
+        button:active {
+            transform: translateY(1px);
         }
     </style>
 </head>
@@ -172,43 +224,54 @@
     <div id="app">
         <!-- Header -->
         <div id="header">
-            <h1>⚡ HACKER ACADEMY BUILD HUB</h1>
+            <h1>⚡ BUILD HUB</h1>
             <div id="header-buttons">
-                <button onclick="openGame()">Launch Game</button>
+                <button onclick="openGame()">🎮 Launch Game</button>
             </div>
         </div>
 
         <!-- Sidebar -->
         <div id="sidebar">
-            <div class="nav-item active" onclick="showWelcome()">
-                <span class="nav-icon">🏠</span> Home
-            </div>
-            <div class="nav-item" onclick="loadTool('scene-generator')">
-                <span class="nav-icon">🎬</span> Scenes
-            </div>
-            <div class="nav-item" onclick="loadTool('character-creator')">
-                <span class="nav-icon">🎨</span> Characters
-            </div>
-            <div class="nav-item" onclick="loadTool('stories')">
-                <span class="nav-icon">📖</span> Stories
-            </div>
-            <div class="nav-item" onclick="loadTool('asset-browser')">
-                <span class="nav-icon">🖼️</span> Assets
-            </div>
-            <div class="nav-item" onclick="loadTool('world-builder')">
-                <span class="nav-icon">🌍</span> Worlds
-            </div>
-            <div class="nav-item" onclick="loadTool('settings')">
-                <span class="nav-icon">⚙️</span> Settings
+            <div class="sidebar-section">
+                <div class="sidebar-section-title">Navigation</div>
+                <div class="nav-item active" onclick="showWelcome()">
+                    <span class="nav-icon">🏠</span> <span>Home</span>
+                </div>
             </div>
 
-            <div style="margin-top: auto; padding-top: 20px; border-top: 1px solid #333;">
-                <div style="padding: 10px 20px; color: #666; font-size: 11px;">DEPRECATED</div>
-                <div class="nav-item" onclick="loadTool('map-editor')" style="opacity: 0.5;">
-                    <span class="nav-icon">🗺️</span> Map Editor (Legacy)
+            <div class="sidebar-section">
+                <div class="sidebar-section-title">Build Tools</div>
+                <div class="nav-item" onclick="loadTool('scene-generator')">
+                    <span class="nav-icon">🎬</span> <span>Scenes</span>
                 </div>
-                <div class="nav-item" onclick="loadTool('map-selector')" style="opacity: 0.5;">
-                    <span class="nav-icon">📚</span> Map Library (Legacy)
+                <div class="nav-item" onclick="loadTool('character-creator')">
+                    <span class="nav-icon">🎨</span> <span>Characters</span>
+                </div>
+                <div class="nav-item" onclick="loadTool('stories')">
+                    <span class="nav-icon">📖</span> <span>Stories</span>
+                </div>
+                <div class="nav-item" onclick="loadTool('asset-browser')">
+                    <span class="nav-icon">🖼️</span> <span>Assets</span>
+                </div>
+                <div class="nav-item" onclick="loadTool('world-builder')">
+                    <span class="nav-icon">🌍</span> <span>Worlds</span>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <div class="sidebar-section-title">Configuration</div>
+                <div class="nav-item" onclick="loadTool('settings')">
+                    <span class="nav-icon">⚙️</span> <span>Settings</span>
+                </div>
+            </div>
+
+            <div class="sidebar-section" style="margin-top: auto; border-top: 2px solid #333;">
+                <div class="sidebar-section-title" style="color: #666;">Legacy Tools</div>
+                <div class="nav-item deprecated" onclick="loadTool('map-editor')">
+                    <span class="nav-icon">🗺️</span> <span>Map Editor</span>
+                </div>
+                <div class="nav-item deprecated" onclick="loadTool('map-selector')">
+                    <span class="nav-icon">📚</span> <span>Map Library</span>
                 </div>
             </div>
         </div>
@@ -217,26 +280,44 @@
         <div id="content">
             <!-- Welcome Screen -->
             <div id="welcome">
-                <h2>🎮 BUILD YOUR GAME</h2>
-                <p>Create maps, characters, and stories for Hacker Academy. Select a tool from the sidebar or quick-launch below.</p>
+                <h2>BUILD YOUR GAME</h2>
+                <p>Create scenes, characters, and stories for Hacker Academy. Select a tool from the sidebar or quick-launch below.</p>
 
                 <div class="tool-grid">
                     <div class="tool-card" onclick="loadTool('scene-generator')">
-                        <div class="tool-icon">🎬</div>
+                        <span class="tool-icon">🎬</span>
                         <h3>Scenes</h3>
                         <p>Generate full scene images with AI. Auto-detects walkable areas using segmentation. One-shot environment creation.</p>
                     </div>
 
                     <div class="tool-card" onclick="loadTool('character-creator')">
-                        <div class="tool-icon">🎨</div>
+                        <span class="tool-icon">🎨</span>
                         <h3>Characters</h3>
                         <p>Generate animated character sprites from text descriptions. AI-powered creation pipeline.</p>
                     </div>
 
                     <div class="tool-card" onclick="loadTool('stories')">
-                        <div class="tool-icon">📖</div>
+                        <span class="tool-icon">📖</span>
                         <h3>Stories</h3>
                         <p>Play and manage story scenarios. Each story bundles characters, scenes, and quests into a complete experience.</p>
+                    </div>
+
+                    <div class="tool-card" onclick="loadTool('asset-browser')">
+                        <span class="tool-icon">🖼️</span>
+                        <h3>Assets</h3>
+                        <p>Browse and manage all your game assets. View scenes, characters, and other resources in one place.</p>
+                    </div>
+
+                    <div class="tool-card" onclick="loadTool('world-builder')">
+                        <span class="tool-icon">🌍</span>
+                        <h3>Worlds</h3>
+                        <p>Connect scenes together to create complete game worlds. Define exits, transitions, and navigation.</p>
+                    </div>
+
+                    <div class="tool-card" onclick="loadTool('settings')">
+                        <span class="tool-icon">⚙️</span>
+                        <h3>Settings</h3>
+                        <p>Configure API keys, manage prompts, and customize your build environment settings.</p>
                     </div>
                 </div>
             </div>
@@ -322,6 +403,7 @@
                 'story-editor': 3,
                 'asset-browser': 4,
                 'world-builder': 5,
+                'settings': 6,
                 'prompt-manager': 6,
                 'map-editor': 7,
                 'map-selector': 8
