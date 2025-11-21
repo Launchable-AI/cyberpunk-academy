@@ -16,8 +16,9 @@ export default class TextInput {
     }
 
     create() {
-        // Player portrait (shows when typing)
-        this.playerPortrait = this.scene.add.image(0, 0, 'portrait-zara'); // Player is Zara
+        // Player portrait (shows when typing) - will be set when shown
+        // Start with a fallback, but we'll update it in show() with actual player character
+        this.playerPortrait = this.scene.add.image(0, 0, 'player-walk-south-0');
         this.playerPortrait.setDisplaySize(60, 60);
         this.playerPortrait.setDepth(1005);
         this.playerPortrait.setVisible(false);
@@ -138,6 +139,35 @@ export default class TextInput {
         this.isActive = true;
         this.onSubmit = onSubmit;
         this.onCancel = onCancel;
+
+        // Try to load player's actual portrait image
+        const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
+        const playerCharId = settings.defaultPlayerCharacter?.characterId;
+
+        if (playerCharId) {
+            const portraitKey = `portrait-player-${playerCharId}`;
+            const portraitPath = `/character-assets/${playerCharId}/portrait.png`;
+
+            // Load portrait if not already loaded
+            if (!this.scene.textures.exists(portraitKey)) {
+                console.log('📸 Loading player portrait from:', portraitPath);
+                this.scene.load.image(portraitKey, portraitPath);
+                this.scene.load.once('complete', () => {
+                    if (this.scene.textures.exists(portraitKey)) {
+                        this.playerPortrait.setTexture(portraitKey);
+                        console.log('✓ Player portrait loaded and set');
+                    }
+                });
+                this.scene.load.start();
+            } else {
+                this.playerPortrait.setTexture(portraitKey);
+                console.log('📸 Player portrait set to cached:', portraitKey);
+            }
+        } else {
+            // Fallback to sprite
+            this.playerPortrait.setTexture('player-walk-south-0');
+            console.log('📸 Player portrait fallback to sprite');
+        }
 
         // Responsive width based on viewport
         const cam = this.scene.cameras.main;

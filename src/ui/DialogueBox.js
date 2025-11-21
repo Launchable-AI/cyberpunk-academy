@@ -109,7 +109,7 @@ export default class DialogueBox {
 
         // Cyberpunk loading spinner
         this.loadingSpinner = this.scene.add.graphics();
-        this.loadingSpinner.setDepth(1003);
+        this.loadingSpinner.setDepth(2000); // High depth
         this.loadingSpinner.setVisible(false);
         this.loadingAngle = 0;
 
@@ -259,13 +259,17 @@ export default class DialogueBox {
         this.nameText.setText(characterName.toUpperCase());
 
         // Try to set portrait
-        try {
+        console.log('🖼️ Setting portrait:', portraitKey, 'exists:', this.scene.textures.exists(portraitKey));
+
+        if (this.scene.textures.exists(portraitKey) && portraitKey !== '__MISSING') {
             this.portraitImage.setTexture(portraitKey);
-            // Force resize to 100x100 (HD portraits are much larger)
             this.portraitImage.setDisplaySize(100, 100);
-        } catch (e) {
-            console.warn('Portrait texture not found:', portraitKey);
-            this.portraitImage.setTexture('player-walk-south-0');
+            console.log('✓ Portrait set to:', portraitKey);
+        } else {
+            // Use first frame of player sprite as fallback
+            const fallback = 'player-walk-south-0';
+            console.warn('⚠️ Portrait not found:', portraitKey, 'using fallback:', fallback);
+            this.portraitImage.setTexture(fallback);
             this.portraitImage.setDisplaySize(100, 100);
         }
 
@@ -276,6 +280,14 @@ export default class DialogueBox {
             } else {
                 el.setVisible(true);
             }
+        });
+
+        console.log('📦 Dialogue elements after show:', {
+            bgBoxVisible: this.bgBox?.visible,
+            portraitVisible: this.portraitImage?.visible,
+            textVisible: this.textObject?.visible,
+            nameVisible: this.nameText?.visible,
+            totalElements: this.elements.length
         });
 
         console.log('Dialogue box shown, elements visible');
@@ -351,11 +363,23 @@ export default class DialogueBox {
      * Show cyberpunk loading spinner
      */
     showLoading() {
+        console.log('🔄 DialogueBox: Showing loading animation at', this.loadingSpinnerX, this.loadingSpinnerY);
         this.loadingSpinner.setVisible(true);
         this.textObject.setVisible(false);
         this.loadingAngle = 0;
 
+        console.log('🔄 Loading spinner state:', {
+            visible: this.loadingSpinner.visible,
+            depth: this.loadingSpinner.depth,
+            scrollFactorX: this.loadingSpinner.scrollFactorX,
+            scrollFactorY: this.loadingSpinner.scrollFactorY
+        });
+
         // Animate cyberpunk spinner
+        if (this.loadingTimer) {
+            this.loadingTimer.remove();
+        }
+
         this.loadingTimer = this.scene.time.addEvent({
             delay: 50,
             callback: () => {
@@ -364,6 +388,9 @@ export default class DialogueBox {
             },
             loop: true
         });
+
+        // Draw initial frame immediately
+        this.drawCyberpunkSpinner();
     }
 
     /**
@@ -378,9 +405,9 @@ export default class DialogueBox {
         const y = this.loadingSpinnerY;
         const radius = 20;
 
-        // Make spinner follow world
+        // Make spinner follow world and render on TOP
         this.loadingSpinner.setScrollFactor(1);
-        this.loadingSpinner.setDepth(1004);
+        this.loadingSpinner.setDepth(2000); // Very high depth to ensure visibility
 
         // Outer ring (cyan)
         this.loadingSpinner.lineStyle(4, 0x00ffff, 1);
@@ -432,6 +459,7 @@ export default class DialogueBox {
     appendText(text) {
         // Hide loading on first character
         if (this.currentText.length === 0) {
+            console.log('🔄 First token received, hiding loading animation');
             this.hideLoading();
         }
 

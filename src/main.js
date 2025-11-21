@@ -128,15 +128,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Get character data from spawned characters
             const npcSprite = scene.sceneLoader?.spawnedCharacters?.find(c => c.characterId === npcId);
-            const npcName = npcSprite?.characterName || npcId;
+            let npcName = npcSprite?.characterName || npcId;
 
-            // Get portrait image path (use character's portrait if available)
+            // Clean up character ID if it's still showing the raw ID
+            if (npcName.startsWith('char_')) {
+                npcName = 'NPC'; // Fallback display name
+            }
+
+            // Get portrait - check multiple sources
             let portraitUrl = null;
+
+            // Try character data portrait first
             if (npcSprite?.characterData?.portrait) {
                 portraitUrl = npcSprite.characterData.portrait;
             }
+            // Try direct portrait path from character-assets
+            else if (npcId.startsWith('char_')) {
+                portraitUrl = `/character-assets/${npcId}/portrait.png`;
+            }
 
-            console.log('📸 Chat entry for:', npcName, 'portrait:', portraitUrl);
+            console.log('📸 Chat entry - ID:', npcId, 'Name:', npcName, 'Portrait:', portraitUrl, 'Sprite:', npcSprite);
 
             html += `
                 <div style="margin-bottom: 15px; padding: 12px; background: rgba(26, 26, 46, 0.6); border: 2px solid #00ffff; border-radius: 4px; cursor: pointer; transition: all 0.2s;"

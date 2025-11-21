@@ -320,7 +320,7 @@
 
         <div id="scene-exits"></div>
 
-        <button onclick="addExit()" class="secondary">+ Add Exit</button>
+        <!-- Add Exit button removed - exits should be defined in Scene Generator -->
         <button onclick="removeScene()" class="danger" style="margin-top: 20px;">Remove from World</button>
       </div>
 
@@ -870,15 +870,28 @@
       // Draw grid
       drawGrid();
 
-      // Draw connections
+      // Draw connections - ONLY for exits that have a target configured
+      let connectionCount = 0;
       world.nodes.forEach(fromNode => {
+        if (!fromNode.exits) return;
+
         fromNode.exits.forEach(exit => {
-          const toNode = world.nodes.find(n => n.sceneId === exit.targetSceneId);
-          if (toNode) {
-            drawConnection(fromNode, toNode);
+          // Only draw connection if exit has a target scene configured
+          if (exit.targetSceneId) {
+            const toNode = world.nodes.find(n => n.sceneId === exit.targetSceneId);
+            if (toNode) {
+              drawConnection(fromNode, toNode);
+              connectionCount++;
+            } else {
+              console.warn('Connection target not found:', exit.targetSceneId);
+            }
           }
         });
       });
+
+      if (connectionCount > 0) {
+        console.log('Drew', connectionCount, 'connections on canvas');
+      }
 
       // Draw nodes
       world.nodes.forEach(node => {
@@ -1047,34 +1060,41 @@
 
       if (!selectedNode) return;
 
-      // Load exits from scene library if not already loaded
-      if (!selectedNode.exitsLoaded) {
-        const sceneLibrary = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
-        const sceneData = sceneLibrary.find(s => s.id === selectedNode.sceneId);
+      // ALWAYS reload exits from scene library (scene is source of truth)
+      const sceneLibrary = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+      const sceneData = sceneLibrary.find(s => s.id === selectedNode.sceneId);
 
-        if (sceneData && sceneData.data.exits) {
-          // Initialize exits array if needed
-          if (!selectedNode.exits) selectedNode.exits = [];
+      if (sceneData && sceneData.data.exits) {
+        console.log('Loading exits from scene library:');
+        console.log('  Scene:', selectedNode.sceneName);
+        console.log('  Exits in scene data:', sceneData.data.exits);
 
-          // Add exits from scene that aren't already in world
-          sceneData.data.exits.forEach(sceneExit => {
-            // Check if this exit already exists in world
-            const exists = selectedNode.exits.some(e => e.label === sceneExit.label);
-            if (!exists) {
-              selectedNode.exits.push({
-                label: sceneExit.label,
-                x1: sceneExit.x1,
-                y1: sceneExit.y1,
-                x2: sceneExit.x2,
-                y2: sceneExit.y2,
-                targetSceneId: null  // To be configured
-              });
-            }
-          });
-
-          selectedNode.exitsLoaded = true;
-          console.log('Loaded', sceneData.data.exits.length, 'exits from scene', selectedNode.sceneName);
+        // Check for old format data in node
+        if (selectedNode.exitX !== undefined || selectedNode.exitY !== undefined) {
+          console.warn('  Detected OLD exit format (exitX/exitY) - will be replaced');
+          delete selectedNode.exitX;
+          delete selectedNode.exitY;
+          delete selectedNode.entryX;
+          delete selectedNode.entryY;
         }
+
+        console.log('  Current exits in node:', selectedNode.exits);
+
+        // ALWAYS reload from scene data (scene is source of truth for exit locations)
+        selectedNode.exits = sceneData.data.exits.map(sceneExit => ({
+          label: sceneExit.label,
+          x1: sceneExit.x1,
+          y1: sceneExit.y1,
+          x2: sceneExit.x2,
+          y2: sceneExit.y2,
+          targetSceneId: sceneExit.targetSceneId || sceneExit.targetScene || null
+        }));
+
+        console.log('Loaded', selectedNode.exits.length, 'exits from scene library');
+        console.log('Final exits:', selectedNode.exits);
+      } else {
+        // Scene has no exits
+        if (!selectedNode.exits) selectedNode.exits = [];
       }
 
       document.getElementById('prop-scene-name').value = selectedNode.sceneName;
@@ -1098,20 +1118,25 @@
           const div = document.createElement('div');
           div.className = 'connection-item';
 
-          // Support both old and new format
-          const zoneInfo = exit.triggerZone
-            ? `Zone: ${exit.triggerZone.width}×${exit.triggerZone.height} at (${exit.triggerZone.x}, ${exit.triggerZone.y})`
-            : `Point: (${exit.exitX || 0}, ${exit.exitY || 0})`;
-          const spawnInfo = exit.spawnPoint
-            ? `Spawn: (${exit.spawnPoint.x}, ${exit.spawnPoint.y})`
-            : `Entry: (${exit.entryX || 0}, ${exit.entryY || 0})`;
+          // Display exit info from Scene Generator format (x1, y1, x2, y2)
+          const width = exit.x2 - exit.x1;
+          const height = exit.y2 - exit.y1;
+          const zoneInfo = `Exit zone at (${exit.x1}, ${exit.y1})`;
+          const targetText = targetNode
+            ? `→ ${targetNode.sceneName}`
+            : `Not connected`;
 
           div.innerHTML = `
-            <div class="from-to">→ ${targetNode ? targetNode.sceneName : 'Unknown'}</div>
-            <div class="exit-entry" style="font-size: 10px;">
-              ${zoneInfo}<br>${spawnInfo}
+            <div style="color: ${targetNode ? '#00ff00' : '#ffff00'}; font-size: 11px; margin-bottom: 3px;">
+              ${targetText}
             </div>
-            <button onclick="editExit(${index})" style="width: 100%; padding: 5px; margin-top: 5px; font-size: 11px;">Edit</button>
+            <div class="exit-entry" style="font-size: 10px; color: #888;">
+              ${exit.label || 'Unnamed exit'}<br>
+              ${zoneInfo}
+            </div>
+            <button onclick="showScenePreview()" style="width: 100%; padding: 5px; margin-top: 5px; background: #00ff00; color: #000; font-size: 11px;">
+              ${targetNode ? 'View & Edit' : 'Set Target Scene'}
+            </button>
           `;
           exitsEl.appendChild(div);
         });
@@ -1140,37 +1165,9 @@
       showNotification(`"${selectedNode.sceneName}" set as starting scene`, 'success');
     };
 
+    // DEPRECATED: Old manual exit creation - exits should be defined in Scene Generator
     window.addExit = () => {
-      if (!selectedNode) return;
-
-      // Show available scenes (except self)
-      const otherScenes = world.nodes.filter(n => n.id !== selectedNode.id);
-
-      if (otherScenes.length === 0) {
-        showNotification('Add more scenes to create connections', 'warning');
-        return;
-      }
-
-      // Create new transition with default zone
-      const targetSceneId = otherScenes[0].sceneId;
-
-      selectedNode.exits.push({
-        targetSceneId: targetSceneId,
-        triggerZone: {
-          x: 100,
-          y: 100,
-          width: 64,  // Default zone size
-          height: 64
-        },
-        spawnPoint: {
-          x: 100,
-          y: 100
-        }
-      });
-
-      render();
-      showSceneProperties();
-      showNotification('Transition added! Use scene preview to configure', 'success');
+      showNotification('⚠️ Add exits in Scene Generator, not here', 'warning', 3000);
     };
 
     window.editExit = (index) => {
@@ -1667,37 +1664,36 @@
       previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
       previewCtx.drawImage(previewImage, 0, 0);
 
-      // Draw transition zones
+      // Draw transition zones from SCENE DATA (x1, y1, x2, y2)
       selectedNode.exits.forEach((exit, index) => {
         const isSelected = selectedExitIndex === index;
 
-        // Get zone coordinates (support both old and new format)
-        const zone = exit.triggerZone || {
-          x: exit.exitX || 100,
-          y: exit.exitY || 100,
-          width: 64,
-          height: 64
-        };
+        // Use x1, y1, x2, y2 from Scene Generator (correct format)
+        const x = exit.x1;
+        const y = exit.y1;
+        const width = exit.x2 - exit.x1;
+        const height = exit.y2 - exit.y1;
 
         // Draw trigger zone rectangle (green)
         previewCtx.fillStyle = isSelected ? 'rgba(0, 255, 0, 0.3)' : 'rgba(0, 255, 0, 0.2)';
         previewCtx.strokeStyle = '#00ff00';
         previewCtx.lineWidth = isSelected ? 3 : 2;
-        previewCtx.fillRect(zone.x, zone.y, zone.width, zone.height);
-        previewCtx.strokeRect(zone.x, zone.y, zone.width, zone.height);
+        previewCtx.fillRect(x, y, width, height);
+        previewCtx.strokeRect(x, y, width, height);
 
         // Draw zone label
+        const label = exit.label || `Transition ${index + 1}`;
         previewCtx.fillStyle = '#ffffff';
         previewCtx.strokeStyle = '#000000';
         previewCtx.lineWidth = 3;
         previewCtx.font = 'bold 12px monospace';
         previewCtx.textAlign = 'center';
-        previewCtx.strokeText(`Transition ${index + 1}`, zone.x + zone.width / 2, zone.y - 8);
-        previewCtx.fillText(`Transition ${index + 1}`, zone.x + zone.width / 2, zone.y - 8);
+        previewCtx.strokeText(label, x + width / 2, y - 8);
+        previewCtx.fillText(label, x + width / 2, y - 8);
 
         // Draw spawn point (cyan) - show for selected transition
-        if (isSelected) {
-          const spawn = exit.spawnPoint || { x: exit.entryX || 100, y: exit.entryY || 100 };
+        if (isSelected && exit.spawnPoint) {
+          const spawn = exit.spawnPoint;
 
           previewCtx.fillStyle = 'rgba(0, 255, 255, 0.8)';
           previewCtx.strokeStyle = '#00ffff';
@@ -1767,11 +1763,38 @@
           </button>
         `;
 
-        // Add event listener for target scene dropdown
+        // Add event listener for target scene dropdown - SAVE when changed!
         div.querySelector(`#exit-target-${index}`).addEventListener('change', (e) => {
-          exit.targetSceneId = e.target.value;
+          const newTargetId = e.target.value;
+          exit.targetSceneId = newTargetId;
+
+          console.log('=== Exit Target Changed ===');
+          console.log('  From scene:', selectedNode.sceneName, '(id:', selectedNode.sceneId, ')');
+          console.log('  Exit:', exit.label);
+          console.log('  New target ID:', newTargetId);
+          const targetScene = world.nodes.find(n => n.sceneId === newTargetId);
+          console.log('  Target scene:', targetScene?.sceneName);
+          console.log('  Current world name:', currentWorldName || '(unnamed)');
+
+          // Update preview immediately
           updatePreviewExitsList();
           renderPreview();
+
+          // ALWAYS save - either update existing world or prompt for name
+          if (currentWorldName) {
+            console.log('  Saving to world:', currentWorldName);
+            saveWorldToStorage(currentWorldName, world);
+            console.log('  Connection saved! Should now see line on world canvas');
+            showNotification(`Connected "${exit.label}" → "${targetScene?.sceneName}" (saved)`, 'success', 2000);
+          } else {
+            console.log('  World has no name - showing save reminder');
+            showNotification('⚠️ Connection set - click "Save World" to persist!', 'warning', 3000);
+          }
+
+          // Force re-render of main canvas to show connection line
+          console.log('  Re-rendering world canvas...');
+          render();
+          console.log('========================');
         });
 
         listEl.appendChild(div);
@@ -1784,36 +1807,9 @@
       renderPreview();
     };
 
+    // DEPRECATED: Manual exit creation - exits come from Scene Generator
     window.addExitFromPreview = () => {
-      // Get other scenes
-      const otherScenes = world.nodes.filter(n => n.id !== selectedNode.id);
-
-      if (otherScenes.length === 0) {
-        showNotification('Add more scenes to create exits', 'warning');
-        return;
-      }
-
-      // Create new transition with default zone
-      const newExit = {
-        targetSceneId: otherScenes[0].sceneId,
-        triggerZone: {
-          x: 100,
-          y: 100,
-          width: 64,
-          height: 64
-        },
-        spawnPoint: {
-          x: 100,
-          y: 100
-        }
-      };
-
-      selectedNode.exits.push(newExit);
-      selectedExitIndex = selectedNode.exits.length - 1;
-
-      updatePreviewExitsList();
-      renderPreview();
-      showNotification('Transition added! Adjust zone and spawn point', 'success');
+      showNotification('⚠️ Add exits in Scene Generator first', 'warning', 3000);
     };
 
     window.deleteExitFromPreview = (index) => {

@@ -131,7 +131,7 @@ app.post('/api/chat', async (req, res) => {
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                model: process.env.OPENROUTER_MODEL || 'x-ai/grok-4-fast',
+                model: process.env.OPENROUTER_MODEL || 'nvidia/nemotron-nano-9b-v2',
                 messages: processedMessages, // Use processed messages without system role
                 max_tokens: 200,
                 temperature: 0.85,
