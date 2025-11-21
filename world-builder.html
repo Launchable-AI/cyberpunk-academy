@@ -376,8 +376,12 @@
           📂 Load World
         </button>
 
+        <button onclick="deleteCurrentWorld()" class="secondary" style="background: #ff0000;">
+          🗑️ Delete Current World
+        </button>
+
         <button onclick="newWorld()" class="secondary">
-          🆕 New World
+          ➕ New World
         </button>
 
         <button onclick="testWorld()" style="background: #ffff00; color: #000;">
@@ -426,29 +430,17 @@
             <canvas id="scene-preview-canvas" style="border: 2px solid #00ffff; cursor: crosshair; image-rendering: pixelated;"></canvas>
           </div>
 
-          <div style="margin-top: 15px; display: flex; gap: 10px; align-items: center;">
-            <label style="margin: 0;">Mode:</label>
-            <select id="preview-mode" style="width: auto; margin: 0;">
-              <option value="exit">Set Exit Point</option>
-              <option value="entry">Set Entry Point</option>
-            </select>
-            <div style="flex: 1;"></div>
-            <div style="color: #888; font-size: 11px;">
-              <span style="color: #00ff00;">●</span> Exit
-              <span style="margin-left: 10px; color: #00ffff;">●</span> Entry
-            </div>
-          </div>
         </div>
 
         <!-- Exit Configuration Panel -->
         <div style="background: #1a1a1a; border: 2px solid #00ffff; padding: 15px; overflow-y: auto; max-height: 600px;">
-          <h3 style="color: #ff00ff; margin-bottom: 15px;">Configure Exits</h3>
+          <h3 style="color: #ff00ff; margin-bottom: 15px;">Exit Connections</h3>
+
+          <div class="info-box" style="margin-bottom: 15px;">
+            Map scene exits to their target scenes. Exit zones are defined in Scene Generator.
+          </div>
 
           <div id="preview-exits-list"></div>
-
-          <button onclick="addExitFromPreview()" class="secondary" style="margin-top: 10px;">
-            + Add New Exit
-          </button>
         </div>
       </div>
     </div>
@@ -543,6 +535,12 @@
       // Set canvas size
       resizeCanvas();
       window.addEventListener('resize', resizeCanvas);
+
+      console.log('Checking localStorage...');
+      const scenesData = localStorage.getItem('hacker-academy-scenes');
+      const worldsData = localStorage.getItem('hacker-academy-worlds');
+      console.log('  Scenes:', scenesData ? JSON.parse(scenesData).length : 0);
+      console.log('  Worlds:', worldsData ? JSON.parse(worldsData).length : 0);
 
       // Load available scenes
       loadAvailableScenes();
@@ -651,9 +649,15 @@
       console.log('Parsed scenes:', scenes.length, scenes);
 
       const listEl = document.getElementById('scenes-list');
+      if (!listEl) {
+        console.error('scenes-list element not found!');
+        return;
+      }
+
       listEl.innerHTML = '';
 
       if (scenes.length === 0) {
+        console.log('No scenes in localStorage - showing empty state message');
         listEl.innerHTML = `
           <div class="info-box">
             No scenes yet.<br><br>
@@ -666,6 +670,8 @@
         `;
         return;
       }
+
+      console.log('Displaying', scenes.length, 'scenes in sidebar');
 
       scenes.forEach(scene => {
         const item = document.createElement('div');
@@ -1041,6 +1047,36 @@
 
       if (!selectedNode) return;
 
+      // Load exits from scene library if not already loaded
+      if (!selectedNode.exitsLoaded) {
+        const sceneLibrary = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+        const sceneData = sceneLibrary.find(s => s.id === selectedNode.sceneId);
+
+        if (sceneData && sceneData.data.exits) {
+          // Initialize exits array if needed
+          if (!selectedNode.exits) selectedNode.exits = [];
+
+          // Add exits from scene that aren't already in world
+          sceneData.data.exits.forEach(sceneExit => {
+            // Check if this exit already exists in world
+            const exists = selectedNode.exits.some(e => e.label === sceneExit.label);
+            if (!exists) {
+              selectedNode.exits.push({
+                label: sceneExit.label,
+                x1: sceneExit.x1,
+                y1: sceneExit.y1,
+                x2: sceneExit.x2,
+                y2: sceneExit.y2,
+                targetSceneId: null  // To be configured
+              });
+            }
+          });
+
+          selectedNode.exitsLoaded = true;
+          console.log(`✓ Loaded ${sceneData.data.exits.length} exits from scene "${selectedNode.sceneName}"`);
+        }
+      }
+
       document.getElementById('prop-scene-name').value = selectedNode.sceneName;
       document.getElementById('prop-scene-x').value = Math.round(selectedNode.x);
       document.getElementById('prop-scene-y').value = Math.round(selectedNode.y);
@@ -1145,7 +1181,10 @@
     window.removeScene = () => {
       if (!selectedNode) return;
 
-      if (!confirm(`Remove "${selectedNode.sceneName}" from world?`)) return;
+      showConfirm(
+        '⚠️ REMOVE SCENE',
+        `Remove "${selectedNode.sceneName}" from world?`,
+        () => {
 
       // Remove connections to this scene
       world.nodes.forEach(node => {
@@ -1157,9 +1196,11 @@
 
       selectedNode = null;
       hideProperties();
-      render();
-      updateStats();
-      showNotification('Scene removed from world', 'success');
+          render();
+          updateStats();
+          showNotification('Scene removed from world', 'success');
+        }
+      );
     };
 
     // World management - Multi-world support
@@ -1347,12 +1388,21 @@
       console.log('✓ World loaded:', name, world);
     };
 
-    window.confirmDeleteWorld = (name) => {
-      if (!confirm(`Delete world "${name}"?\n\nThis cannot be undone.`)) {
+    window.deleteCurrentWorld = () => {
+      if (!currentWorldName) {
+        showNotification('No world loaded to delete', 'warning');
         return;
       }
 
-      deleteWorldFromStorage(name);
+      confirmDeleteWorld(currentWorldName);
+    };
+
+    window.confirmDeleteWorld = (name) => {
+      showConfirm(
+        '⚠️ DELETE WORLD',
+        `Delete world "${name}"?\n\nThis cannot be undone.`,
+        () => {
+          deleteWorldFromStorage(name);
 
       // If we deleted the current world, clear it
       if (currentWorldName === name) {
@@ -1363,10 +1413,11 @@
         updateWorldNameDisplay();
       }
 
-      // Refresh UI
-      updateRecentWorldsList();
-      loadWorld();
-      showNotification(`World "${name}" deleted`, 'success');
+          // Refresh UI
+          updateRecentWorldsList();
+          showNotification(`World "${name}" deleted`, 'success');
+        }
+      );
     };
 
     function updateWorldNameDisplay() {
@@ -1384,9 +1435,13 @@
 
     function updateRecentWorldsList() {
       const listEl = document.getElementById('recent-worlds-list');
-      if (!listEl) return;
+      if (!listEl) {
+        console.error('recent-worlds-list element not found!');
+        return;
+      }
 
       const worlds = getSavedWorlds();
+      console.log(`Updating recent worlds list: ${worlds.length} worlds found`);
 
       // Sort by lastAccessed (most recent first), fallback to timestamp if no lastAccessed
       const sortedWorlds = worlds
@@ -1433,11 +1488,18 @@
 
       // If current world has unsaved changes, warn
       if (world.nodes.length > 0 && !currentWorldName) {
-        if (!confirm(`Load "${name}"?\n\nAny unsaved changes will be lost.`)) {
-          return;
-        }
+        showConfirm(
+          '⚠️ LOAD WORLD',
+          `Load "${name}"?\n\nAny unsaved changes will be lost.`,
+          () => { loadWorldByName(name); }
+        );
+        return;
       }
 
+      loadWorldByName(name);
+    };
+
+    function loadWorldByName(name) {
       // Use the same loading logic as confirmLoadWorld
       const worlds = getSavedWorlds();
       const worldEntry = worlds.find(w => w.name === name);
@@ -1479,15 +1541,23 @@
       updateWorldNameDisplay();
       updateRecentWorldsList();
       showNotification(`World "${name}" loaded!`, 'success');
-    };
+    }
 
     window.newWorld = () => {
       if (world.nodes.length > 0) {
-        if (!confirm('Start a new world?\n\nAny unsaved changes will be lost.')) {
-          return;
-        }
+        showConfirm(
+          '⚠️ NEW WORLD',
+          'Start a new world?\n\nAny unsaved changes will be lost.',
+          () => {
+            createNewWorld();
+          }
+        );
+      } else {
+        createNewWorld();
       }
+    };
 
+    function createNewWorld() {
       world = { nodes: [], connections: [], startingSceneId: null };
       currentWorldName = null;
       selectedNode = null;
@@ -1498,7 +1568,7 @@
       updateWorldNameDisplay();
       updateRecentWorldsList();
       showNotification('New world created', 'success');
-    };
+    }
 
     window.testWorld = () => {
       if (world.nodes.length === 0) {
@@ -1654,41 +1724,37 @@
       listEl.innerHTML = '';
 
       if (selectedNode.exits.length === 0) {
-        listEl.innerHTML = '<div class="info-box">No exits configured. Click "Add New Exit" to create one.</div>';
+        listEl.innerHTML = '<div class="info-box">No exits configured. Add exits in Scene Generator.</div>';
         return;
       }
 
       selectedNode.exits.forEach((exit, index) => {
-        const targetNode = world.nodes.find(n => n.sceneId === exit.targetSceneId);
         const otherScenes = world.nodes.filter(n => n.id !== selectedNode.id);
-
-        // Ensure new format (migrate old format if needed)
-        if (!exit.triggerZone && exit.exitX !== undefined) {
-          exit.triggerZone = { x: exit.exitX, y: exit.exitY, width: 64, height: 64 };
-          exit.spawnPoint = { x: exit.entryX, y: exit.entryY };
-          delete exit.exitX;
-          delete exit.exitY;
-          delete exit.entryX;
-          delete exit.entryY;
-        }
-
-        const zone = exit.triggerZone || { x: 100, y: 100, width: 64, height: 64 };
-        const spawn = exit.spawnPoint || { x: 100, y: 100 };
 
         const div = document.createElement('div');
         div.style.cssText = `
-          background: ${selectedExitIndex === index ? '#003355' : '#001a33'};
-          border: 2px solid ${selectedExitIndex === index ? '#ffff00' : '#00ffff'};
+          background: #001a33;
+          border: 2px solid #00ffff;
           padding: 10px;
           margin-bottom: 10px;
           font-size: 11px;
         `;
 
+        const exitLabel = exit.label || `Exit ${index + 1}`;
+        const hasTarget = exit.targetSceneId && otherScenes.some(s => s.sceneId === exit.targetSceneId);
+
         div.innerHTML = `
-          <div style="color: #ffff00; margin-bottom: 8px; font-weight: bold;">Transition ${index + 1}</div>
+          <div style="color: #ffff00; margin-bottom: 8px; font-weight: bold;">🚪 ${exitLabel}</div>
+
+          ${exit.x1 !== undefined ? `
+            <div style="font-size: 10px; color: #666; margin-bottom: 5px;">
+              Zone: ${Math.round(exit.x2 - exit.x1)}×${Math.round(exit.y2 - exit.y1)} at (${Math.round(exit.x1)}, ${Math.round(exit.y1)})
+            </div>
+          ` : ''}
 
           <label style="display: block; margin: 5px 0 3px; font-size: 10px;">Target Scene:</label>
-          <select id="exit-target-${index}" style="width: 100%; padding: 5px; margin-bottom: 8px; font-size: 11px;">
+          <select id="exit-target-${index}" style="width: 100%; padding: 5px; margin-bottom: 8px; font-size: 11px; background: ${hasTarget ? '#001a00' : '#1a1a00'}; color: ${hasTarget ? '#00ff00' : '#ffff00'}; border-color: ${hasTarget ? '#00ff00' : '#ffff00'};">
+            <option value="">-- Select Target --</option>
             ${otherScenes.map(scene => `
               <option value="${scene.sceneId}" ${scene.sceneId === exit.targetSceneId ? 'selected' : ''}>
                 ${scene.sceneName}
@@ -1696,79 +1762,16 @@
             `).join('')}
           </select>
 
-          <div style="border-top: 1px solid #333; padding-top: 8px; margin-bottom: 8px;">
-            <label style="display: block; font-size: 10px; margin-bottom: 4px; color: #00ff00;">Trigger Zone (where player enters):</label>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 4px;">
-              <div>
-                <label style="display: block; font-size: 9px; margin-bottom: 2px;">X:</label>
-                <input type="number" id="zone-x-${index}" value="${zone.x}" style="width: 100%; padding: 4px; font-size: 11px;">
-              </div>
-              <div>
-                <label style="display: block; font-size: 9px; margin-bottom: 2px;">Y:</label>
-                <input type="number" id="zone-y-${index}" value="${zone.y}" style="width: 100%; padding: 4px; font-size: 11px;">
-              </div>
-            </div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
-              <div>
-                <label style="display: block; font-size: 9px; margin-bottom: 2px;">Width:</label>
-                <input type="number" id="zone-w-${index}" value="${zone.width}" style="width: 100%; padding: 4px; font-size: 11px;">
-              </div>
-              <div>
-                <label style="display: block; font-size: 9px; margin-bottom: 2px;">Height:</label>
-                <input type="number" id="zone-h-${index}" value="${zone.height}" style="width: 100%; padding: 4px; font-size: 11px;">
-              </div>
-            </div>
-          </div>
-
-          <div style="border-top: 1px solid #333; padding-top: 8px; margin-bottom: 8px;">
-            <label style="display: block; font-size: 10px; margin-bottom: 4px; color: #00ffff;">Spawn Point (in target scene):</label>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
-              <div>
-                <label style="display: block; font-size: 9px; margin-bottom: 2px;">X:</label>
-                <input type="number" id="spawn-x-${index}" value="${spawn.x}" style="width: 100%; padding: 4px; font-size: 11px;">
-              </div>
-              <div>
-                <label style="display: block; font-size: 9px; margin-bottom: 2px;">Y:</label>
-                <input type="number" id="spawn-y-${index}" value="${spawn.y}" style="width: 100%; padding: 4px; font-size: 11px;">
-              </div>
-            </div>
-          </div>
-
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
-            <button onclick="selectExitForEditing(${index})" style="padding: 5px; font-size: 10px; background: ${selectedExitIndex === index ? '#ffff00' : '#00ffff'}; color: #000;">
-              ${selectedExitIndex === index ? '✓ Selected' : 'Select'}
-            </button>
-            <button onclick="deleteExitFromPreview(${index})" style="padding: 5px; font-size: 10px; background: #ff0000;">
-              Delete
-            </button>
-          </div>
+          <button onclick="deleteExitFromPreview(${index})" style="width: 100%; padding: 5px; font-size: 10px; background: #ff0000;">
+            Delete
+          </button>
         `;
 
-        // Add event listeners for inputs
+        // Add event listener for target scene dropdown
         div.querySelector(`#exit-target-${index}`).addEventListener('change', (e) => {
           exit.targetSceneId = e.target.value;
           updatePreviewExitsList();
           renderPreview();
-        });
-
-        // Zone inputs
-        ['zone-x', 'zone-y', 'zone-w', 'zone-h', 'spawn-x', 'spawn-y'].forEach(field => {
-          const input = div.querySelector(`#${field}-${index}`);
-          if (input) {
-            input.addEventListener('change', (e) => {
-              const value = parseInt(e.target.value) || 0;
-              if (!exit.triggerZone) exit.triggerZone = { x: 100, y: 100, width: 64, height: 64 };
-              if (!exit.spawnPoint) exit.spawnPoint = { x: 100, y: 100 };
-
-              if (field === 'zone-x') exit.triggerZone.x = value;
-              else if (field === 'zone-y') exit.triggerZone.y = value;
-              else if (field === 'zone-w') exit.triggerZone.width = value;
-              else if (field === 'zone-h') exit.triggerZone.height = value;
-              else if (field === 'spawn-x') exit.spawnPoint.x = value;
-              else if (field === 'spawn-y') exit.spawnPoint.y = value;
-              renderPreview();
-            });
-          }
         });
 
         listEl.appendChild(div);
@@ -1814,14 +1817,21 @@
     };
 
     window.deleteExitFromPreview = (index) => {
-      if (!confirm('Delete this exit?')) return;
+      const exit = selectedNode.exits[index];
+      const exitLabel = exit.label || `Exit ${index + 1}`;
 
-      selectedNode.exits.splice(index, 1);
-      selectedExitIndex = null;
+      showConfirm(
+        '⚠️ DELETE EXIT',
+        `Delete ${exitLabel}?`,
+        () => {
+          selectedNode.exits.splice(index, 1);
+          selectedExitIndex = null;
 
-      updatePreviewExitsList();
-      renderPreview();
-      showNotification('Exit deleted', 'success');
+          updatePreviewExitsList();
+          renderPreview();
+          showNotification('Exit deleted', 'success');
+        }
+      );
     };
 
     // Canvas click to set exit/entry points
@@ -1915,7 +1925,44 @@
       }
     });
 
+    // ====================
+    // STYLED DIALOGS
+    // ====================
+
+    let confirmCallback = null;
+
+    window.showConfirm = function(title, message, callback) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      document.getElementById('confirm-dialog').style.display = 'flex';
+      confirmCallback = callback;
+    };
+
+    window.closeConfirm = function() {
+      document.getElementById('confirm-dialog').style.display = 'none';
+      confirmCallback = null;
+    };
+
+    window.confirmAction = function() {
+      if (confirmCallback) {
+        confirmCallback();
+      }
+      closeConfirm();
+    };
+
     console.log('✓ World Builder ready');
   </script>
+
+  <!-- Cyberpunk Confirm Dialog -->
+  <div id="confirm-dialog" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 10000; justify-content: center; align-items: center;">
+    <div style="background: #1a1a1a; border: 3px solid #ff0000; padding: 30px; max-width: 500px; box-shadow: 0 0 40px rgba(255,0,0,0.5);">
+      <h3 id="confirm-title" style="color: #ff0000; margin-bottom: 20px; font-size: 20px; text-shadow: 0 0 10px #ff0000;"></h3>
+      <p id="confirm-message" style="color: #00ffff; margin-bottom: 30px; font-size: 14px;"></p>
+      <div style="display: flex; gap: 15px; justify-content: flex-end;">
+        <button onclick="closeConfirm()" style="background: #666; padding: 10px 30px; border: none; cursor: pointer; font-family: 'Courier New', monospace;">Cancel</button>
+        <button onclick="confirmAction()" style="background: #ff0000; padding: 10px 30px; border: none; cursor: pointer; font-family: 'Courier New', monospace; color: #fff;">Confirm</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

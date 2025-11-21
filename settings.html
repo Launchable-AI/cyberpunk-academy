@@ -245,12 +245,18 @@
         return;
       }
 
-      const spritePath = `/assets/characters/${playerChar.characterId}/variants/variant_1.png`;
-      const portraitPath = playerChar.portrait || null;
+      // Get server URL from environment or default
+      const apiUrl = import.meta?.env?.VITE_API_URL || 'http://localhost:3001/api/chat';
+      const serverUrl = apiUrl.replace('/api/chat', '');
+
+      const spritePath = `${serverUrl}/character-assets/${playerChar.characterId}/variants/variant_1.png`;
+      const portraitPath = playerChar.portrait
+        ? (playerChar.portrait.startsWith('http') ? playerChar.portrait : `${serverUrl}${playerChar.portrait}`)
+        : null;
 
       preview.innerHTML = `
-        ${portraitPath ? `<img src="${portraitPath}" style="max-width: 120px; max-height: 120px; margin-bottom: 10px;">` : ''}
-        <img src="${spritePath}" onerror="this.style.display='none'">
+        ${portraitPath ? `<img src="${portraitPath}" style="max-width: 120px; max-height: 120px; margin-bottom: 10px;" onerror="console.error('Portrait failed:', this.src); this.style.display='none'">` : ''}
+        <img src="${spritePath}" style="max-width: 100px; image-rendering: pixelated;" onerror="console.error('Sprite failed:', this.src); this.style.display='none'"
         <div style="color: #00ff00; font-weight: bold; margin-top: 10px;">${playerChar.characterName}</div>
         <div style="color: #888; font-size: 11px; margin-top: 5px;">
           ID: ${playerChar.characterId}<br>
@@ -264,7 +270,11 @@
 
     window.selectDefaultPlayer = async function() {
       try {
-        const response = await fetch('http://localhost:3001/api/characters');
+        // Use environment variable for API URL
+        const apiUrl = import.meta?.env?.VITE_API_URL || 'http://localhost:3001/api/chat';
+        const serverUrl = apiUrl.replace('/api/chat', '');
+
+        const response = await fetch(`${serverUrl}/api/characters`);
         if (!response.ok) throw new Error('Failed to fetch');
 
         const data = await response.json();
@@ -284,16 +294,16 @@
 
           settings.defaultPlayerCharacter = {
             characterId: selectedChar.id,
-            characterName: selectedChar.name || selectedChar.id,
+            characterName: selectedChar.name || selectedChar.userPrompt || selectedChar.id,
             frameCount: frameCount,
             portrait: selectedChar.assets?.portrait?.localPath
-              ? `/assets/characters/${selectedChar.id}/${selectedChar.assets.portrait.localPath}`
+              ? `/character-assets/${selectedChar.id}/${selectedChar.assets.portrait.localPath}`
               : null
           };
 
           localStorage.setItem('hacker-academy-settings', JSON.stringify(settings));
           updatePreview(settings.defaultPlayerCharacter);
-          showNotification(`✓ Default player: ${selectedChar.name}`, 'success', 2000);
+          showNotification(`✓ Default player: ${selectedChar.name || selectedChar.userPrompt}`, 'success', 2000);
         });
 
       } catch (error) {

@@ -17,6 +17,17 @@ export default class CharacterSelector {
         this.characters = characters;
         this.onSelect = onSelect;
 
+        // Get server URL from environment - supports deployment flexibility
+        const apiUrl = import.meta.env?.VITE_API_URL || 'http://localhost:3001/api/chat';
+        this.serverUrl = apiUrl.replace('/api/chat', '');
+
+        console.log('=== Character Selector ===');
+        console.log(`Received ${characters.length} characters from API`);
+        console.log(`Server URL: ${this.serverUrl}`);
+        console.log('Note: Backend server must be running for images to load');
+        console.log('Set VITE_API_URL environment variable to change server URL');
+        console.log('=========================');
+
         // Create modal
         const modal = document.createElement('div');
         modal.id = 'character-selector-modal';
@@ -73,7 +84,36 @@ export default class CharacterSelector {
 
         grid.innerHTML = '';
 
+        // Filter out invalid/duplicate characters
+        const validCharacters = [];
+        const seenIds = new Set();
+
         for (const char of this.characters) {
+            // Skip if we've already seen this character ID (prevents duplicates)
+            if (seenIds.has(char.id)) {
+                console.log(`Skipping duplicate character: ${char.id}`);
+                continue;
+            }
+
+            // Skip if character doesn't have minimum required data
+            if (!char.assets || !char.assets.frames || !char.assets.frames.down) {
+                console.log(`Skipping invalid character ${char.id}: missing required assets`);
+                continue;
+            }
+
+            // Skip if stage is too early (not finalized)
+            if (char.stage !== 'finalized') {
+                console.log(`Skipping character ${char.id}: stage=${char.stage}, not finalized`);
+                continue;
+            }
+
+            seenIds.add(char.id);
+            validCharacters.push(char);
+        }
+
+        console.log(`Loading ${validCharacters.length} valid characters out of ${this.characters.length} total`);
+
+        for (const char of validCharacters) {
             const card = document.createElement('div');
             card.style.cssText = `
                 background: #222;
@@ -84,48 +124,54 @@ export default class CharacterSelector {
                 text-align: center;
             `;
 
-            // Get portrait path - use /character-assets/ route (same as character creator)
-            const portraitPath = char.assets?.portrait?.localPath
-                ? `/character-assets/${char.id}/${char.assets.portrait.localPath}`
-                : null;
+            // Debug: Log character data
+            console.log(`Loading character ${char.id}:`, {
+                name: char.name,
+                portrait: char.assets?.portrait,
+                baseSprite: char.assets?.baseSprite,
+                selectedVariant: char.assets?.selectedVariant,
+                variants: char.assets?.variants?.length
+            });
 
-            // Get base sprite path - use same logic and path as character creator
-            let spritePath = null;
-            if (char.assets?.baseSprite) {
-                spritePath = `/character-assets/${char.id}/${char.assets.baseSprite.localPath}`;
-            } else if (char.assets?.selectedVariant !== null && char.assets?.selectedVariant !== undefined) {
-                spritePath = `/character-assets/${char.id}/variants/variant_${char.assets.selectedVariant + 1}.png`;
+            // Build portrait path using server URL from this.serverUrl
+            let portraitPath = null;
+            if (char.assets?.portrait?.localPath) {
+                portraitPath = `${this.serverUrl}/character-assets/${char.id}/${char.assets.portrait.localPath}`;
+            } else if (char.assets?.portrait) {
+                portraitPath = `${this.serverUrl}/character-assets/${char.id}/portrait.png`;
             }
 
+            console.log(`  Portrait: ${portraitPath || 'none'}`);
+
             // Add cache-busting timestamp to force reload of updated sprites
-            const cacheBust = char.updatedAt ? `?t=${new Date(char.updatedAt).getTime()}` : '';
+            const timestamp = Date.now();
+            const cacheBust = `?t=${timestamp}`;
 
             // Validate and cap frame count
             const frameCount = Math.min(char.assets?.frames?.down?.count || 8, 16);
 
-            // Get display name - prefer char.name, fallback to "Unnamed Character"
-            const displayName = char.name || 'Unnamed Character';
-            const idLabel = !char.name ? `<div style="color: #666; font-size: 10px; margin-top: 2px;">ID: ${char.id}</div>` : '';
+            // Get display name - prefer name, then userPrompt, then fallback
+            const displayName = char.name || char.userPrompt || 'Unnamed Character';
+            console.log(`  Display name: ${displayName}`);
 
+            // Simplified display without sprite preview
             card.innerHTML = `
-                <div style="margin-bottom: 10px;">
+                <div style="margin-bottom: 15px;">
                     ${portraitPath
-                        ? `<div style="width: 100%; height: 150px; background: #111; border: 2px solid #ff00ff; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+                        ? `<div style="width: 100%; height: 180px; background: #111; border: 2px solid #ff00ff; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden;">
                                <img src="${portraitPath}${cacheBust}"
-                                    onerror="this.parentElement.innerHTML='<div style=\\'color:#666;font-size:11px;text-align:center;padding:10px;\\'>Portrait<br>not found</div>'"
+                                    onerror="console.error('Failed to load portrait:', this.src); this.parentElement.innerHTML='<div style=\\'color:#ff0000;font-size:11px;text-align:center;padding:10px;\\'>Portrait not found<br><span style=\\'font-size:9px;color:#666;\\'>${portraitPath}</span></div>'"
+                                    onload="console.log('Portrait loaded:', this.src)"
                                     style="width: 100%; height: 100%; object-fit: cover;">
                            </div>`
-                        : '<div style="width: 100%; height: 150px; background: #111; border: 2px solid #ff00ff; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; color: #666; font-size: 11px;">No Portrait</div>'}
-                    ${spritePath
-                        ? `<img src="${spritePath}${cacheBust}"
-                               onerror="this.parentElement.innerHTML+='<div style=\\'width:80px;height:80px;background:#333;border:1px solid #666;margin:0 auto;display:flex;align-items:center;justify-content:center;color:#666;font-size:32px;\\'>?</div>'"
-                               style="width: 80px; height: 80px; object-fit: contain; image-rendering: pixelated; background: #000; border: 1px solid #00ffff; padding: 5px; margin: 0 auto; display: block;">`
-                        : '<div style="width: 80px; height: 80px; background: #333; border: 1px solid #666; margin: 0 auto; display: flex; align-items: center; justify-content: center; color: #666; font-size: 32px;">?</div>'}
+                        : '<div style="width: 100%; height: 180px; background: #111; border: 2px solid #ff00ff; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; color: #666; font-size: 11px;">No Portrait</div>'}
                 </div>
-                <div style="color: #ffff00; font-weight: bold; margin-bottom: 5px;">${displayName}</div>
-                ${idLabel}
-                <div style="color: #888; font-size: 11px;">
-                    ${frameCount} frames${frameCount > 12 ? ' ⚠️' : ''}
+                <div style="color: #ffff00; font-weight: bold; font-size: 16px; margin-bottom: 8px;">${displayName}</div>
+                <div style="color: #888; font-size: 12px; margin-bottom: 5px;">
+                    ${frameCount} frames
+                </div>
+                <div style="color: #666; font-size: 9px; word-break: break-all; opacity: 0.7;">
+                    ${char.id}
                 </div>
             `;
 

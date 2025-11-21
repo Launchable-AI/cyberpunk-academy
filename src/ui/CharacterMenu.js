@@ -39,16 +39,27 @@ export default class CharacterMenu {
     }
 
     create() {
-        // Use screen dimensions, not camera world dimensions
-        const width = this.scene.scale.width;
-        const height = this.scene.scale.height;
+        // Get viewport
+        const viewportWidth = this.scene.scale.width;
+        const viewportHeight = this.scene.scale.height;
 
-        // Dark overlay background
+        // Camera zoom will be 2.5, so divide target size by 2.5 to get game coords
+        // Target 600x450 on screen → 240x180 in game coords (will be zoomed 2.5x to 600x450)
+        const EXPECTED_ZOOM = 2.5;
+        const targetScreenWidth = Math.min(600, viewportWidth * 0.7);
+        const targetScreenHeight = Math.min(450, viewportHeight * 0.7);
+
+        const width = targetScreenWidth / EXPECTED_ZOOM;
+        const height = targetScreenHeight / EXPECTED_ZOOM;
+
+        console.log('📐 CharacterMenu create - panel:', width, 'x', height, '(will render at', width * EXPECTED_ZOOM, 'x', height * EXPECTED_ZOOM, 'with zoom)');
+
+        // Dark overlay background (full screen)
         this.elements.overlay = this.scene.add.rectangle(
-            width / 2,
-            height / 2,
-            width,
-            height,
+            viewportWidth / 2,
+            viewportHeight / 2,
+            viewportWidth,
+            viewportHeight,
             0x000000,
             0.85
         );
@@ -56,12 +67,12 @@ export default class CharacterMenu {
         this.elements.overlay.setDepth(6000);
         this.elements.overlay.setVisible(false);
 
-        // Scanline effect overlay
+        // Scanline effect overlay (full screen)
         this.elements.scanlines = this.scene.add.rectangle(
-            width / 2,
-            height / 2,
-            width,
-            height,
+            viewportWidth / 2,
+            viewportHeight / 2,
+            viewportWidth,
+            viewportHeight,
             0x00ffff,
             0.02
         );
@@ -69,11 +80,11 @@ export default class CharacterMenu {
         this.elements.scanlines.setDepth(6001);
         this.elements.scanlines.setVisible(false);
 
-        // Main panel (centered) - fixed reasonable size
-        const panelWidth = 700;  // Fixed width
-        const panelHeight = 500; // Fixed height
-        const panelX = width / 2 - panelWidth / 2;
-        const panelY = height / 2 - panelHeight / 2;
+        // Main panel (centered, using calculated responsive dimensions)
+        const panelWidth = width;
+        const panelHeight = height;
+        const panelX = viewportWidth / 2 - panelWidth / 2;
+        const panelY = viewportHeight / 2 - panelHeight / 2;
 
         this.elements.panel = this.scene.add.rectangle(
             panelX + panelWidth / 2,
@@ -342,8 +353,11 @@ export default class CharacterMenu {
         // Get all NPCs that have conversation history
         const npcs = ['zara-hacker', 'marcus-corporate', 'kai-vendor', 'echo-netrunner'];
         let yOffset = 0;
+        const maxHeight = 320; // Limit content height to fit in panel
 
         npcs.forEach(npcType => {
+            if (yOffset >= maxHeight) return; // Stop if we're out of space
+
             const history = conversationManager.conversationHistory.getHistory(npcType);
             if (!history || history.length === 0) return;
 
@@ -351,68 +365,70 @@ export default class CharacterMenu {
             const npcName = characterData?.name || npcType;
 
             // NPC Header with portrait placeholder
-            const headerBg = this.scene.add.rectangle(0, yOffset, 600, 40, 0x1a1a2e);
+            const headerBg = this.scene.add.rectangle(0, yOffset, 560, 35, 0x1a1a2e);
             headerBg.setOrigin(0, 0);
             headerBg.setStrokeStyle(2, 0x00ffff);
             this.elements.chatContent.add(headerBg);
 
             // Portrait placeholder (emoji for now)
-            const portrait = this.scene.add.text(10, yOffset + 20, '👤', {
-                font: '24px monospace'
+            const portrait = this.scene.add.text(8, yOffset + 17, '👤', {
+                font: '20px monospace'
             });
             portrait.setOrigin(0, 0.5);
             this.elements.chatContent.add(portrait);
 
             // NPC Name
-            const nameText = this.scene.add.text(45, yOffset + 10, npcName, {
-                font: 'bold 14px monospace',
+            const nameText = this.scene.add.text(38, yOffset + 8, npcName, {
+                font: 'bold 12px monospace',
                 fill: '#00ffff'
             });
             this.elements.chatContent.add(nameText);
 
             // Conversation count
-            const countText = this.scene.add.text(45, yOffset + 26, `${history.length} exchanges`, {
-                font: '10px monospace',
+            const countText = this.scene.add.text(38, yOffset + 22, `${history.length} exchanges`, {
+                font: '9px monospace',
                 fill: '#888888'
             });
             this.elements.chatContent.add(countText);
 
-            yOffset += 50;
+            yOffset += 40;
 
-            // Show last 3 conversation turns
-            const recentHistory = history.slice(-3);
+            // Show last 2 conversation turns (reduced from 3 to save space)
+            const recentHistory = history.slice(-2);
             recentHistory.forEach((turn, index) => {
+                if (yOffset >= maxHeight) return; // Stop if out of space
+
                 // Player message
-                const playerLabel = this.scene.add.text(10, yOffset, 'YOU:', {
-                    font: 'bold 11px monospace',
+                const playerLabel = this.scene.add.text(8, yOffset, 'YOU:', {
+                    font: 'bold 10px monospace',
                     fill: '#00ff00'
                 });
                 this.elements.chatContent.add(playerLabel);
-                yOffset += 15;
+                yOffset += 13;
 
-                const playerMsg = this.scene.add.text(20, yOffset, turn.player, {
-                    font: '10px monospace',
+                const playerMsg = this.scene.add.text(15, yOffset, turn.player.substring(0, 150) + (turn.player.length > 150 ? '...' : ''), {
+                    font: '9px monospace',
                     fill: '#ffffff',
-                    wordWrap: { width: 560 }
+                    wordWrap: { width: 540 }
                 });
                 this.elements.chatContent.add(playerMsg);
-                yOffset += playerMsg.height + 10;
+                yOffset += Math.min(playerMsg.height, 40) + 8;
 
                 // NPC response
-                const npcLabel = this.scene.add.text(10, yOffset, `${npcName.toUpperCase()}:`, {
-                    font: 'bold 11px monospace',
+                const npcLabel = this.scene.add.text(8, yOffset, `${npcName.toUpperCase()}:`, {
+                    font: 'bold 10px monospace',
                     fill: '#ff00ff'
                 });
                 this.elements.chatContent.add(npcLabel);
-                yOffset += 15;
+                yOffset += 13;
 
-                const npcMsg = this.scene.add.text(20, yOffset, turn.npc, {
-                    font: '10px monospace',
+                const npcMsg = this.scene.add.text(15, yOffset, turn.npc.substring(0, 150) + (turn.npc.length > 150 ? '...' : ''), {
+                    font: '9px monospace',
                     fill: '#cccccc',
-                    wordWrap: { width: 560 }
+                    wordWrap: { width: 540 }
                 });
                 this.elements.chatContent.add(npcMsg);
-                yOffset += npcMsg.height + 15;
+                yOffset += Math.min(npcMsg.height, 40) + 10;
             });
 
             yOffset += 10;
@@ -497,8 +513,8 @@ export default class CharacterMenu {
 
         let yOffset = 40;
         const gridCols = 4;
-        const itemSize = 80;
-        const spacing = 20;
+        const itemSize = 60;  // Reduced from 80 to fit better
+        const spacing = 15;   // Reduced spacing
 
         this.inventory.forEach((item, index) => {
             const col = index % gridCols;
@@ -513,16 +529,16 @@ export default class CharacterMenu {
             box.setInteractive({ useHandCursor: true });
             this.elements.inventoryContent.add(box);
 
-            // Item icon
-            const icon = this.scene.add.text(x + itemSize / 2, y + 25, item.icon, {
-                font: '32px monospace'
+            // Item icon (smaller)
+            const icon = this.scene.add.text(x + itemSize / 2, y + 20, item.icon, {
+                font: '24px monospace'
             });
             icon.setOrigin(0.5);
             this.elements.inventoryContent.add(icon);
 
-            // Item name
-            const name = this.scene.add.text(x + itemSize / 2, y + 55, item.name, {
-                font: '10px monospace',
+            // Item name (smaller font)
+            const name = this.scene.add.text(x + itemSize / 2, y + 45, item.name, {
+                font: '8px monospace',
                 fill: '#ffffff',
                 align: 'center',
                 wordWrap: { width: itemSize - 10 }

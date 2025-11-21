@@ -23,10 +23,272 @@
         canvas {
             display: block;
         }
+        /* Cyberpunk UI Icons */
+        .ui-icon {
+            position: fixed;
+            bottom: 20px;
+            width: 50px;
+            height: 50px;
+            background: linear-gradient(135deg, rgba(10, 10, 26, 0.95) 0%, rgba(20, 20, 40, 0.95) 100%);
+            border: 2px solid #00ffff;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.5), inset 0 0 10px rgba(0, 255, 255, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            cursor: pointer;
+            z-index: 10000;
+            transition: all 0.2s ease;
+            clip-path: polygon(10% 0%, 100% 0%, 100% 70%, 90% 100%, 0% 100%, 0% 30%);
+            backdrop-filter: blur(4px);
+        }
+        .ui-icon:hover {
+            background: linear-gradient(135deg, rgba(0, 255, 255, 0.2) 0%, rgba(0, 255, 0, 0.2) 100%);
+            border-color: #00ff00;
+            box-shadow: 0 0 25px rgba(0, 255, 0, 0.8), inset 0 0 15px rgba(0, 255, 0, 0.2);
+            transform: translateY(-3px);
+        }
+        .ui-icon:active {
+            transform: translateY(-1px);
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.6), inset 0 0 10px rgba(0, 255, 255, 0.15);
+        }
+        #char-menu-icon {
+            right: 90px;
+            border-color: #ff00ff;
+            box-shadow: 0 0 15px rgba(255, 0, 255, 0.5), inset 0 0 10px rgba(255, 0, 255, 0.1);
+        }
+        #char-menu-icon:hover {
+            border-color: #00ff00;
+            box-shadow: 0 0 25px rgba(0, 255, 0, 0.8), inset 0 0 15px rgba(0, 255, 0, 0.2);
+        }
+        #debug-menu-icon {
+            right: 20px;
+        }
+
+        /* Scanline effect overlay */
+        .ui-icon::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 255, 255, 0.03) 0px,
+                rgba(0, 255, 255, 0.03) 1px,
+                transparent 1px,
+                transparent 2px
+            );
+            pointer-events: none;
+        }
+
+        /* Character Menu Overlay */
+        #character-menu {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 9000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .menu-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(4px);
+        }
+
+        .menu-panel {
+            position: relative;
+            width: min(600px, 70vw);
+            max-height: min(500px, 75vh);
+            background: linear-gradient(135deg, rgba(10, 10, 26, 0.98) 0%, rgba(15, 15, 30, 0.98) 100%);
+            border: 3px solid #00ffff;
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.6), inset 0 0 20px rgba(0, 255, 255, 0.05);
+            clip-path: polygon(0 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%);
+            display: flex;
+            flex-direction: column;
+            font-family: 'Courier New', monospace;
+            animation: menuSlideIn 0.2s ease-out;
+        }
+
+        @keyframes menuSlideIn {
+            from {
+                transform: scale(0.9);
+                opacity: 0;
+            }
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        .menu-header {
+            padding: 15px 20px;
+            border-bottom: 2px solid #00ffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+        }
+
+        .menu-header h2 {
+            color: #00ffff;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.8);
+            margin: 0;
+        }
+
+        .menu-stats {
+            display: flex;
+            gap: 15px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        #menu-level {
+            color: #ff00ff;
+        }
+
+        #menu-credits {
+            color: #ffff00;
+        }
+
+        .menu-close {
+            background: none;
+            border: none;
+            color: #ff0000;
+            font-size: 18px;
+            font-weight: bold;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            padding: 5px 10px;
+            transition: all 0.2s;
+        }
+
+        .menu-close:hover {
+            color: #ff00ff;
+            transform: scale(1.2);
+        }
+
+        .menu-tabs {
+            display: flex;
+            gap: 10px;
+            padding: 15px 20px;
+            border-bottom: 1px solid rgba(0, 255, 255, 0.3);
+        }
+
+        .menu-tab {
+            flex: 1;
+            background: rgba(26, 26, 46, 0.8);
+            border: 2px solid #00ffff;
+            color: #ffffff;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            font-weight: bold;
+            padding: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+            clip-path: polygon(5% 0%, 100% 0%, 95% 100%, 0% 100%);
+        }
+
+        .menu-tab:hover {
+            background: rgba(42, 42, 62, 0.9);
+            border-color: #00ff00;
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+        }
+
+        .menu-tab.active {
+            background: rgba(0, 255, 255, 0.3);
+            border-color: #00ffff;
+            color: #00ffff;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.6);
+        }
+
+        .menu-content {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            color: #ffffff;
+            font-size: 12px;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Scrollbar styling */
+        .menu-content::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .menu-content::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.5);
+        }
+
+        .menu-content::-webkit-scrollbar-thumb {
+            background: #00ffff;
+            border-radius: 4px;
+        }
+
+        .menu-content::-webkit-scrollbar-thumb:hover {
+            background: #00ff00;
+        }
     </style>
 </head>
 <body>
     <div id="game-container"></div>
+
+    <!-- UI Icons -->
+    <div id="char-menu-icon" class="ui-icon" title="Character Menu">👤</div>
+    <div id="debug-menu-icon" class="ui-icon" title="Debug Menu">⚙️</div>
+
+    <!-- Character Menu Overlay (DOM-based) -->
+    <div id="character-menu" style="display: none;">
+        <div class="menu-overlay"></div>
+        <div class="menu-panel">
+            <div class="menu-header">
+                <h2>[ CHARACTER PROFILE ]</h2>
+                <div class="menu-stats">
+                    <span id="menu-level">LVL 1</span>
+                    <span id="menu-credits">500 CR</span>
+                </div>
+                <button class="menu-close">[X]</button>
+            </div>
+
+            <div class="menu-tabs">
+                <button class="menu-tab active" data-tab="chats">💬 CHATS</button>
+                <button class="menu-tab" data-tab="skills">⚡ SKILLS</button>
+                <button class="menu-tab" data-tab="inventory">🎒 INVENTORY</button>
+            </div>
+
+            <div class="menu-content">
+                <div id="tab-chats" class="tab-content active">
+                    <p style="color: #888;">No conversations yet. Talk to NPCs!</p>
+                </div>
+                <div id="tab-skills" class="tab-content">
+                    <p style="color: #888;">Skills content</p>
+                </div>
+                <div id="tab-inventory" class="tab-content">
+                    <p style="color: #888;">Inventory content</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script type="module" src="/src/main.js"></script>
 </body>
 </html>

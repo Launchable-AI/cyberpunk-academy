@@ -494,6 +494,7 @@
     let exitRectEnd = null;
     let selectedExit = null; // For editing
     let draggingExit = false; // Track if dragging an exit zone
+    let resizingExit = false; // Track if resizing an exit zone handle
     let cursorPos = null; // {x, y} for brush preview
     let characterFrames = {}; // Store loaded frame images by character ID
     let hasUnsavedChanges = false; // Track if scene has been modified since last save
@@ -1030,6 +1031,31 @@
         gridCtx.strokeText(dimText, centerX, y2 - 5);
         gridCtx.fillText(dimText, centerX, y2 - 5);
       });
+
+      // Draw resize handles on selected exit
+      if (selectedExit !== null && selectedExit < exits.length) {
+        const exit = exits[selectedExit];
+        const handleSize = 8;
+        const { x1, y1, x2, y2 } = exit;
+        const midX = (x1 + x2) / 2;
+        const midY = (y1 + y2) / 2;
+
+        const handles = [
+          { x: x1, y: y1 },
+          { x: midX, y: y1 },
+          { x: x2, y: y1 },
+          { x: x2, y: midY },
+          { x: x2, y: y2 },
+          { x: midX, y: y2 },
+          { x: x1, y: y2 },
+          { x: x1, y: midY }
+        ];
+
+        gridCtx.fillStyle = '#00ff00';
+        handles.forEach(h => {
+          gridCtx.fillRect(h.x - handleSize/2, h.y - handleSize/2, handleSize, handleSize);
+        });
+      }
 
       // Draw exit zone preview while placing
       if (placingExit && exitRectStart && exitRectEnd) {
@@ -1576,6 +1602,37 @@
       return -1;
     }
 
+    // Get which resize handle (if any) is at the given point for selected exit
+    function getExitResizeHandle(x, y) {
+      if (selectedExit === null || selectedExit >= exits.length) return null;
+
+      const exit = exits[selectedExit];
+      const handleSize = 10;
+      const { x1, y1, x2, y2 } = exit;
+      const midX = (x1 + x2) / 2;
+      const midY = (y1 + y2) / 2;
+
+      // Check corners and edges
+      const handles = [
+        { name: 'nw', x: x1, y: y1 },
+        { name: 'n', x: midX, y: y1 },
+        { name: 'ne', x: x2, y: y1 },
+        { name: 'e', x: x2, y: midY },
+        { name: 'se', x: x2, y: y2 },
+        { name: 's', x: midX, y: y2 },
+        { name: 'sw', x: x1, y: y2 },
+        { name: 'w', x: x1, y: midY }
+      ];
+
+      for (const handle of handles) {
+        if (Math.abs(x - handle.x) < handleSize && Math.abs(y - handle.y) < handleSize) {
+          return handle.name;
+        }
+      }
+
+      return null;
+    }
+
     // Mouse handlers for painting on mask
     gridOverlay.addEventListener('mousedown', (e) => {
       const rect = gridOverlay.getBoundingClientRect();
@@ -1618,6 +1675,16 @@
         exitRectEnd = null;
         renderScene();
         return;
+      }
+
+      // Check if clicking on resize handle of selected exit
+      if (selectedExit !== null) {
+        const handle = getExitResizeHandle(x, y);
+        if (handle) {
+          resizingExit = handle;
+          renderScene();
+          return;
+        }
       }
 
       // Check if clicking on an existing exit zone to drag it
@@ -1768,6 +1835,30 @@
         return;
       }
 
+      // Resizing exit zone
+      if (resizingExit && selectedExit !== null) {
+        const exit = exits[selectedExit];
+        const { x1, y1, x2, y2 } = exit;
+
+        switch (resizingExit) {
+          case 'nw': exit.x1 = cursorPos.x; exit.y1 = cursorPos.y; break;
+          case 'n':  exit.y1 = cursorPos.y; break;
+          case 'ne': exit.x2 = cursorPos.x; exit.y1 = cursorPos.y; break;
+          case 'e':  exit.x2 = cursorPos.x; break;
+          case 'se': exit.x2 = cursorPos.x; exit.y2 = cursorPos.y; break;
+          case 's':  exit.y2 = cursorPos.y; break;
+          case 'sw': exit.x1 = cursorPos.x; exit.y2 = cursorPos.y; break;
+          case 'w':  exit.x1 = cursorPos.x; break;
+        }
+
+        // Normalize coordinates
+        if (exit.x1 > exit.x2) [exit.x1, exit.x2] = [exit.x2, exit.x1];
+        if (exit.y1 > exit.y2) [exit.y1, exit.y2] = [exit.y2, exit.y1];
+
+        renderScene();
+        return;
+      }
+
       // Dragging exit zone
       if (draggingExit && dragStartPos && dragStartRect && selectedExit !== null) {
         const dx = cursorPos.x - dragStartPos.x;
@@ -1796,8 +1887,25 @@
         return;
       }
 
+      // Update cursor style for exit resize handles
+      if (selectedExit !== null && !placingExit && !settingSpawn && !placingCharacter && !placingTerminal && !inpaintingMode) {
+        const handle = getExitResizeHandle(cursorPos.x, cursorPos.y);
+        if (handle) {
+          const cursors = {
+            'nw': 'nw-resize', 'n': 'n-resize', 'ne': 'ne-resize',
+            'e': 'e-resize', 'se': 'se-resize', 's': 's-resize',
+            'sw': 'sw-resize', 'w': 'w-resize'
+          };
+          gridOverlay.style.cursor = cursors[handle] || 'pointer';
+          return;
+        }
+      }
+
       // Update cursor style when hovering over exit zones
-      if (!placingExit && !settingSpawn && !placingCharacter && !placingTerminal && !inpaintingMode) {
+      // Set cursor based on current mode
+      if (placingExit) {
+        gridOverlay.style.cursor = 'crosshair';
+      } else if (!settingSpawn && !placingCharacter && !placingTerminal && !inpaintingMode) {
         const hoverExit = getExitAtPoint(cursorPos.x, cursorPos.y);
         if (hoverExit !== -1) {
           gridOverlay.style.cursor = 'move';
@@ -1883,6 +1991,15 @@
           width < 20 || height < 20
             ? `⚠️ Too small: ${width}×${height} - need 20×20 minimum`
             : `✓ Region ${width}×${height} - ready to inpaint!`;
+        renderScene();
+        return;
+      }
+
+      // Finish resizing exit zone
+      if (resizingExit) {
+        resizingExit = false;
+        markSceneChanged();
+        updateExitList();
         renderScene();
         return;
       }

@@ -18,13 +18,14 @@ export default class DebugPanel {
         const width = 280;
         const height = 200;
 
-        // Position at center of screen
-        const screenWidth = this.scene.scale.width;
-        const screenHeight = this.scene.scale.height;
+        // Position at center of camera viewport (actual screen)
+        const cam = this.scene.cameras.main;
+        const screenWidth = cam.width;
+        const screenHeight = cam.height;
         const x = (screenWidth - width) / 2;
         const y = (screenHeight - height) / 2;
 
-        console.log('📋 Creating DebugPanel at CENTER:', x, y, 'Screen size:', screenWidth, 'x', screenHeight);
+        console.log('📋 Creating DebugPanel at CENTER:', x, y, 'Camera viewport:', screenWidth, 'x', screenHeight);
 
         // Background panel
         this.panel = this.scene.add.rectangle(x, y, width, height, 0x0a0a1a, 0.95);

@@ -40,13 +40,6 @@ export default class AssetManager {
                 holoScreen: { key: 'obj-holo-screen', path: 'assets/objects/holographic-screen.png' },
                 buildingTall: { key: 'obj-building-tall', path: 'assets/objects/building-tall.png' },
                 buildingWall: { key: 'obj-building-wall', path: 'assets/objects/building-wall.png' }
-            },
-            portraits: {
-                zara: { key: 'portrait-zara', path: 'assets/portraits/zara-portrait.png' },
-                marcus: { key: 'portrait-marcus', path: 'assets/portraits/corporate-portrait.png' },
-                kai: { key: 'portrait-kai', path: 'assets/portraits/vendor-portrait.png' },
-                echo: { key: 'portrait-echo', path: 'assets/portraits/echo-portrait.png' },
-                hero: { key: 'portrait-hero', path: 'assets/portraits/hero-portrait.png' }
             }
         };
     }
@@ -95,15 +88,14 @@ export default class AssetManager {
             }
         });
 
-        // Load map objects and portraits with cache busting
+        // Load map objects with cache busting
         const timestamp = Date.now();
         Object.values(this.assets.objects).forEach(obj => {
             load.image(obj.key, `${obj.path}?v=${timestamp}`);
         });
 
-        Object.values(this.assets.portraits).forEach(portrait => {
-            load.image(portrait.key, `${portrait.path}?v=${timestamp}`);
-        });
+        // Note: Character portraits are now loaded dynamically from /character-assets/
+        // Old hardcoded portraits (zara, marcus, kai, echo, hero) removed
     }
 
     /**

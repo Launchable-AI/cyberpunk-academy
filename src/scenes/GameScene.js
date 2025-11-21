@@ -728,27 +728,22 @@ export default class GameScene extends Phaser.Scene {
         // Create the debug panel UI
         this.debugPanel = new DebugPanel(this);
 
-        // Use proper screen dimensions from camera/scale
-        const screenWidth = this.scale.gameSize.width;
-        const screenHeight = this.scale.gameSize.height;
-
-        console.log(`🔧 Screen dimensions: ${screenWidth}x${screenHeight}`);
-
-        // === DEBUG GEAR ICON - CENTERED FOR TESTING ===
+        // Position icons relative to camera (viewport-relative)
         const debugIconSize = 40;
-        const debugX = screenWidth / 2;  // CENTER for testing
-        const debugY = screenHeight / 2;  // CENTER for testing
-        console.log(`🎯 TESTING: Placing debug icon at CENTER: (${debugX}, ${debugY})`);
+        const spacing = 60;  // Distance from edge
+
+        // These will be positioned using setPosition in update() to stay in top-right
+        // For now just create at origin, we'll position them dynamically
 
         // Background circle
-        this.debugBtnBg = this.add.circle(debugX, debugY, debugIconSize / 2, 0x1a1a2e, 0.9);
+        this.debugBtnBg = this.add.circle(0, 0, debugIconSize / 2, 0x1a1a2e, 0.9);
         this.debugBtnBg.setStrokeStyle(3, 0x00ffff);
         this.debugBtnBg.setScrollFactor(0);
         this.debugBtnBg.setDepth(10000);
         this.debugBtnBg.setInteractive({ useHandCursor: true });
 
         // Gear icon
-        this.debugBtn = this.add.text(debugX, debugY, '⚙️', {
+        this.debugBtn = this.add.text(0, 0, '⚙️', {
             font: '28px monospace'
         });
         this.debugBtn.setOrigin(0.5);
@@ -787,29 +782,26 @@ export default class GameScene extends Phaser.Scene {
         this.debugBtn.on('pointerover', hoverIn);
         this.debugBtn.on('pointerout', hoverOut);
 
-        console.log(`✓ Debug gear icon positioned at screen coords: (${debugX}, ${debugY})`);
+        // Store spacing for update loop
+        this.uiSpacing = spacing;
+
+        console.log('✓ Debug gear icon created (will be positioned in update)');
     }
 
     createCharacterMenuIcon() {
-        // Use proper screen dimensions from camera/scale
-        const screenWidth = this.scale.gameSize.width;
-        const screenHeight = this.scale.gameSize.height;
-
-        // === CHARACTER MENU ICON (center, left of debug gear) ===
+        // Position will be set in update loop
         const charIconSize = 40;
-        const spacing = 80; // Space between icons
-        const charX = (screenWidth / 2) - spacing;
-        const charY = screenHeight / 2;
+        const betweenIconSpacing = 70; // Space between the two icons
 
         // Background circle
-        this.charMenuBtnBg = this.add.circle(charX, charY, charIconSize / 2, 0x1a1a2e, 0.9);
+        this.charMenuBtnBg = this.add.circle(0, 0, charIconSize / 2, 0x1a1a2e, 0.9);
         this.charMenuBtnBg.setStrokeStyle(3, 0xff00ff);
         this.charMenuBtnBg.setScrollFactor(0);
         this.charMenuBtnBg.setDepth(10000);
         this.charMenuBtnBg.setInteractive({ useHandCursor: true });
 
         // Character icon
-        this.charMenuBtn = this.add.text(charX, charY, '👤', {
+        this.charMenuBtn = this.add.text(0, 0, '👤', {
             font: '28px monospace'
         });
         this.charMenuBtn.setOrigin(0.5);
@@ -817,16 +809,7 @@ export default class GameScene extends Phaser.Scene {
         this.charMenuBtn.setDepth(10001);
         this.charMenuBtn.setInteractive({ useHandCursor: true });
 
-        // Label below (smaller since it's centered)
-        this.charMenuLabel = this.add.text(charX, charY + 30, 'CHAR', {
-            font: 'bold 9px monospace',
-            fill: '#ff00ff',
-            stroke: '#000000',
-            strokeThickness: 1
-        });
-        this.charMenuLabel.setOrigin(0.5);
-        this.charMenuLabel.setScrollFactor(0);
-        this.charMenuLabel.setDepth(10001);
+        // No label needed in bottom-right corner
 
         // Click handlers (on both background and text)
         const clickHandler = () => {
@@ -844,14 +827,12 @@ export default class GameScene extends Phaser.Scene {
             this.charMenuBtnBg.setFillStyle(0x2a2a3e);
             this.charMenuBtnBg.setStrokeStyle(3, 0x00ff00);
             this.charMenuBtn.setScale(1.2);
-            this.charMenuLabel.setStyle({ fill: '#00ff00' });
         };
 
         const hoverOut = () => {
             this.charMenuBtnBg.setFillStyle(0x1a1a2e);
             this.charMenuBtnBg.setStrokeStyle(3, 0xff00ff);
             this.charMenuBtn.setScale(1);
-            this.charMenuLabel.setStyle({ fill: '#ff00ff' });
         };
 
         this.charMenuBtnBg.on('pointerover', hoverIn);
@@ -859,19 +840,15 @@ export default class GameScene extends Phaser.Scene {
         this.charMenuBtn.on('pointerover', hoverIn);
         this.charMenuBtn.on('pointerout', hoverOut);
 
-        console.log(`✓ Character menu icon positioned at screen coords: (${charX}, ${charY})`);
+        // Store spacing
+        this.uiBetweenIconSpacing = betweenIconSpacing;
+
+        console.log('✓ Character menu icon created (will be positioned in update)');
     }
 
     createFPSCounter() {
-        // Use proper screen dimensions from camera/scale
-        const screenWidth = this.scale.gameSize.width;
-        const screenHeight = this.scale.gameSize.height;
-
-        // === FPS COUNTER (top-right) ===
-        const fpsX = screenWidth - 10;
-        const fpsY = 10;
-
-        this.fpsText = this.add.text(fpsX, fpsY, 'FPS: --', {
+        // Position will be updated in update() loop
+        this.fpsText = this.add.text(0, 0, 'FPS: --', {
             font: 'bold 14px monospace',
             fill: '#00ffff',
             stroke: '#000000',
@@ -881,7 +858,7 @@ export default class GameScene extends Phaser.Scene {
         this.fpsText.setScrollFactor(0);
         this.fpsText.setDepth(10002);
 
-        console.log(`✓ FPS counter positioned at screen coords: (${fpsX}, ${fpsY})`);
+        console.log('✓ FPS counter created (will be positioned in update)');
     }
 
     setupControls() {
@@ -951,7 +928,10 @@ export default class GameScene extends Phaser.Scene {
     update(time, delta) {
         if (!this.player) return;
 
-        // Update FPS counter
+        // Update UI icon positions (viewport-relative)
+        const cam = this.cameras.main;
+
+        // Update FPS counter position (using DOM now, just update text)
         if (this.fpsText) {
             this.fpsText.setText('FPS: ' + Math.round(this.game.loop.actualFps));
         }
@@ -1164,14 +1144,26 @@ export default class GameScene extends Phaser.Scene {
 
             // Play walking animation if not already playing
             if (this.player.anims.currentAnim?.key !== animKey) {
-                this.player.play(animKey);
+                // Verify animation exists before playing
+                if (this.anims.exists(animKey)) {
+                    this.player.play(animKey);
+                } else {
+                    console.error(`Animation ${animKey} does not exist!`);
+                }
             }
         } else {
             // Stop animation when idle
             this.player.anims.stop();
             // Show first frame of current direction
             const direction = this.getDirectionFromAngle(this.playerAngle);
-            this.player.setTexture(`player-walk-${direction}-0`);
+            const idleTexture = `player-walk-${direction}-0`;
+
+            // Verify texture exists before setting
+            if (this.textures.exists(idleTexture)) {
+                this.player.setTexture(idleTexture);
+            } else {
+                console.error(`Idle texture ${idleTexture} does not exist!`);
+            }
         }
     }
 
@@ -1320,16 +1312,58 @@ export default class GameScene extends Phaser.Scene {
 
         console.log(`   Queued ${loadedCount} textures for loading`);
 
-        // Start load if needed
-        if (!this.load.isLoading() && this.load.totalToLoad > 0) {
-            console.log(`   Loading ${this.load.totalToLoad} assets...`);
-            await new Promise(resolve => {
-                this.load.once('complete', resolve);
-                this.load.start();
-            });
-            console.log(`   ✓ Assets loaded successfully`);
+        // ALWAYS wait for loader to complete, even if assets are already queued
+        if (loadedCount > 0 || this.load.totalToLoad > 0) {
+            // Wait for any pending loads to complete first
+            if (this.load.isLoading()) {
+                console.log(`   Waiting for existing load to complete...`);
+                await new Promise(resolve => {
+                    this.load.once('complete', resolve);
+                });
+            }
+
+            // Now start our load if we have assets to load
+            if (this.load.totalToLoad > 0) {
+                console.log(`   Loading ${this.load.totalToLoad} assets...`);
+                await new Promise(resolve => {
+                    this.load.once('complete', resolve);
+                    this.load.start();
+                });
+                console.log(`   ✓ Assets loaded successfully`);
+            }
+        }
+
+        // Verify all textures loaded successfully before creating animations
+        console.log(`   Verifying textures...`);
+        let missingTextures = 0;
+        let actualTextureCount = 0;
+        for (const dir of directions) {
+            for (let i = 0; i < frameCount; i++) {
+                const frameKey = `player-walk-${this.mapDirection(dir)}-${i}`;
+                if (!this.textures.exists(frameKey)) {
+                    console.error(`   ❌ Missing texture: ${frameKey}`);
+                    missingTextures++;
+                } else {
+                    // Check if it's the missing texture placeholder
+                    const texture = this.textures.get(frameKey);
+                    if (texture.key === '__MISSING') {
+                        console.error(`   ❌ Texture failed to load: ${frameKey}`);
+                        missingTextures++;
+                    } else {
+                        actualTextureCount++;
+                    }
+                }
+            }
+        }
+
+        if (missingTextures > 0) {
+            console.warn(`   ⚠️  ${missingTextures}/${frameCount * 4} textures failed to load`);
+            console.warn(`   ⚠️  Using ${actualTextureCount} valid textures instead`);
+            // Adjust frameCount to only use frames that actually loaded
+            frameCount = Math.floor(actualTextureCount / 4);
+            console.log(`   ✓ Adjusted frame count to ${frameCount} frames per direction`);
         } else {
-            console.log(`   Textures already loaded (cached)`);
+            console.log(`   ✓ All ${frameCount * 4} textures verified`);
         }
 
         // Create animations for each direction
@@ -1356,7 +1390,7 @@ export default class GameScene extends Phaser.Scene {
                     repeat: -1
                 });
 
-                console.log(`  ✓ Created player animation: ${animKey}`);
+                console.log(`  ✓ Created player animation: ${animKey} (${frameCount} frames)`);
             }
         }
 

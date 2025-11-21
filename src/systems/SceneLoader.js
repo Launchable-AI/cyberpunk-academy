@@ -292,21 +292,38 @@ export default class SceneLoader {
         if (!this.sceneData?.exits) return;
 
         this.sceneData.exits.forEach((exit, index) => {
-            // Support both old point-based and new zone-based format
+            // Support multiple exit formats
             let zone, targetSceneId, spawnPoint;
 
-            if (exit.triggerZone) {
-                // New zone-based format (from world builder)
+            if (exit.x1 !== undefined && exit.y1 !== undefined && exit.x2 !== undefined && exit.y2 !== undefined) {
+                // NEW rectangle format from Scene Generator
+                zone = {
+                    x: exit.x1,
+                    y: exit.y1,
+                    width: exit.x2 - exit.x1,
+                    height: exit.y2 - exit.y1
+                };
+                targetSceneId = exit.targetScene;
+                spawnPoint = exit.spawnPoint || { x: 320, y: 240 }; // Default center spawn
+                console.log(`  Exit zone "${exit.label}": ${zone.width}x${zone.height} → ${targetSceneId || 'not connected'}`);
+            } else if (exit.triggerZone) {
+                // World builder format
                 zone = exit.triggerZone;
                 targetSceneId = exit.targetSceneId;
                 spawnPoint = exit.spawnPoint || { x: 100, y: 100 };
             } else if (exit.x !== undefined) {
-                // Old point-based format (from scene generator)
+                // Old point-based format
                 zone = { x: exit.x - 32, y: exit.y - 32, width: 64, height: 64 };
                 targetSceneId = exit.targetScene;
                 spawnPoint = { x: exit.x, y: exit.y };
             } else {
                 console.warn('Invalid exit format:', exit);
+                return;
+            }
+
+            // Skip if no target scene configured
+            if (!targetSceneId) {
+                console.warn(`Exit "${exit.label || index}" has no target scene - skipping`);
                 return;
             }
 
@@ -651,6 +668,14 @@ export default class SceneLoader {
                     ? charData.directions.down.replace('/frames/down/', '/frames/')
                     : `/assets/characters/${charData.id}/frames/`;
 
+                // Track load errors
+                const loadErrors = [];
+                const errorHandler = (file) => {
+                    console.error(`  ❌ Failed to load file: ${file.key} from ${file.src}`);
+                    loadErrors.push(file.key);
+                };
+                this.scene.load.on('loaderror', errorHandler);
+
                 // Load frames for all 4 directions
                 const directions = ['down', 'right', 'left', 'up'];
                 for (const dir of directions) {
@@ -669,13 +694,63 @@ export default class SceneLoader {
                     }
                 }
 
-                // Start load if needed
-                if (!this.scene.load.isLoading() && this.scene.load.totalToLoad > 0) {
-                    console.log(`  Loading ${frameCount * 4} frames for ${charData.name}...`);
-                    await new Promise(resolve => {
-                        this.scene.load.once('complete', resolve);
-                        this.scene.load.start();
-                    });
+                // ALWAYS wait for loader to complete
+                const totalFrames = frameCount * 4;
+                if (this.scene.load.totalToLoad > 0) {
+                    // Wait for any pending loads first
+                    if (this.scene.load.isLoading()) {
+                        console.log(`  Waiting for existing load to complete...`);
+                        await new Promise(resolve => {
+                            this.scene.load.once('complete', resolve);
+                        });
+                    }
+
+                    // Start our load
+                    if (this.scene.load.totalToLoad > 0) {
+                        console.log(`  Loading ${totalFrames} frames for ${charData.name}...`);
+                        await new Promise(resolve => {
+                            this.scene.load.once('complete', resolve);
+                            this.scene.load.start();
+                        });
+                    }
+                }
+
+                // Remove error handler and report errors
+                this.scene.load.off('loaderror', errorHandler);
+                if (loadErrors.length > 0) {
+                    console.error(`  ❌ ${loadErrors.length} file(s) failed to load:`, loadErrors);
+                }
+
+                // Verify all textures loaded before creating animations
+                let missingFrames = 0;
+                let actualFrameCount = 0;
+                for (const dir of directions) {
+                    for (let i = 1; i <= frameCount; i++) {
+                        const frameKey = `${charData.id}-${dir}-${i}`;
+                        if (!this.scene.textures.exists(frameKey)) {
+                            console.error(`  ❌ Missing texture: ${frameKey}`);
+                            missingFrames++;
+                        } else {
+                            // Check if it's the missing texture placeholder
+                            const texture = this.scene.textures.get(frameKey);
+                            if (texture.key === '__MISSING') {
+                                console.error(`  ❌ Texture failed to load: ${frameKey}`);
+                                missingFrames++;
+                            } else {
+                                actualFrameCount++;
+                            }
+                        }
+                    }
+                }
+
+                if (missingFrames > 0) {
+                    console.warn(`  ⚠️  ${missingFrames}/${totalFrames} frames failed to load for ${charData.name}`);
+                    console.warn(`  ⚠️  Using ${actualFrameCount} valid frames instead`);
+                    // Adjust frameCount to only use frames that actually loaded
+                    frameCount = Math.floor(actualFrameCount / 4);
+                    console.log(`  ✓ Adjusted frame count to ${frameCount} frames per direction`);
+                } else {
+                    console.log(`  ✓ Verified ${totalFrames} frames for ${charData.name}`);
                 }
 
                 // Create Phaser animations for each direction
@@ -813,12 +888,57 @@ export default class SceneLoader {
                     }
                 }
 
-                // Start load if needed
-                if (!this.scene.load.isLoading() && this.scene.load.totalToLoad > 0) {
-                    await new Promise(resolve => {
-                        this.scene.load.once('complete', resolve);
-                        this.scene.load.start();
-                    });
+                // ALWAYS wait for loader to complete
+                const totalFrames = frameCount * 4;
+                if (this.scene.load.totalToLoad > 0) {
+                    // Wait for any pending loads first
+                    if (this.scene.load.isLoading()) {
+                        console.log(`  Waiting for existing load to complete...`);
+                        await new Promise(resolve => {
+                            this.scene.load.once('complete', resolve);
+                        });
+                    }
+
+                    // Start our load
+                    if (this.scene.load.totalToLoad > 0) {
+                        console.log(`  Loading ${totalFrames} frames for ${npcData.name}...`);
+                        await new Promise(resolve => {
+                            this.scene.load.once('complete', resolve);
+                            this.scene.load.start();
+                        });
+                    }
+                }
+
+                // Verify all textures loaded before creating animations
+                let missingFrames = 0;
+                let actualFrameCount = 0;
+                for (const dir of directions) {
+                    for (let i = 1; i <= frameCount; i++) {
+                        const frameKey = `${characterId}-${dir}-${i}`;
+                        if (!this.scene.textures.exists(frameKey)) {
+                            console.error(`  ❌ Missing texture: ${frameKey}`);
+                            missingFrames++;
+                        } else {
+                            // Check if it's the missing texture placeholder
+                            const texture = this.scene.textures.get(frameKey);
+                            if (texture.key === '__MISSING') {
+                                console.error(`  ❌ Texture failed to load: ${frameKey}`);
+                                missingFrames++;
+                            } else {
+                                actualFrameCount++;
+                            }
+                        }
+                    }
+                }
+
+                if (missingFrames > 0) {
+                    console.warn(`  ⚠️  ${missingFrames}/${totalFrames} frames failed to load for ${npcData.name}`);
+                    console.warn(`  ⚠️  Using ${actualFrameCount} valid frames instead`);
+                    // Adjust frameCount to only use frames that actually loaded
+                    frameCount = Math.floor(actualFrameCount / 4);
+                    console.log(`  ✓ Adjusted frame count to ${frameCount} frames per direction`);
+                } else {
+                    console.log(`  ✓ Verified ${totalFrames} frames for ${npcData.name}`);
                 }
 
                 // Create animations
@@ -995,6 +1115,8 @@ export default class SceneLoader {
                     const firstFrame = `${sprite.characterId}-${sprite.currentDirection}-1`;
                     if (this.scene.textures.exists(firstFrame)) {
                         sprite.setTexture(firstFrame);
+                    } else {
+                        console.error(`Idle texture ${firstFrame} does not exist for character ${sprite.npcName}`);
                     }
                 } else {
                     // Move in random direction
@@ -1030,6 +1152,8 @@ export default class SceneLoader {
                         if (!sprite.anims.isPlaying || sprite.anims.currentAnim.key !== animKey) {
                             sprite.play(animKey);
                         }
+                    } else {
+                        console.error(`Animation ${animKey} does not exist for character ${sprite.npcName}`);
                     }
                 }
             }

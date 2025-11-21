@@ -23,3 +23,199 @@ const config = {
 };
 
 const game = new Phaser.Game(config);
+
+// Wire up DOM UI
+document.addEventListener('DOMContentLoaded', () => {
+    const charMenuIcon = document.getElementById('char-menu-icon');
+    const debugMenuIcon = document.getElementById('debug-menu-icon');
+    const charMenu = document.getElementById('character-menu');
+    const closeBtn = charMenu?.querySelector('.menu-close');
+    const overlay = charMenu?.querySelector('.menu-overlay');
+
+    // Character menu toggle
+    if (charMenuIcon && charMenu) {
+        charMenuIcon.addEventListener('click', () => {
+            toggleCharacterMenu();
+        });
+
+        // Close on X button or overlay click
+        closeBtn?.addEventListener('click', () => {
+            charMenu.style.display = 'none';
+        });
+
+        overlay?.addEventListener('click', () => {
+            charMenu.style.display = 'none';
+        });
+    }
+
+    // Debug menu toggle (still using Phaser)
+    if (debugMenuIcon) {
+        debugMenuIcon.addEventListener('click', () => {
+            const scene = game.scene.getScene('GameScene');
+            if (scene && scene.debugPanel) {
+                scene.debugPanel.toggle();
+            }
+        });
+    }
+
+    // Tab switching
+    const tabs = charMenu?.querySelectorAll('.menu-tab');
+    tabs?.forEach(tab => {
+        tab.addEventListener('click', () => {
+            const tabId = tab.dataset.tab;
+            switchTab(tabId);
+        });
+    });
+
+    function toggleCharacterMenu() {
+        const isVisible = charMenu.style.display !== 'none';
+        if (isVisible) {
+            charMenu.style.display = 'none';
+        } else {
+            charMenu.style.display = 'flex';
+            refreshMenuContent();
+        }
+    }
+
+    function switchTab(tabId) {
+        // Update tab buttons
+        tabs?.forEach(t => t.classList.toggle('active', t.dataset.tab === tabId));
+
+        // Update tab content
+        const contents = charMenu?.querySelectorAll('.tab-content');
+        contents?.forEach(content => {
+            content.classList.toggle('active', content.id === `tab-${tabId}`);
+        });
+
+        refreshMenuContent(tabId);
+    }
+
+    function refreshMenuContent(tabId = 'chats') {
+        const scene = game.scene.getScene('GameScene');
+        if (!scene) return;
+
+        if (tabId === 'chats') {
+            renderChatLog(scene);
+        } else if (tabId === 'skills') {
+            renderSkills(scene);
+        } else if (tabId === 'inventory') {
+            renderInventory(scene);
+        }
+    }
+
+    function renderChatLog(scene) {
+        const container = document.getElementById('tab-chats');
+        if (!container) return;
+
+        const conversationManager = scene.conversationManager;
+        if (!conversationManager?.conversationHistory) {
+            container.innerHTML = '<p style="color: #888;">No conversations yet. Talk to NPCs!</p>';
+            return;
+        }
+
+        const npcs = ['zara-hacker', 'marcus-corporate', 'kai-vendor', 'echo-netrunner'];
+        let html = '';
+
+        npcs.forEach(npcType => {
+            const history = conversationManager.conversationHistory.getHistory(npcType);
+            if (!history || history.length === 0) return;
+
+            const characterData = scene.questManager?.getCharacter(npcType);
+            const npcName = characterData?.name || npcType;
+
+            html += `
+                <div style="margin-bottom: 20px; padding: 10px; background: rgba(26, 26, 46, 0.5); border: 1px solid #00ffff; border-radius: 4px;">
+                    <div style="display: flex; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.3);">
+                        <span style="font-size: 20px; margin-right: 10px;">👤</span>
+                        <div>
+                            <div style="color: #00ffff; font-weight: bold; font-size: 14px;">${npcName}</div>
+                            <div style="color: #888; font-size: 10px;">${history.length} exchanges</div>
+                        </div>
+                    </div>
+            `;
+
+            // Show last 2 conversations
+            const recent = history.slice(-2);
+            recent.forEach(turn => {
+                html += `
+                    <div style="margin-bottom: 10px;">
+                        <div style="color: #00ff00; font-weight: bold; font-size: 10px; margin-bottom: 3px;">YOU:</div>
+                        <div style="color: #fff; font-size: 10px; margin-left: 10px; margin-bottom: 8px;">${turn.player}</div>
+                        <div style="color: #ff00ff; font-weight: bold; font-size: 10px; margin-bottom: 3px;">${npcName.toUpperCase()}:</div>
+                        <div style="color: #ccc; font-size: 10px; margin-left: 10px;">${turn.npc}</div>
+                    </div>
+                `;
+            });
+
+            html += '</div>';
+        });
+
+        if (html === '') {
+            html = '<p style="color: #888;">No conversations yet. Talk to NPCs!</p>';
+        }
+
+        container.innerHTML = html;
+    }
+
+    function renderSkills(scene) {
+        const container = document.getElementById('tab-skills');
+        if (!container) return;
+
+        const skills = {
+            hacking: { level: 2, maxLevel: 5 },
+            stealth: { level: 1, maxLevel: 5 },
+            combat: { level: 1, maxLevel: 5 },
+            social: { level: 3, maxLevel: 5 }
+        };
+
+        let html = '<div style="color: #ff00ff; font-weight: bold; font-size: 16px; margin-bottom: 15px;">SKILL PROGRESSION</div>';
+
+        Object.entries(skills).forEach(([name, skill]) => {
+            const progress = (skill.level / skill.maxLevel) * 100;
+            html += `
+                <div style="margin-bottom: 20px;">
+                    <div style="color: #00ffff; font-weight: bold; font-size: 12px; text-transform: uppercase; margin-bottom: 5px;">${name}</div>
+                    <div style="color: #fff; font-size: 11px; margin-bottom: 5px;">Level: ${skill.level}/${skill.maxLevel}</div>
+                    <div style="width: 100%; height: 16px; background: rgba(26, 26, 46, 0.8); border: 1px solid #00ffff; border-radius: 2px; overflow: hidden;">
+                        <div style="width: ${progress}%; height: 100%; background: linear-gradient(90deg, #00ffff, #00ff00); box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);"></div>
+                    </div>
+                </div>
+            `;
+        });
+
+        container.innerHTML = html;
+    }
+
+    function renderInventory(scene) {
+        const container = document.getElementById('tab-inventory');
+        if (!container) return;
+
+        const items = [
+            { id: 'keycard', name: 'Security Keycard', icon: '🔑', quantity: 1 },
+            { id: 'credits', name: 'Credits', icon: '💰', quantity: 500 },
+            { id: 'medkit', name: 'Med Kit', icon: '💊', quantity: 3 }
+        ];
+
+        let html = '<div style="color: #ffff00; font-weight: bold; font-size: 16px; margin-bottom: 15px;">INVENTORY</div>';
+        html += '<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px;">';
+
+        items.forEach(item => {
+            html += `
+                <div style="background: rgba(26, 26, 46, 0.8); border: 2px solid #00ffff; padding: 10px; text-align: center; cursor: pointer; transition: all 0.2s;"
+                     onmouseover="this.style.background='rgba(42, 42, 62, 0.9)'; this.style.borderColor='#00ff00';"
+                     onmouseout="this.style.background='rgba(26, 26, 46, 0.8)'; this.style.borderColor='#00ffff';">
+                    <div style="font-size: 32px; margin-bottom: 5px;">${item.icon}</div>
+                    <div style="font-size: 9px; color: #fff; margin-bottom: 3px;">${item.name}</div>
+                    ${item.quantity > 1 ? `<div style="font-size: 10px; color: #00ff00; font-weight: bold;">×${item.quantity}</div>` : ''}
+                </div>
+            `;
+        });
+
+        html += '</div>';
+        container.innerHTML = html;
+    }
+
+    // Make functions globally accessible for the game to call
+    window.toggleCharacterMenu = toggleCharacterMenu;
+    window.refreshMenuContent = refreshMenuContent;
+});
