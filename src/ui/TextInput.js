@@ -146,7 +146,7 @@ export default class TextInput {
 
         if (playerCharId) {
             const portraitKey = `portrait-player-${playerCharId}`;
-            const portraitPath = `/character-assets/${playerCharId}/portrait.png`;
+            const portraitPath = `/assets/characters/${playerCharId}/portrait.png`;
 
             // Load portrait if not already loaded
             if (!this.scene.textures.exists(portraitKey)) {

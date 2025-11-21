@@ -135,7 +135,8 @@ app.post('/api/chat', async (req, res) => {
                 messages: processedMessages, // Use processed messages without system role
                 max_tokens: 200,
                 temperature: 0.85,
-                stream: true
+                stream: true,
+                reasoning: { effort: "none" }
             })
         });
 
@@ -233,11 +234,12 @@ app.post('/api/map-generate', async (req, res) => {
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                model: process.env.OPENROUTER_MODEL || 'anthropic/claude-3.5-sonnet',
+                model: process.env.OPENROUTER_MODEL || 'nvidia/nemotron-nano-9b-v2',
                 messages: messages,
                 max_tokens: 2000,
                 temperature: 0.3,
-                stream: false
+                stream: false,
+                reasoning: { effort: "medium" }
             })
         });
 
@@ -325,8 +327,9 @@ app.post('/api/character-transform', async (req, res) => {
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                model: 'anthropic/claude-3-haiku',
-                messages: [{ role: 'user', content: fullPrompt }]
+                model: 'nvidia/nemotron-nano-9b-v2',
+                messages: [{ role: 'user', content: fullPrompt }],
+                reasoning: { effort: "none" }
             })
         });
 
@@ -917,103 +920,6 @@ app.post('/api/inpaint-scene', async (req, res) => {
 });
 
 /**
- * Analyze scene walkability using vision model
- */
-app.post('/api/analyze-walkability', async (req, res) => {
-    const { imageUrl, gridCols, gridRows, tileSize } = req.body;
-
-    if (!imageUrl || !gridCols || !gridRows) {
-        return res.status(400).json({ error: 'Missing required parameters' });
-    }
-
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-        return res.status(500).json({ error: 'API key not configured' });
-    }
-
-    try {
-        console.log('🔍 Analyzing walkability...');
-        console.log('   Grid:', gridCols, 'x', gridRows);
-
-        const visionResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${apiKey}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                model: 'anthropic/claude-3.5-sonnet',
-                messages: [{
-                    role: 'user',
-                    content: [
-                        {
-                            type: 'image_url',
-                            image_url: { url: imageUrl }
-                        },
-                        {
-                            type: 'text',
-                            text: `Analyze this top-down game scene and determine which tiles are walkable.
-
-Grid: ${gridCols}×${gridRows} (${tileSize}px per tile)
-
-WALKABLE (true): floors, ground, roads, paths, open spaces
-BLOCKED (false): walls, buildings, obstacles, water, hazards
-
-Return ONLY JSON with ${gridRows} rows of ${gridCols} booleans each:
-{
-  "walkability": [
-    [false, false, true, ...],
-    ...
-  ]
-}`
-                        }
-                    ]
-                }],
-                max_tokens: 4000,
-                temperature: 0.3
-            })
-        });
-
-        if (!visionResponse.ok) {
-            throw new Error(`Vision API error: ${visionResponse.status}`);
-        }
-
-        const visionResult = await visionResponse.json();
-        const content = visionResult.choices[0].message.content;
-
-        // Parse JSON
-        const jsonMatch = content.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) {
-            throw new Error('No JSON found in response');
-        }
-
-        const data = JSON.parse(jsonMatch[0]);
-
-        // Count tiles
-        let walkableCount = 0;
-        let blockedCount = 0;
-        data.walkability.forEach(row => {
-            row.forEach(cell => {
-                if (cell) walkableCount++;
-                else blockedCount++;
-            });
-        });
-
-        console.log(`✓ Analyzed: ${walkableCount} walkable, ${blockedCount} blocked`);
-
-        return res.json({
-            walkability: data.walkability,
-            walkableCount,
-            blockedCount
-        });
-
-    } catch (error) {
-        console.error('Walkability analysis error:', error);
-        return res.status(500).json({ error: error.message });
-    }
-});
-
-/**
  * Flip pose horizontally
  */
 app.post('/api/flip-pose', async (req, res) => {
@@ -1144,8 +1050,9 @@ app.post('/api/generate-portrait', async (req, res) => {
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({
-                    model: 'anthropic/claude-3-haiku',
-                    messages: [{ role: 'user', content: fullPrompt }]
+                    model: 'nvidia/nemotron-nano-9b-v2',
+                    messages: [{ role: 'user', content: fullPrompt }],
+                    reasoning: { effort: "none" }
                 })
             });
 

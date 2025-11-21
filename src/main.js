@@ -142,9 +142,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (npcSprite?.characterData?.portrait) {
                 portraitUrl = npcSprite.characterData.portrait;
             }
-            // Try direct portrait path from character-assets
+            // Try direct portrait path from assets/characters
             else if (npcId.startsWith('char_')) {
-                portraitUrl = `/character-assets/${npcId}/portrait.png`;
+                portraitUrl = `/assets/characters/${npcId}/portrait.png`;
             }
 
             console.log('📸 Chat entry - ID:', npcId, 'Name:', npcName, 'Portrait:', portraitUrl, 'Sprite:', npcSprite);

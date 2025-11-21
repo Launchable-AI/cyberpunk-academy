@@ -94,7 +94,7 @@ export default class AssetManager {
             load.image(obj.key, `${obj.path}?v=${timestamp}`);
         });
 
-        // Note: Character portraits are now loaded dynamically from /character-assets/
+        // Note: Character portraits are now loaded dynamically from /assets/characters/
         // Old hardcoded portraits (zara, marcus, kai, echo, hero) removed
     }
 

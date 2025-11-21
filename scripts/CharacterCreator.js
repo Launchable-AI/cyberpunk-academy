@@ -141,7 +141,7 @@ export class CharacterCreator {
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                model: 'anthropic/claude-3.5-sonnet',
+                model: 'nvidia/nemotron-nano-9b-v2',
                 messages: [{
                     role: 'user',
                     content: `Transform this character description into two specialized prompts:
@@ -187,7 +187,8 @@ Return ONLY valid JSON:
   "sprite": "PIXEL ART sprite prompt starting with 'pixel art sprite' and including 'facing down'"
 }`
                 }],
-                temperature: 0.7
+                temperature: 0.7,
+                reasoning: { effort: "none" }
             })
         });
 
@@ -228,7 +229,7 @@ Return ONLY valid JSON:
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                model: 'anthropic/claude-3-haiku',  // Fast and cheap for variations
+                model: 'nvidia/nemotron-nano-9b-v2',  // Fast and cheap for variations
                 messages: [{
                     role: 'user',
                     content: `Create ${count} different variations of this sprite prompt for visual variety:
@@ -247,7 +248,8 @@ Only vary the visual design elements.
 Return ONLY valid JSON array:
 ["variant 1 full prompt", "variant 2 full prompt", "variant 3 full prompt", "variant 4 full prompt"]`
                 }],
-                temperature: 0.8
+                temperature: 0.8,
+                reasoning: { effort: "none" }
             })
         });
 

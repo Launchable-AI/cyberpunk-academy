@@ -136,9 +136,9 @@ export default class CharacterSelector {
             // Build portrait path using server URL from this.serverUrl
             let portraitPath = null;
             if (char.assets?.portrait?.localPath) {
-                portraitPath = `${this.serverUrl}/character-assets/${char.id}/${char.assets.portrait.localPath}`;
+                portraitPath = `${this.serverUrl}/assets/characters/${char.id}/${char.assets.portrait.localPath}`;
             } else if (char.assets?.portrait) {
-                portraitPath = `${this.serverUrl}/character-assets/${char.id}/portrait.png`;
+                portraitPath = `${this.serverUrl}/assets/characters/${char.id}/portrait.png`;
             }
 
             console.log(`  Portrait: ${portraitPath || 'none'}`);

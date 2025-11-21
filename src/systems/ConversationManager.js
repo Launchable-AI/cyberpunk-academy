@@ -500,20 +500,14 @@ export default class ConversationManager {
         if (npc.characterData && npc.characterData.portrait) {
             let portraitPath = npc.characterData.portrait;
 
-            // Fix path if it uses old /assets/ prefix
-            if (portraitPath.startsWith('/assets/characters/')) {
-                portraitPath = portraitPath.replace('/assets/characters/', '/character-assets/');
-                console.log(`📸 Fixed portrait path to: ${portraitPath}`);
-            }
-
             const portraitTextureKey = `portrait-${npc.characterId}`;
 
             if (!this.scene.textures.exists(portraitTextureKey)) {
                 // Load the portrait
-                console.log(`📸 Loading portrait from: ${portraitPath}`);
+                console.log(`📸 Loading NPC portrait from: ${portraitPath}`);
                 this.scene.load.image(portraitTextureKey, portraitPath);
                 this.scene.load.once('complete', () => {
-                    console.log(`✓ Portrait loaded: ${portraitTextureKey}`);
+                    console.log(`✓ NPC portrait loaded: ${portraitTextureKey}`);
                     this.currentCharacterData.portrait = portraitTextureKey;
                     this.startSpawnedCharacterConversation();
                 });
@@ -521,18 +515,18 @@ export default class ConversationManager {
                 return;
             } else {
                 portraitKey = portraitTextureKey;
-                console.log(`Using cached portrait: ${portraitKey}`);
+                console.log(`Using cached NPC portrait: ${portraitKey}`);
             }
         }
         // Fallback to character sprite if no portrait
         else if (npc.texture && npc.texture.key && npc.texture.key !== '__MISSING') {
             portraitKey = npc.texture.key;
-            console.log(`⚠️ No portrait found, using character sprite: ${portraitKey}`);
+            console.log(`⚠️ No portrait found, using NPC sprite: ${portraitKey}`);
         }
-        // Final fallback to default
+        // Final fallback to first frame of NPC sprite
         else {
-            portraitKey = 'player-walk-south-0';
-            console.log(`⚠️ Using default fallback portrait`);
+            portraitKey = npc.texture?.key || 'player-walk-south-0';
+            console.log(`⚠️ Using fallback portrait: ${portraitKey}`);
         }
 
         this.currentCharacterData.portrait = portraitKey;

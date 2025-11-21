@@ -1085,17 +1085,36 @@
 
         console.log('  Current exits in node:', selectedNode.exits);
 
+        // PRESERVE existing targetSceneId mappings from world before reloading
+        const existingTargets = {};
+        if (selectedNode.exits && selectedNode.exits.length > 0) {
+          selectedNode.exits.forEach((exit, index) => {
+            if (exit.targetSceneId) {
+              // Store by label for matching
+              const key = exit.label || `Exit ${index + 1}`;
+              existingTargets[key] = exit.targetSceneId;
+            }
+          });
+        }
+
         // ALWAYS reload from scene data (scene is source of truth for exit locations)
-        selectedNode.exits = sceneData.data.exits.map(sceneExit => ({
-          label: sceneExit.label,
-          x1: sceneExit.x1,
-          y1: sceneExit.y1,
-          x2: sceneExit.x2,
-          y2: sceneExit.y2,
-          targetSceneId: sceneExit.targetSceneId || sceneExit.targetScene || null
-        }));
+        selectedNode.exits = sceneData.data.exits.map((sceneExit, index) => {
+          const label = sceneExit.label || `Exit ${index + 1}`;
+          // Use preserved target if available, otherwise use scene data
+          const targetSceneId = existingTargets[label] || sceneExit.targetSceneId || sceneExit.targetScene || null;
+
+          return {
+            label: label,
+            x1: sceneExit.x1,
+            y1: sceneExit.y1,
+            x2: sceneExit.x2,
+            y2: sceneExit.y2,
+            targetSceneId: targetSceneId
+          };
+        });
 
         console.log('Loaded', selectedNode.exits.length, 'exits from scene library');
+        console.log('Preserved target mappings:', existingTargets);
         console.log('Final exits:', selectedNode.exits);
       } else {
         // Scene has no exits

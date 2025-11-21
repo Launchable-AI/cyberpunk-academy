@@ -102,6 +102,9 @@ export default class SceneLoader {
             // Load terminals if any
             this.loadTerminals();
 
+            // Spawn exit markers
+            this.spawnExits();
+
             if (this.scene.loadingScreen) {
                 this.scene.loadingScreen.updateStatus('Scene ready!');
             }
@@ -186,6 +189,9 @@ export default class SceneLoader {
 
             // Load terminals if any
             this.loadTerminals();
+
+            // Spawn exit markers
+            this.spawnExits();
 
             if (this.scene.loadingScreen) {
                 this.scene.loadingScreen.updateStatus('Scene ready!');
@@ -289,9 +295,26 @@ export default class SceneLoader {
      * Spawn transition zones for automatic scene transitions
      */
     spawnExits() {
-        if (!this.sceneData?.exits) return;
+        console.log('\n🚪 ========== SPAWNING EXIT ZONES ==========');
+        console.log('   Full scene data:', this.sceneData);
+        console.log('   Scene data exits:', this.sceneData?.exits);
+        console.log('   Scene.exits:', this.sceneData?.scene?.exits);
 
-        this.sceneData.exits.forEach((exit, index) => {
+        // Try to find exits in different locations
+        const exits = this.sceneData?.exits || this.sceneData?.scene?.exits;
+
+        if (!exits || exits.length === 0) {
+            console.log('   ⚠️  No exits found in scene data');
+            console.log('=========================================\n');
+            return;
+        }
+
+        this.sceneData.exits = exits; // Normalize the location
+
+        console.log(`   Found ${exits.length} exits to spawn`);
+
+        exits.forEach((exit, index) => {
+            console.log(`\n   Exit ${index + 1}:`, exit);
             // Support multiple exit formats
             let zone, targetSceneId, spawnPoint;
 
@@ -372,8 +395,15 @@ export default class SceneLoader {
             if (!this.scene.transitionZones) this.scene.transitionZones = [];
             this.scene.transitionZones.push(zoneSprite);
 
-            console.log(`  ✓ Transition zone ${index + 1}: ${zone.width}×${zone.height} → Scene ${targetSceneId}`);
+            console.log(`     ✓ Created zone at (${Math.round(zone.x + zone.width / 2)}, ${Math.round(zone.y + zone.height / 2)})`);
+            console.log(`       Size: ${zone.width}×${zone.height}`);
+            console.log(`       Target: ${targetSceneId}`);
+            console.log(`       Spawn: (${spawnPoint.x}, ${spawnPoint.y})`);
+            console.log(`       Body exists: ${!!zoneSprite.body}`);
         });
+
+        console.log(`\n   ✓ Total transition zones created: ${this.scene.transitionZones?.length || 0}`);
+        console.log('=========================================\n');
     }
 
     /**
@@ -663,10 +693,17 @@ export default class SceneLoader {
 
         for (const charData of characters) {
             try {
+                console.log(`\n  Character: ${charData.name} (${charData.id})`);
+                console.log(`    Frame count: ${charData.frameCount || 8}`);
+                console.log(`    Directions data:`, charData.directions);
+
                 const frameCount = charData.frameCount || 8;
+                // Extract base path by removing the direction folder at the end
                 const basePath = charData.directions?.down
-                    ? charData.directions.down.replace('/frames/down/', '/frames/')
+                    ? charData.directions.down.replace(/\/frames\/(down|up|left|right)\/?$/, '/frames/')
                     : `/assets/characters/${charData.id}/frames/`;
+
+                console.log(`    Base path: ${basePath}`);
 
                 // Track load errors
                 const loadErrors = [];
@@ -985,7 +1022,7 @@ export default class SceneLoader {
                 const character = allCharacters.find(c => c.id === characterId);
 
                 if (character?.assets?.portrait?.localPath) {
-                    const portraitPath = `/character-assets/${character.id}/${character.assets.portrait.localPath}`;
+                    const portraitPath = `/assets/characters/${character.id}/${character.assets.portrait.localPath}`;
                     sprite.characterData = {
                         ...sprite.characterData,
                         portrait: portraitPath,

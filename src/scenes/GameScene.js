@@ -388,7 +388,8 @@ export default class GameScene extends Phaser.Scene {
 
         // Reduce bounce/push-back on collision
         this.player.body.setBounce(0);        // No bounce
-        this.player.body.setMaxVelocity(this.playerSpeed, this.playerSpeed); // Cap velocity
+        // Set max velocity to 5x base speed to allow running
+        this.player.body.setMaxVelocity(this.playerSpeed * 5, this.playerSpeed * 5);
 
         console.log(`✓ Player collision body: ${bodyWidth}×${bodyHeight} at feet (sprite: ${spriteWidth}×${spriteHeight})`);
 
@@ -600,6 +601,13 @@ export default class GameScene extends Phaser.Scene {
     update(time, delta) {
         if (!this.player) return;
 
+        // Log once at start to confirm update is running
+        if (!this._loggedUpdateStart) {
+            console.log('✓ GameScene update() is running');
+            console.log('  Transition zones:', this.transitionZones?.length || 0);
+            this._loggedUpdateStart = true;
+        }
+
         // Update UI icon positions (viewport-relative)
         const cam = this.cameras.main;
 
@@ -700,64 +708,107 @@ export default class GameScene extends Phaser.Scene {
 
     checkTransitionZones() {
         // Check if player is overlapping any transition zones
-        if (!this.transitionZones || this.transitionZones.length === 0) return;
+        if (!this.transitionZones || this.transitionZones.length === 0) {
+            // Only log once at start
+            if (!this._loggedNoZones) {
+                console.log('🚪 No transition zones loaded');
+                this._loggedNoZones = true;
+            }
+            return;
+        }
+
         if (!this.player || !this.player.body) return;
 
         // Prevent rapid re-triggering
         if (this.isTransitioning) return;
 
-        for (let zone of this.transitionZones) {
+        // Log player position every 2 seconds
+        if (!this._lastPositionLog || Date.now() - this._lastPositionLog > 2000) {
+            console.log(`🚶 Player at (${Math.round(this.player.x)}, ${Math.round(this.player.y)})`);
+            console.log(`   Checking ${this.transitionZones.length} transition zones`);
+            this._lastPositionLog = Date.now();
+        }
+
+        for (let i = 0; i < this.transitionZones.length; i++) {
+            const zone = this.transitionZones[i];
             if (!zone.body) continue;
 
             // Check overlap using Phaser's built-in overlap detection
             const overlapping = this.physics.overlap(this.player, zone);
+
+            // Log zone details periodically
+            if (!this._lastZoneLog || Date.now() - this._lastZoneLog > 2000) {
+                console.log(`   Zone ${i + 1}: (${Math.round(zone.x)}, ${Math.round(zone.y)}) ${Math.round(zone.body.width)}×${Math.round(zone.body.height)} → ${zone.transitionData.targetSceneId || 'not configured'}`);
+            }
 
             if (overlapping) {
                 // Trigger transition
                 const targetSceneId = zone.transitionData.targetSceneId;
                 const spawnPoint = zone.transitionData.spawnPoint;
 
-                console.log(`🚪 Player entered transition zone → Scene ${targetSceneId}`);
-                console.log(`   Spawn point: (${spawnPoint.x}, ${spawnPoint.y})`);
+                console.log(`\n🚪 ========== TRANSITION TRIGGERED ==========`);
+                console.log(`   Player at: (${Math.round(this.player.x)}, ${Math.round(this.player.y)})`);
+                console.log(`   Zone ${i + 1} at: (${Math.round(zone.x)}, ${Math.round(zone.y)}) ${Math.round(zone.body.width)}×${Math.round(zone.body.height)}`);
+                console.log(`   Target Scene ID: ${targetSceneId}`);
+                console.log(`   Spawn Point: (${spawnPoint.x}, ${spawnPoint.y})`);
+                console.log(`==========================================\n`);
 
                 this.triggerSceneTransition(targetSceneId, spawnPoint);
                 return;
             }
         }
+
+        this._lastZoneLog = Date.now();
     }
 
     triggerSceneTransition(targetSceneId, spawnPoint) {
+        console.log('🔄 triggerSceneTransition called');
+        console.log('   Target Scene ID:', targetSceneId);
+        console.log('   Spawn Point:', spawnPoint);
+
         // Prevent multiple transitions
         this.isTransitioning = true;
 
         // Find target scene in story
         if (!this.storyManager || !this.storyManager.currentStory) {
-            console.warn('No story manager - cannot transition');
+            console.error('❌ No story manager - cannot transition');
+            console.log('   this.storyManager:', this.storyManager);
+            console.log('   this.storyManager.currentStory:', this.storyManager?.currentStory);
             this.isTransitioning = false;
             return;
         }
 
         const story = this.storyManager.currentStory;
+        console.log('✓ Found story:', story.name);
+        console.log('   Available scenes:', story.scenes?.map(s => `${s.name} (${s.id})`));
+
         const targetScene = story.scenes?.find(s => s.id === targetSceneId);
 
         if (!targetScene) {
-            console.error(`Target scene ${targetSceneId} not found in story`);
+            console.error(`❌ Target scene ${targetSceneId} not found in story`);
+            console.log('   Available scene IDs:', story.scenes?.map(s => s.id));
             this.isTransitioning = false;
             return;
         }
 
+        console.log('✓ Found target scene:', targetScene.name);
+
         // Update current scene in story manager
         this.storyManager.currentSceneId = targetSceneId;
+        console.log('✓ Updated story manager current scene to:', targetSceneId);
 
         // Store the spawn point for the next scene
         if (spawnPoint) {
             targetScene.spawnPoint = spawnPoint;
+            console.log('✓ Set spawn point on target scene:', spawnPoint);
         }
 
         // Show transition effect
+        console.log('🎬 Starting camera fade out...');
         this.cameras.main.fadeOut(300, 0, 0, 0);
 
         this.time.delayedCall(300, () => {
+            console.log('🔄 Restarting scene...');
             // Reload the scene
             this.scene.restart();
         });
@@ -789,8 +840,17 @@ export default class GameScene extends Phaser.Scene {
             velocityY = this.playerSpeed;
         }
 
-        // Triple speed when holding shift (RUN)
-        const speedMultiplier = this.keys.shift.isDown ? 3 : 1;
+        // 5x speed when holding shift (RUN)
+        const isShiftDown = this.keys.shift?.isDown || false;
+        const speedMultiplier = isShiftDown ? 5 : 1;
+
+        // Log shift status occasionally
+        if (!this._lastShiftLog || Date.now() - this._lastShiftLog > 1000) {
+            if (isShiftDown) {
+                console.log('🏃 SHIFT pressed - speed multiplier:', speedMultiplier);
+            }
+            this._lastShiftLog = Date.now();
+        }
 
         // Normalize diagonal movement first
         if (velocityX !== 0 && velocityY !== 0) {
