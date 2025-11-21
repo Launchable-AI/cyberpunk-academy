@@ -86,7 +86,8 @@ app.put("/api/prompts", (req, res) => {
  * Chat endpoint with SSE streaming
  */
 app.post("/api/chat", async (req, res) => {
-  const { messages, characterData, questContext } = req.body;
+  const { messages, characterData, questContext, model, reasoningEffort } =
+    req.body;
 
   // Validate input
   if (!messages || !Array.isArray(messages)) {
@@ -101,7 +102,14 @@ app.post("/api/chat", async (req, res) => {
   }
 
   try {
+    // Use model and reasoning from request or fall back to defaults
+    const selectedModel =
+      model || process.env.OPENROUTER_MODEL || "nvidia/nemotron-nano-9b-v2";
+    const selectedReasoningEffort = reasoningEffort || "none";
+
     console.log("\n🔷 BACKEND: Processing chat request");
+    console.log("   Model:", selectedModel);
+    console.log("   Reasoning effort:", selectedReasoningEffort);
     console.log("   Incoming messages:", messages.length);
 
     // nvidia/nemotron DOES support system messages - don't merge!
@@ -126,6 +134,22 @@ app.post("/api/chat", async (req, res) => {
     res.setHeader("Connection", "keep-alive");
     res.setHeader("X-Accel-Buffering", "no");
 
+    // Build OpenRouter request
+    const openRouterRequest = {
+      model: selectedModel,
+      messages: processedMessages,
+      // max_tokens: 500,  // Increased to give room for full responses
+      temperature: 0.85,
+      stream: true,
+      //reasoning: { effort: selectedReasoningEffort },
+      provider: {
+        sort: "latency", // Prioritize lowest latency providers
+      },
+    };
+
+    console.log("   📤 OpenRouter API request:");
+    console.log(JSON.stringify(openRouterRequest, null, 2));
+
     // Call OpenRouter with streaming and provider routing for minimal latency
     const response = await fetch(
       "https://openrouter.ai/api/v1/chat/completions",
@@ -135,17 +159,7 @@ app.post("/api/chat", async (req, res) => {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          model: process.env.OPENROUTER_MODEL || "nvidia/nemotron-nano-9b-v2",
-          messages: processedMessages,
-          // max_tokens: 500,  // Increased to give room for full responses
-          temperature: 0.85,
-          stream: true,
-          reasoning: { effort: "low" },
-          provider: {
-            sort: "latency", // Prioritize lowest latency providers
-          },
-        }),
+        body: JSON.stringify(openRouterRequest),
       },
     );
 

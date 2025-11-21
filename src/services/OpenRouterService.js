@@ -32,14 +32,23 @@ export default class OpenRouterService {
         ];
 
         try {
+            // Get selected model and reasoning effort from settings
+            const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
+            const selectedModel = settings.dialogueModel || 'nvidia/nemotron-nano-9b-v2';
+            const reasoningEffort = settings.reasoningEffort || 'none';
+
             const requestBody = {
                 messages: messages,
                 characterData: characterData,
                 questContext: questContext,
-                stream: true  // Explicitly set streaming
+                stream: true,  // Explicitly set streaming
+                model: selectedModel,  // Send selected model to backend
+                reasoningEffort: reasoningEffort  // Send reasoning effort setting
             };
 
             console.log('🌐 Sending request to:', this.apiEndpoint);
+            console.log('   Model:', selectedModel);
+            console.log('   Reasoning effort:', reasoningEffort);
             console.log('   Messages count:', messages.length);
             console.log('   Last message:', messages[messages.length - 1]);
             console.log('   Stream enabled:', requestBody.stream);
@@ -177,8 +186,13 @@ export default class OpenRouterService {
             }
 
             console.log('   Final message length:', fullMessage.length);
-            // Clean up final message: remove excessive newlines
+            // Clean up final message: remove excessive newlines and trim
             fullMessage = fullMessage.replace(/\n{3,}/g, '\n\n').trim();
+
+            // Send one final update with cleaned message to update the display
+            if (onChunk && fullMessage) {
+                onChunk('', fullMessage);  // Empty chunk with final cleaned message
+            }
 
             return fullMessage || "...";
 

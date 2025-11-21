@@ -487,7 +487,16 @@ export default class DialogueBox {
     /**
      * Append text in real-time (for streaming)
      */
-    appendText(text) {
+    appendText(text, fullMessage = null) {
+        // If fullMessage provided (final cleanup), replace current text
+        if (fullMessage !== null) {
+            this.currentText = fullMessage;
+            this.targetText = fullMessage;
+            this.textIndex = fullMessage.length;
+            this.updateTextDisplay();
+            return;
+        }
+
         // Hide loading on first character
         if (this.currentText.length === 0) {
             console.log('🔄 First token received, hiding loading animation');

@@ -214,7 +214,8 @@ export default class ConversationManager {
                 chunkCount++;
                 console.log(`  📨 Chunk ${chunkCount}: "${chunk}" (total: ${fullMessage.length} chars)`);
                 // Update dialogue box in real-time
-                this.dialogueBox.appendText(chunk);
+                // If chunk is empty, this is a final cleanup update
+                this.dialogueBox.appendText(chunk, chunk === '' ? fullMessage : null);
             });
 
             // Get AI response (streams in real-time via callback)

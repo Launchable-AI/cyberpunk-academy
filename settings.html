@@ -243,6 +243,47 @@
       </div>
     </div>
 
+    <!-- LLM Model Selection -->
+    <div class="panel">
+      <h2 onclick="toggleSection('section-models')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+        <span>🤖 LLM Model Selection</span>
+        <span id="toggle-models" style="font-size: 16px;">▼</span>
+      </h2>
+
+      <div id="section-models">
+        <div class="info-box">
+          Choose which AI model to use for NPC dialogue and conversations
+        </div>
+
+        <h3>Dialogue Model</h3>
+        <select id="dialogue-model" onchange="saveDialogueModel(this.value)" style="width: 100%; padding: 10px; background: #000; color: #00ffff; border: 2px solid #00ffff; font-family: 'Courier New', monospace; font-size: 13px; margin-bottom: 10px;">
+          <option value="nvidia/nemotron-nano-9b-v2">nvidia/nemotron-nano-9b-v2 (Default)</option>
+          <option value="google/gemma-3n-e4b-it">google/gemma-3n-e4b-it</option>
+          <option value="x-ai/grok-4.1-fast">x-ai/grok-4.1-fast</option>
+          <option value="x-ai/grok-4.1-fast:free">x-ai/grok-4.1-fast:free</option>
+          <option value="anthropic/claude-sonnet-4.5">anthropic/claude-sonnet-4.5</option>
+        </select>
+
+        <h3>Reasoning Effort</h3>
+        <div class="info-box">
+          Controls how much reasoning the model does before responding. "none" = fastest, "high" = most thorough
+        </div>
+
+        <select id="reasoning-effort" onchange="saveReasoningEffort(this.value)" style="width: 100%; padding: 10px; background: #000; color: #00ffff; border: 2px solid #00ffff; font-family: 'Courier New', monospace; font-size: 13px; margin-bottom: 10px;">
+          <option value="none">none (fastest, no reasoning)</option>
+          <option value="low">low</option>
+          <option value="medium">medium</option>
+          <option value="high">high (slowest, most thorough)</option>
+        </select>
+
+        <div style="padding: 10px; background: #001a33; border: 1px solid #00ffff; font-size: 11px; color: #888;">
+          <div style="color: #00ffff; font-weight: bold; margin-bottom: 5px;">Current Settings:</div>
+          <div>Model: <span id="selected-model-display" style="color: #00ff00;">nvidia/nemotron-nano-9b-v2</span></div>
+          <div>Reasoning: <span id="selected-reasoning-display" style="color: #00ff00;">none</span></div>
+        </div>
+      </div>
+    </div>
+
     <!-- System Prompts -->
     <div class="panel">
       <h2 onclick="toggleSection('section-system-prompts')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
@@ -347,6 +388,16 @@
       const scale = settings.characterScale || 0.6;
       document.getElementById('character-scale').value = scale;
       document.getElementById('scale-value').textContent = scale + 'x';
+
+      // Load dialogue model
+      const dialogueModel = settings.dialogueModel || 'nvidia/nemotron-nano-9b-v2';
+      document.getElementById('dialogue-model').value = dialogueModel;
+      document.getElementById('selected-model-display').textContent = dialogueModel;
+
+      // Load reasoning effort
+      const reasoningEffort = settings.reasoningEffort || 'none';
+      document.getElementById('reasoning-effort').value = reasoningEffort;
+      document.getElementById('selected-reasoning-display').textContent = reasoningEffort;
     }
 
     function updatePreview(playerChar) {
@@ -531,6 +582,26 @@
       document.getElementById('character-scale').value = 0.6;
       updateScaleDisplay(0.6);
       saveScale(0.6);
+    };
+
+    // Save dialogue model
+    window.saveDialogueModel = function(model) {
+      const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
+      settings.dialogueModel = model;
+      localStorage.setItem('hacker-academy-settings', JSON.stringify(settings));
+      document.getElementById('selected-model-display').textContent = model;
+      showNotification(`✓ Dialogue model: ${model}`, 'success', 2000);
+      console.log('Dialogue model saved:', model);
+    };
+
+    // Save reasoning effort
+    window.saveReasoningEffort = function(effort) {
+      const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
+      settings.reasoningEffort = effort;
+      localStorage.setItem('hacker-academy-settings', JSON.stringify(settings));
+      document.getElementById('selected-reasoning-display').textContent = effort;
+      showNotification(`✓ Reasoning effort: ${effort}`, 'success', 2000);
+      console.log('Reasoning effort saved:', effort);
     };
 
     // Toggle section visibility
