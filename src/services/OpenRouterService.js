@@ -145,10 +145,20 @@ export default class OpenRouterService {
 
                             // Only extract actual content, skip reasoning tokens
                             const delta = parsed.choices?.[0]?.delta;
-                            const content = delta?.content || '';
+                            let content = delta?.content || '';
 
                             // Skip reasoning tokens - only show actual assistant message
                             if (content && content.length > 0) {
+                                // Trim leading whitespace from first content chunk
+                                if (fullMessage.length === 0) {
+                                    content = content.trimStart();
+                                }
+
+                                // Clean up: remove excessive newlines from reasoning transitions
+                                if (fullMessage.endsWith('\n\n') && content.startsWith('\n')) {
+                                    content = content.trimStart();
+                                }
+
                                 fullMessage += content;
                                 console.log(`   ✅ Content extracted: "${content}" (total: ${fullMessage.length})`);
 
@@ -167,6 +177,9 @@ export default class OpenRouterService {
             }
 
             console.log('   Final message length:', fullMessage.length);
+            // Clean up final message: remove excessive newlines
+            fullMessage = fullMessage.replace(/\n{3,}/g, '\n\n').trim();
+
             return fullMessage || "...";
 
         } catch (error) {
