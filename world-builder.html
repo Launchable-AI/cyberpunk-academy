@@ -41,6 +41,8 @@
       font-size: 24px;
       color: #00ffff;
       text-shadow: 0 0 10px #00ffff;
+      text-transform: uppercase;
+      letter-spacing: 2px;
     }
 
     .panel {
@@ -51,40 +53,75 @@
     }
 
     .panel h2 {
-      font-size: 18px;
+      font-size: 14px;
       margin-bottom: 15px;
-      color: #ff00ff;
+      color: #00ffff;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #00ffff;
+    }
+
+    .panel h3 {
+      font-size: 12px;
+      color: #ffff00;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin: 15px 0 10px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #333;
     }
 
     button {
       width: 100%;
-      padding: 12px;
+      padding: 10px 15px;
       background: #00ffff;
       color: #000;
-      border: none;
+      border: 2px solid #00ffff;
       font-family: "Courier New", monospace;
-      font-size: 14px;
+      font-size: 12px;
       font-weight: bold;
       cursor: pointer;
-      margin-bottom: 10px;
-      transition: all 0.2s;
+      margin-bottom: 8px;
+      transition: all 0.15s ease;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
 
     button:hover {
       background: #00ff00;
-      transform: scale(1.02);
+      border-color: #00ff00;
+      box-shadow: 0 0 15px rgba(0, 255, 0, 0.3);
+    }
+
+    button:active {
+      transform: translateY(1px);
     }
 
     button.secondary {
-      background: #ff00ff;
+      background: #1a1a1a;
+      color: #00ffff;
+      border-color: #00ffff;
     }
 
     button.secondary:hover {
-      filter: brightness(1.2);
+      background: #001a33;
+      box-shadow: 0 0 15px rgba(0, 255, 255, 0.2);
     }
 
     button.danger {
       background: #ff0000;
+      color: #fff;
+      border-color: #ff0000;
+    }
+
+    button.danger:hover {
+      background: #ff3333;
+      border-color: #ff3333;
+      box-shadow: 0 0 15px rgba(255, 0, 0, 0.3);
     }
 
     #canvas-area {
@@ -107,9 +144,11 @@
     .info-box {
       background: #001a33;
       border: 1px solid #00ffff;
-      padding: 10px;
+      padding: 10px 12px;
       margin-bottom: 15px;
       font-size: 11px;
+      line-height: 1.4;
+      color: #888;
     }
 
     .scene-item {
@@ -118,8 +157,8 @@
       padding: 8px;
       margin-bottom: 8px;
       cursor: pointer;
-      transition: all 0.2s;
-      font-size: 12px;
+      transition: all 0.15s ease;
+      font-size: 11px;
       display: flex;
       gap: 10px;
       align-items: center;
@@ -128,11 +167,13 @@
     .scene-item:hover {
       border-color: #00ff00;
       background: #002a44;
+      box-shadow: 0 0 10px rgba(0, 255, 0, 0.2);
     }
 
     .scene-item.selected {
       border-color: #ffff00;
       background: #003355;
+      box-shadow: 0 0 10px rgba(255, 255, 0, 0.3);
     }
 
     .scene-thumbnail {
@@ -192,22 +233,37 @@
 
     label {
       display: block;
-      margin-bottom: 5px;
+      margin-bottom: 6px;
       color: #ffff00;
-      font-size: 12px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
     }
 
     input[type="text"],
     input[type="number"],
     select {
       width: 100%;
-      padding: 8px;
+      padding: 8px 10px;
       background: #000;
       color: #00ffff;
-      border: 2px solid #00ffff;
+      border: 1px solid #00ffff;
       font-family: "Courier New", monospace;
-      font-size: 12px;
+      font-size: 13px;
       margin-bottom: 10px;
+      transition: border-color 0.15s ease;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    select:focus {
+      outline: none;
+      border-color: #00ff00;
+    }
+
+    input[type="text"]:read-only {
+      opacity: 0.7;
+      cursor: not-allowed;
     }
 
     .coordinate-input {
@@ -247,6 +303,124 @@
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
+
+    /* Utility Classes */
+    .btn-header {
+      width: auto;
+      padding: 10px 20px;
+      margin: 0;
+    }
+
+    .btn-success {
+      background: #00ff00;
+      color: #000;
+      border-color: #00ff00;
+    }
+
+    .btn-success:hover {
+      background: #00ffff;
+      border-color: #00ffff;
+    }
+
+    .btn-warning {
+      background: #ffff00;
+      color: #000;
+      border-color: #ffff00;
+    }
+
+    .btn-warning:hover {
+      background: #ffff00;
+      border-color: #ffff00;
+      box-shadow: 0 0 15px rgba(255, 255, 0, 0.3);
+    }
+
+    .btn-edit {
+      background: #ff00ff;
+      color: #fff;
+      border-color: #ff00ff;
+      width: auto;
+      padding: 6px 12px;
+      font-size: 10px;
+      margin: 0;
+    }
+
+    .btn-edit:hover {
+      background: #ff00ff;
+      box-shadow: 0 0 15px rgba(255, 0, 255, 0.4);
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .indicator-box {
+      background: #003300;
+      border: 2px solid #00ff00;
+      padding: 8px;
+      margin: 10px 0;
+      font-size: 11px;
+    }
+
+    .property-display {
+      color: #00ffff;
+      padding: 8px;
+      background: #001a33;
+      border: 1px solid #00ffff;
+      margin-bottom: 10px;
+    }
+
+    .world-info-box {
+      background: #001a33;
+      border: 1px solid #00ffff;
+      padding: 10px;
+      margin-bottom: 15px;
+      font-size: 11px;
+    }
+
+    .world-info-label {
+      color: #888;
+      margin-bottom: 3px;
+      font-size: 10px;
+    }
+
+    .world-info-value {
+      color: #00ffff;
+      font-weight: bold;
+      font-size: 12px;
+    }
+
+    .section-divider {
+      margin-top: 20px;
+      padding-top: 20px;
+      border-top: 2px solid #333;
+    }
+
+    /* Compact button grid */
+    .button-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .button-grid-2 button {
+      margin-bottom: 0;
+      font-size: 11px;
+      padding: 8px 10px;
+    }
+
+    .btn-compact {
+      font-size: 11px;
+      padding: 8px 12px;
+      justify-content: center;
+    }
+
+    .btn-icon {
+      font-size: 16px;
+    }
   </style>
 </head>
 <body>
@@ -255,9 +429,9 @@
   <div id="app">
     <!-- Header -->
     <div id="header">
-      <h1>🌍 WORLD BUILDER</h1>
+      <h1>🌍 World Builder</h1>
       <div>
-        <button onclick="window.location.href='build.html'" style="width: auto; padding: 10px 20px;">← Back to Hub</button>
+        <button onclick="window.location.href='build.html'" class="btn-header">← Back to Hub</button>
       </div>
     </div>
 
@@ -271,7 +445,7 @@
 
       <div id="scenes-list"></div>
 
-      <button onclick="refreshScenes()" class="secondary" style="margin-top: 10px;">
+      <button onclick="refreshScenes()" class="secondary">
         🔄 Refresh Scenes
       </button>
     </div>
@@ -291,25 +465,25 @@
 
       <!-- Scene Properties -->
       <div id="scene-properties" style="display: none;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-          <h3 style="color: #ffff00; font-size: 14px; margin: 0;">Scene Node</h3>
-          <button id="edit-scene-in-generator" style="background: #ff00ff; color: #fff; border: none; padding: 6px 12px; cursor: pointer; font-size: 11px; border-radius: 3px;">
+        <div class="section-header">
+          <h3>Scene Node</h3>
+          <button id="edit-scene-in-generator" class="btn-edit">
             ✏️ Edit Scene
           </button>
         </div>
 
-        <label>Scene Name:</label>
-        <input type="text" id="prop-scene-name" readonly style="opacity: 0.7;">
+        <label>Scene Name</label>
+        <input type="text" id="prop-scene-name" readonly>
 
-        <div id="starting-scene-indicator" style="background: #003300; border: 2px solid #00ff00; padding: 8px; margin: 10px 0; font-size: 11px; display: none;">
+        <div id="starting-scene-indicator" class="indicator-box" style="display: none;">
           ⭐ This is the starting scene
         </div>
 
-        <button id="set-starting-scene-btn" onclick="setAsStartingScene()" class="secondary" style="margin-bottom: 10px;">
+        <button id="set-starting-scene-btn" onclick="setAsStartingScene()" class="secondary">
           ⭐ Set as Starting Scene
         </button>
 
-        <label>Position:</label>
+        <label>Position</label>
         <div class="coordinate-input">
           <input type="number" id="prop-scene-x" placeholder="X">
           <input type="number" id="prop-scene-y" placeholder="Y">
@@ -317,80 +491,84 @@
 
         <button onclick="updateScenePosition()">Update Position</button>
 
-        <h3 style="color: #ffff00; font-size: 14px; margin: 15px 0 10px;">Exits</h3>
+        <h3>Exits</h3>
 
-        <button onclick="showScenePreview()" style="width: 100%; background: #00ff00; color: #000; margin-bottom: 10px;">
+        <button onclick="showScenePreview()" class="btn-success">
           🗺️ View Scene & Configure Exits
         </button>
 
         <div id="scene-exits"></div>
 
         <!-- Add Exit button removed - exits should be defined in Scene Generator -->
-        <button onclick="removeScene()" class="danger" style="margin-top: 20px;">Remove from World</button>
+        <button onclick="removeScene()" class="danger section-divider">Remove from World</button>
       </div>
 
       <!-- Connection Properties -->
       <div id="connection-properties" style="display: none;">
-        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Connection</h3>
+        <h3>Connection</h3>
 
-        <label>From Scene:</label>
-        <div style="color: #00ffff; margin-bottom: 10px; padding: 8px; background: #001a33; border: 1px solid #00ffff;">
+        <label>From Scene</label>
+        <div class="property-display">
           <span id="prop-conn-from">-</span>
         </div>
 
-        <label>To Scene:</label>
-        <div style="color: #00ffff; margin-bottom: 10px; padding: 8px; background: #001a33; border: 1px solid #00ffff;">
+        <label>To Scene</label>
+        <div class="property-display">
           <span id="prop-conn-to">-</span>
         </div>
 
-        <label>Exit Trigger (Tile Coordinates):</label>
+        <label>Exit Trigger (Tile Coordinates)</label>
         <div class="coordinate-input">
           <input type="number" id="prop-exit-x" placeholder="X">
           <input type="number" id="prop-exit-y" placeholder="Y">
         </div>
 
-        <label>Entry Point (Spawn Position):</label>
+        <label>Entry Point (Spawn Position)</label>
         <div class="coordinate-input">
           <input type="number" id="prop-entry-x" placeholder="X">
           <input type="number" id="prop-entry-y" placeholder="Y">
         </div>
 
         <button onclick="updateConnection()">Update Connection</button>
-        <button onclick="deleteConnection()" class="danger" style="margin-top: 10px;">Delete Connection</button>
+        <button onclick="deleteConnection()" class="danger">Delete Connection</button>
       </div>
 
-      <div style="margin-top: 20px; padding-top: 20px; border-top: 2px solid #00ffff;">
-        <h3 style="color: #ff00ff; font-size: 16px; margin-bottom: 10px;">World Management</h3>
+      <div class="section-divider">
+        <h3>World Management</h3>
 
-        <div style="background: #001a33; border: 1px solid #00ffff; padding: 10px; margin-bottom: 15px; font-size: 11px;">
-          <div style="color: #888; margin-bottom: 3px;">Current World:</div>
-          <div id="current-world-name" style="color: #00ffff; font-weight: bold; font-size: 13px;">Unsaved World</div>
+        <div class="world-info-box">
+          <div class="world-info-label">Current World:</div>
+          <div id="current-world-name" class="world-info-value">Unsaved World</div>
         </div>
 
         <!-- Recent Worlds -->
         <div id="recent-worlds-container" style="margin-bottom: 15px;">
-          <div style="color: #888; font-size: 12px; margin-bottom: 8px;">Recent Worlds:</div>
+          <label>Recent Worlds</label>
           <div id="recent-worlds-list"></div>
         </div>
 
-        <button onclick="saveWorld()" style="background: #00ff00; color: #000;">
-          💾 Save World
-        </button>
+        <div class="button-grid-2">
+          <button onclick="saveWorld()" class="btn-success btn-compact">
+            <span class="btn-icon">💾</span> Save
+          </button>
 
-        <button onclick="loadWorld()" class="secondary">
-          📂 Load World
-        </button>
+          <button onclick="loadWorld()" class="secondary btn-compact">
+            <span class="btn-icon">📂</span> Load
+          </button>
+        </div>
 
-        <button onclick="deleteCurrentWorld()" class="secondary" style="background: #ff0000;">
-          🗑️ Delete Current World
-        </button>
+        <div class="button-grid-2">
+          <button onclick="newWorld()" class="secondary btn-compact">
+            <span class="btn-icon">➕</span> New
+          </button>
 
-        <button onclick="newWorld()" class="secondary">
-          ➕ New World
-        </button>
+          <button onclick="deleteCurrentWorld()" class="danger btn-compact">
+            <span class="btn-icon">🗑️</span> Delete
+          </button>
+        </div>
 
-        <button onclick="testWorld()" style="background: #ffff00; color: #000;">
-          🎮 Test World
+        <button onclick="testWorld()" class="btn-warning btn-compact">
+          <span class="btn-icon">🎮</span> Test World
         </button>
       </div>
     </div>

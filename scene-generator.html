@@ -41,6 +41,8 @@
       font-size: 24px;
       color: #00ffff;
       text-shadow: 0 0 10px #00ffff;
+      text-transform: uppercase;
+      letter-spacing: 2px;
     }
 
     .panel {
@@ -55,55 +57,82 @@
     }
 
     .panel h2 {
-      font-size: 16px;
+      font-size: 14px;
       margin-bottom: 15px;
       color: #00ffff;
       text-transform: uppercase;
       letter-spacing: 1px;
       padding-bottom: 8px;
-      border-bottom: 2px solid #00ffff;
+      border-bottom: 1px solid #00ffff;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+    }
+
+    .panel h2:hover {
+      color: #00ff00;
     }
 
     .panel h3 {
-      font-size: 13px;
+      font-size: 12px;
       color: #ffff00;
       text-transform: uppercase;
       letter-spacing: 0.5px;
       margin: 20px 0 10px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #333;
     }
 
     label {
       display: block;
-      margin-bottom: 5px;
+      margin-bottom: 6px;
       color: #ffff00;
-      font-size: 12px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
     }
 
     input[type="text"],
     textarea {
       width: 100%;
-      padding: 10px;
+      padding: 8px 10px;
       background: #000;
       color: #00ffff;
-      border: 2px solid #00ffff;
+      border: 1px solid #00ffff;
       font-family: "Courier New", monospace;
-      font-size: 14px;
+      font-size: 13px;
       margin-bottom: 15px;
+      transition: border-color 0.15s ease;
+    }
+
+    input[type="text"]:focus,
+    textarea:focus {
+      outline: none;
+      border-color: #00ff00;
     }
 
     textarea {
-      min-height: 100px;
+      min-height: 80px;
       resize: vertical;
     }
 
     select {
       width: 100%;
-      padding: 10px;
+      padding: 8px 10px;
       background: #000;
       color: #00ffff;
-      border: 2px solid #00ffff;
+      border: 1px solid #00ffff;
       font-family: "Courier New", monospace;
+      font-size: 13px;
       margin-bottom: 15px;
+      cursor: pointer;
+    }
+
+    select:focus {
+      outline: none;
+      border-color: #00ff00;
     }
 
     button {
@@ -113,7 +142,7 @@
       color: #000;
       border: 2px solid #00ffff;
       font-family: "Courier New", monospace;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: bold;
       cursor: pointer;
       margin-bottom: 8px;
@@ -122,12 +151,14 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
     }
 
     button:hover {
       background: #00ff00;
       border-color: #00ff00;
-      box-shadow: 0 0 10px rgba(0, 255, 0, 0.3);
+      box-shadow: 0 0 15px rgba(0, 255, 0, 0.3);
     }
 
     button:active {
@@ -140,19 +171,20 @@
       border-color: #333;
       cursor: not-allowed;
       box-shadow: none;
+      transform: none;
     }
 
     button.secondary {
       background: #1a1a1a;
-      color: #ff00ff;
-      border-color: #ff00ff;
+      color: #00ffff;
+      border-color: #00ffff;
     }
 
     button.secondary:hover {
-      background: #ff00ff;
-      color: #000;
-      border-color: #ff00ff;
-      box-shadow: 0 0 10px rgba(255, 0, 255, 0.3);
+      background: #001a33;
+      color: #00ffff;
+      border-color: #00ffff;
+      box-shadow: 0 0 15px rgba(0, 255, 255, 0.2);
     }
 
     #canvas-area {
@@ -187,9 +219,27 @@
     .info-box {
       background: #001a33;
       border: 1px solid #00ffff;
-      padding: 10px;
+      padding: 10px 12px;
       margin-bottom: 15px;
       font-size: 11px;
+      line-height: 1.4;
+      color: #888;
+    }
+
+    .hint-box {
+      background: #001a33;
+      border: 1px solid #00ffff;
+      padding: 8px 12px;
+      margin: 10px 0;
+      font-size: 10px;
+      color: #888;
+    }
+
+    .hint-box code {
+      color: #ffff00;
+      background: rgba(0, 0, 0, 0.3);
+      padding: 2px 6px;
+      border-radius: 2px;
     }
 
     .walkable-legend {
@@ -241,6 +291,209 @@
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
+
+    /* Utility Classes */
+    .section-toggle {
+      font-size: 12px;
+      color: #00ffff;
+      transition: transform 0.2s ease;
+    }
+
+    .header-buttons {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn-header {
+      width: auto;
+      padding: 10px 20px;
+      font-size: 12px;
+    }
+
+    .btn-primary {
+      background: #00ffff;
+      color: #000;
+      border-color: #00ffff;
+    }
+
+    .btn-success {
+      background: #00ff00;
+      color: #000;
+      border-color: #00ff00;
+    }
+
+    .btn-success:hover {
+      background: #00ffff;
+      border-color: #00ffff;
+    }
+
+    .btn-large {
+      padding: 15px;
+      font-size: 14px;
+      justify-content: center;
+    }
+
+    .unsaved-indicator {
+      color: #ffff00;
+      font-size: 12px;
+      font-weight: bold;
+      display: none;
+    }
+
+    .unsaved-indicator.active {
+      display: block;
+    }
+
+    /* Scrollable container for left/right panels */
+    .sidebar-container {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+
+    /* Stats display */
+    .stats-container {
+      margin-top: 20px;
+      padding: 10px;
+      background: #001a33;
+      border: 1px solid #00ffff;
+    }
+
+    .stats-title {
+      color: #888;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+
+    .stats-item {
+      font-size: 10px;
+      color: #666;
+      line-height: 1.6;
+    }
+
+    .stats-item span {
+      color: #00ffff;
+    }
+
+    /* Advanced settings details */
+    details {
+      padding: 10px;
+      background: #001a33;
+      border: 1px solid #00ffff;
+      margin-bottom: 15px;
+    }
+
+    details summary {
+      cursor: pointer;
+      color: #ffff00;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      user-select: none;
+    }
+
+    details summary:hover {
+      color: #00ffff;
+    }
+
+    /* Button grid */
+    .button-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 5px;
+      margin-top: 10px;
+    }
+
+    .button-grid button {
+      margin-bottom: 0;
+    }
+
+    .btn-walkable {
+      background: #00ff00 !important;
+      color: #000 !important;
+    }
+
+    .btn-blocked {
+      background: #ff0000 !important;
+      color: #fff !important;
+      border-color: #ff0000 !important;
+    }
+
+    .btn-blocked:hover {
+      background: #ff3333 !important;
+      border-color: #ff3333 !important;
+    }
+
+    .btn-magenta {
+      background: #ff00ff !important;
+      color: #000 !important;
+      border-color: #ff00ff !important;
+    }
+
+    .btn-magenta:hover {
+      background: #ff00ff !important;
+      border-color: #ff00ff !important;
+      box-shadow: 0 0 15px rgba(255, 0, 255, 0.4) !important;
+    }
+
+    .btn-warning {
+      background: #ffff00 !important;
+      color: #000 !important;
+      border-color: #ffff00 !important;
+    }
+
+    .btn-warning:hover {
+      background: #ffff00 !important;
+      border-color: #ffff00 !important;
+    }
+
+    .btn-danger {
+      background: #ff0000 !important;
+      color: #fff !important;
+      border-color: #ff0000 !important;
+    }
+
+    .btn-danger:hover {
+      background: #ff3333 !important;
+      border-color: #ff3333 !important;
+    }
+
+    .button-row {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 15px;
+    }
+
+    .button-row button {
+      flex: 1;
+      padding: 8px;
+      margin-bottom: 0;
+    }
+
+    .status-text {
+      margin-top: 10px;
+      font-size: 10px;
+      color: #ffff00;
+      min-height: 20px;
+    }
+
+    .info-text {
+      margin: 5px 0 10px;
+      font-size: 10px;
+      color: #888;
+      min-height: 16px;
+    }
+
+    .list-container {
+      margin: 10px 0;
+      font-size: 10px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
   </style>
 </head>
 <body>
@@ -249,25 +502,25 @@
   <div id="app">
     <!-- Header -->
     <div id="header">
-      <h1>🎨 SCENE GENERATOR</h1>
-      <div style="display: flex; gap: 10px; align-items: center;">
-        <span id="unsaved-indicator" style="display: none; color: #ffff00; font-size: 14px; font-weight: bold;">
-          ● Unsaved changes
-        </span>
-        <button onclick="saveToLibrary()" id="save-scene-btn" style="width: auto; padding: 10px 20px; background: #00ffff; color: #000;">
+      <h1>🎨 Scene Generator</h1>
+      <div class="header-buttons">
+        <span id="unsaved-indicator" class="unsaved-indicator">● Unsaved changes</span>
+        <button onclick="saveToLibrary()" id="save-scene-btn" class="btn-header btn-primary">
           💾 Save Scene
         </button>
-        <button onclick="if(window.parent !== window) { window.parent.showWelcome(); } else { window.location.href='build.html'; }" style="width: auto; padding: 10px 20px;">← Back to Builder</button>
+        <button onclick="if(window.parent !== window) { window.parent.showWelcome(); } else { window.location.href='build.html'; }" class="btn-header">
+          ← Back to Builder
+        </button>
       </div>
     </div>
 
     <!-- Left Sidebar: Tools -->
-    <div style="display: flex; flex-direction: column; gap: 10px; overflow-y: auto;">
+    <div class="sidebar-container">
       <!-- Scene Generation Panel -->
-      <div class="panel" style="margin: 0;">
-        <h2 onclick="toggleSection('section-generate')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
-          <span>1️⃣ Generate Scene</span>
-          <span id="toggle-generate" style="font-size: 14px;">▼</span>
+      <div class="panel">
+        <h2 onclick="toggleSection('section-generate')">
+          <span>Generate Scene</span>
+          <span id="toggle-generate" class="section-toggle">▼</span>
         </h2>
 
         <div id="section-generate">
@@ -275,14 +528,14 @@
             Generate a complete scene as a single image
           </div>
 
-          <label>Scene Description:</label>
+          <label>Scene Description</label>
           <textarea id="scene-prompt" placeholder="e.g., dark cyberpunk alley with neon signs, rain puddles, and trash cans"></textarea>
 
-          <div style="margin: 10px 0; padding: 8px; background: #001a33; border: 1px solid #00ffff; font-size: 10px; color: #888;">
+          <div class="hint-box">
             Prompt template: <code>config/prompts.json</code>
           </div>
 
-          <label>Scene Size:</label>
+          <label>Scene Size</label>
           <select id="scene-size">
             <option value="512x512">512×512 (Small)</option>
             <option value="640x480" selected>640×480 (Medium)</option>
@@ -290,15 +543,15 @@
             <option value="1024x768">1024×768 (XL)</option>
           </select>
 
-          <button onclick="generateScene()" style="width: 100%; padding: 15px; font-size: 16px;">✨ Generate Scene</button>
+          <button onclick="generateScene()" class="btn-large">✨ Generate Scene</button>
         </div>
       </div>
 
       <!-- Walkability Tools Panel -->
-      <div class="panel" style="margin: 0;">
-        <h2 onclick="toggleSection('section-walkability')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
-          <span>2️⃣ Walkability Tools</span>
-          <span id="toggle-walkability" style="font-size: 14px;">▼</span>
+      <div class="panel">
+        <h2 onclick="toggleSection('section-walkability')">
+          <span>Walkability Tools</span>
+          <span id="toggle-walkability" class="section-toggle">▼</span>
         </h2>
 
         <div id="section-walkability">
@@ -306,34 +559,33 @@
             Define where characters can walk
           </div>
 
-          <button onclick="autoDetectWalkability()" style="width: 100%; background: #00ff00; color: #000; margin-bottom: 15px;">
+          <button onclick="autoDetectWalkability()" class="btn-success">
             🤖 Auto-Generate Walkability Mask
           </button>
 
-          <details style="padding: 10px; background: #001a33; border: 1px solid #00ffff; margin-bottom: 15px;">
-            <summary style="cursor: pointer; color: #ffff00; font-size: 12px;">Advanced: Segmentation Settings</summary>
-            <label style="font-size: 11px; margin-top: 10px;">Segmentation Prompt:</label>
-            <input type="text" id="sam-prompt" value="walkable areas, floor, ground"
-                   style="width: 100%; padding: 8px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-size: 11px; margin: 5px 0;">
-            <div style="font-size: 10px; color: #888;">
+          <details>
+            <summary>Advanced: Segmentation Settings</summary>
+            <label style="margin-top: 10px;">Segmentation Prompt</label>
+            <input type="text" id="sam-prompt" value="walkable areas, floor, ground">
+            <div class="hint-box">
               Try: "floor tiles", "ground surface", "walkable floor"
             </div>
           </details>
 
-          <h3 style="color: #ffff00; font-size: 14px; margin: 15px 0 10px;">Manual Mask Editor</h3>
+          <h3>Manual Mask Editor</h3>
 
-          <button onclick="toggleMaskOverlay()" class="secondary" id="toggle-mask-btn" style="width: 100%; margin-bottom: 10px;">
+          <button onclick="toggleMaskOverlay()" class="secondary" id="toggle-mask-btn">
             👁️ Show Mask Overlay
           </button>
 
-          <label>Tool:</label>
-          <select id="paint-tool" onchange="updatePaintTool()" style="margin-bottom: 10px;">
+          <label>Tool</label>
+          <select id="paint-tool" onchange="updatePaintTool()">
             <option value="brush" selected>🖌️ Brush</option>
             <option value="rectangle">▭ Rectangle Fill</option>
           </select>
 
-          <label>Brush Size:</label>
-          <select id="brush-size" style="margin-bottom: 15px;">
+          <label>Brush Size</label>
+          <select id="brush-size">
             <option value="4">4px</option>
             <option value="8" selected>8px</option>
             <option value="16">16px</option>
@@ -341,19 +593,19 @@
             <option value="64">64px</option>
           </select>
 
-          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px;">
-            <button onclick="setMaskMode('add')" class="secondary" style="background: #00ff00; color: #000;">✓ Walkable</button>
-            <button onclick="setMaskMode('remove')" class="secondary" style="background: #ff0000;">✗ Blocked</button>
+          <div class="button-grid">
+            <button onclick="setMaskMode('add')" class="secondary btn-walkable">✓ Walkable</button>
+            <button onclick="setMaskMode('remove')" class="secondary btn-blocked">✗ Blocked</button>
             <button onclick="setMaskMode('view')" class="secondary">👁️ View</button>
           </div>
         </div>
       </div>
 
       <!-- AI Inpainting Panel -->
-      <div class="panel" style="margin: 0;">
-        <h2 onclick="toggleSection('section-inpainting')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
-          <span>3️⃣ AI Inpainting</span>
-          <span id="toggle-inpainting" style="font-size: 14px;">▼</span>
+      <div class="panel">
+        <h2 onclick="toggleSection('section-inpainting')">
+          <span>AI Inpainting</span>
+          <span id="toggle-inpainting" class="section-toggle">▼</span>
         </h2>
 
         <div id="section-inpainting">
@@ -361,34 +613,34 @@
             Select a region and use AI to edit that part of the scene
           </div>
 
-          <button id="inpaint-mode-btn" onclick="toggleInpaintingMode()" style="width: 100%; background: #ff00ff; margin-bottom: 15px;">
+          <button id="inpaint-mode-btn" onclick="toggleInpaintingMode()" class="btn-magenta">
             🎨 Enter Inpainting Mode
           </button>
 
           <!-- Undo/Redo buttons - always visible -->
-          <div style="display: flex; gap: 5px; margin-bottom: 15px;">
-            <button onclick="undoInpaint()" id="undo-inpaint-btn" style="flex: 1; padding: 8px; background: #ffff00; color: #000;" disabled>
+          <div class="button-row">
+            <button onclick="undoInpaint()" id="undo-inpaint-btn" class="btn-warning" disabled>
               ↶ Undo
             </button>
-            <button onclick="redoInpaint()" id="redo-inpaint-btn" style="flex: 1; padding: 8px; background: #ffff00; color: #000;" disabled>
+            <button onclick="redoInpaint()" id="redo-inpaint-btn" class="btn-warning" disabled>
               ↷ Redo
             </button>
           </div>
 
           <div id="inpaint-controls" style="display: none;">
-            <label>Inpainting Prompt:</label>
-            <textarea id="inpaint-prompt" placeholder="e.g., a glowing neon sign saying 'CYBER CAFE'" style="min-height: 60px; margin-bottom: 10px;"></textarea>
+            <label>Inpainting Prompt</label>
+            <textarea id="inpaint-prompt" placeholder="e.g., a glowing neon sign saying 'CYBER CAFE'" style="min-height: 60px;"></textarea>
 
-            <button onclick="applyInpainting()" style="width: 100%; background: #00ff00; color: #000; margin-bottom: 5px;">
+            <button onclick="applyInpainting()" class="btn-success">
               ✨ Apply Inpainting
             </button>
 
-            <button onclick="cancelInpainting()" class="secondary" style="width: 100%; background: #ff0000;">
+            <button onclick="cancelInpainting()" class="secondary btn-danger">
               Cancel
             </button>
           </div>
 
-          <div id="inpaint-status" style="margin-top: 10px; font-size: 11px; color: #ffff00; min-height: 20px;"></div>
+          <div id="inpaint-status" class="status-text"></div>
         </div>
       </div>
     </div>
@@ -403,7 +655,7 @@
 
     <!-- Scene Setup & Export Panel -->
     <div class="panel scrollable">
-      <h2>4️⃣ Scene Setup</h2>
+      <h2>Scene Setup</h2>
 
       <div class="info-box">
         <div><strong>Current Scene:</strong></div>
@@ -412,33 +664,33 @@
 
       <h3>Player Character</h3>
       <button onclick="selectPlayerCharacter()" class="secondary">🎮 Set Player Sprite</button>
-      <div id="player-char-info" style="margin: 5px 0 10px; font-size: 11px; color: #888; min-height: 16px;">
+      <div id="player-char-info" class="info-text">
         Using default sprite
       </div>
 
       <h3>Player Spawn Point</h3>
       <button onclick="setSpawnPoint()" class="secondary">📍 Set Player Spawn</button>
-      <div id="spawn-info" style="margin: 5px 0 10px; font-size: 11px; color: #888; min-height: 16px;"></div>
+      <div id="spawn-info" class="info-text"></div>
 
       <h3>Place Characters</h3>
       <button onclick="placeCharacter()" class="secondary">👤 Place Character</button>
-      <div id="character-list" style="margin: 10px 0; font-size: 11px; max-height: 150px; overflow-y: auto;"></div>
+      <div id="character-list" class="list-container"></div>
 
-      <button onclick="toggleCharacterPreview()" id="char-preview-toggle" class="secondary" style="font-size: 11px;">
+      <button onclick="toggleCharacterPreview()" id="char-preview-toggle" class="secondary">
         👁️ Show Character Sprites
       </button>
 
       <h3>Place Terminals</h3>
       <button onclick="placeTerminal()" class="secondary">💻 Place Terminal</button>
-      <div id="terminal-list" style="margin: 10px 0; font-size: 11px;"></div>
+      <div id="terminal-list" class="info-text"></div>
 
       <h3>Scene Exits</h3>
-      <button onclick="placeExit()" class="secondary" style="width: 100%;">🚪 Place Exit</button>
-      <div id="exit-list" style="margin: 10px 0; font-size: 11px; min-height: 20px;"></div>
+      <button onclick="placeExit()" class="secondary">🚪 Place Exit</button>
+      <div id="exit-list" class="info-text"></div>
 
       <div style="margin-top: 25px; padding-top: 20px; border-top: 2px solid #333;">
         <h3 style="color: #00ff00;">Test Scene</h3>
-        <button onclick="testInGame()" style="background: #00ff00; color: #000; border-color: #00ff00; padding: 15px; font-size: 15px; justify-content: center;">
+        <button onclick="testInGame()" class="btn-success btn-large">
           🎮 Test in Game
         </button>
       </div>
@@ -449,13 +701,11 @@
         <button onclick="showLibrary()">📚 Show All Scenes</button>
       </div>
 
-      <div style="margin-top: 20px; padding: 10px; background: #001a33; border: 1px solid #00ffff;">
-        <h3 style="color: #888; font-size: 12px; margin-bottom: 8px;">Stats</h3>
-        <div style="font-size: 11px; color: #666;">
-          <div>Grid: <span id="grid-dimensions">-</span></div>
-          <div>Walkable: <span id="walkable-count">-</span></div>
-          <div>Blocked: <span id="blocked-count">-</span></div>
-        </div>
+      <div class="stats-container">
+        <div class="stats-title">Stats</div>
+        <div class="stats-item">Grid: <span id="grid-dimensions">-</span></div>
+        <div class="stats-item">Walkable: <span id="walkable-count">-</span></div>
+        <div class="stats-item">Blocked: <span id="blocked-count">-</span></div>
       </div>
     </div>
   </div>
@@ -505,14 +755,14 @@
     // Mark scene as changed
     function markSceneChanged() {
       hasUnsavedChanges = true;
-      document.getElementById('unsaved-indicator').style.display = 'inline';
+      document.getElementById('unsaved-indicator').classList.add('active');
       console.log('Scene marked as changed');
     }
 
     // Clear unsaved changes flag
     function clearUnsavedChanges() {
       hasUnsavedChanges = false;
-      document.getElementById('unsaved-indicator').style.display = 'none';
+      document.getElementById('unsaved-indicator').classList.remove('active');
     }
 
     // Toggle character sprite preview
