@@ -15,8 +15,8 @@ export default class OpenRouterService {
      * Get NPC response using LLM with mystery quest context
      */
     async getNPCResponse(characterData, userMessage, conversationHistory = [], questContext = {}, testMode = false) {
-        // Create rich system prompt with character context
-        let systemPrompt = this.createMysteryPrompt(characterData, questContext);
+        // Load system prompt from localStorage (user-editable)
+        let systemPrompt = this.loadSystemPrompt(characterData, questContext);
 
         // Test mode: force long response
         if (testMode) {
@@ -183,7 +183,31 @@ export default class OpenRouterService {
     }
 
     /**
-     * Create mystery-aware system prompt
+     * Load system prompt from localStorage and fill in placeholders
+     */
+    loadSystemPrompt(characterData, questContext) {
+        const prompts = JSON.parse(localStorage.getItem('hacker-academy-system-prompts') || '[]');
+        const defaultPrompt = prompts.find(p => p.isDefault) || prompts[0];
+
+        if (!defaultPrompt) {
+            // Fallback to hardcoded if no prompts configured
+            return this.createMysteryPrompt(characterData, questContext);
+        }
+
+        // Replace placeholders with actual data
+        let filledPrompt = defaultPrompt.template
+            .replace(/\{name\}/g, characterData.name || 'Unknown')
+            .replace(/\{title\}/g, characterData.title || '')
+            .replace(/\{backstory\}/g, characterData.backstory || '')
+            .replace(/\{personality\}/g, characterData.personality || '')
+            .replace(/\{trustLevel\}/g, questContext.trustLevel || 0)
+            .replace(/\{codeword\}/g, characterData.codeword || 'NONE');
+
+        return filledPrompt;
+    }
+
+    /**
+     * Create mystery-aware system prompt (LEGACY - fallback only)
      */
     createMysteryPrompt(characterData, questContext) {
         const { name, title, backstory, personality, codeword, clueHints } = characterData;

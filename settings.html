@@ -105,6 +105,75 @@
       border: 2px solid #00ffff;
       padding: 10px;
     }
+
+    /* Prompt Editor Modal */
+    #prompt-editor-modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.9);
+      z-index: 10000;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #prompt-editor-modal.active {
+      display: flex;
+    }
+
+    .modal-content {
+      background: #1a1a1a;
+      border: 3px solid #00ffff;
+      padding: 30px;
+      max-width: 800px;
+      width: 90%;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 0 50px rgba(0, 255, 255, 0.5);
+    }
+
+    .modal-content h2 {
+      margin-top: 0;
+      margin-bottom: 20px;
+    }
+
+    .modal-content label {
+      display: block;
+      color: #ffff00;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+
+    .modal-content input,
+    .modal-content textarea {
+      width: 100%;
+      padding: 10px;
+      background: #000;
+      color: #00ffff;
+      border: 2px solid #00ffff;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      margin-bottom: 20px;
+    }
+
+    .modal-content textarea {
+      min-height: 400px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    .modal-buttons {
+      display: flex;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .modal-buttons button {
+      margin: 0;
+    }
   </style>
 </head>
 <body>
@@ -174,6 +243,26 @@
       </div>
     </div>
 
+    <!-- System Prompts -->
+    <div class="panel">
+      <h2 onclick="toggleSection('section-system-prompts')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+        <span>💬 System Prompts (Conversation)</span>
+        <span id="toggle-system-prompts" style="font-size: 16px;">▼</span>
+      </h2>
+
+      <div id="section-system-prompts">
+        <div class="info-box">
+          Manage system prompts for NPC conversations. Create multiple prompts for different character types or scenarios.
+        </div>
+
+        <button onclick="createNewSystemPrompt()" style="background: #00ff00; color: #000; margin-bottom: 20px;">
+          ➕ Create New Prompt
+        </button>
+
+        <div id="system-prompts-list"></div>
+      </div>
+    </div>
+
     <!-- System Settings -->
     <div class="panel">
       <h2 onclick="toggleSection('section-system')" style="cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
@@ -218,6 +307,29 @@
           Scenes: localStorage['hacker-academy-scenes']<br>
           Settings: localStorage['hacker-academy-settings']
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Prompt Editor Modal -->
+  <div id="prompt-editor-modal">
+    <div class="modal-content">
+      <h2 id="modal-title">Edit System Prompt</h2>
+
+      <label for="prompt-name-input">Prompt Name</label>
+      <input type="text" id="prompt-name-input" placeholder="e.g., Friendly NPC, Mysterious Character">
+
+      <label for="prompt-template-input">Template (use {placeholders} for dynamic content)</label>
+      <textarea id="prompt-template-input" placeholder="You are {name}, {title}..."></textarea>
+
+      <div style="padding: 10px; background: #001a33; border: 1px solid #00ffff; font-size: 11px; color: #888; margin-bottom: 20px;">
+        <div style="color: #00ffff; font-weight: bold; margin-bottom: 5px;">Available Placeholders:</div>
+        <div>{name}, {title}, {backstory}, {personality}, {trustLevel}, {codeword}</div>
+      </div>
+
+      <div class="modal-buttons">
+        <button onclick="savePromptFromModal()" style="background: #00ff00; color: #000;">💾 Save</button>
+        <button onclick="closePromptEditor()" class="secondary">Cancel</button>
       </div>
     </div>
   </div>
@@ -435,9 +547,143 @@
       }
     };
 
+    // System Prompts Management
+    function loadSystemPrompts() {
+      const prompts = JSON.parse(localStorage.getItem('hacker-academy-system-prompts') || '[]');
+
+      // Add default prompt if none exist
+      if (prompts.length === 0) {
+        prompts.push({
+          id: 'default',
+          name: 'Default Cyberpunk NPC',
+          isDefault: true,
+          template: `You are {name}, {title}.
+
+BACKSTORY: {backstory}
+
+PERSONALITY: {personality}
+
+CONVERSATION STYLE:
+- Keep responses to 2-3 sentences max
+- Stay in character
+- React to what the player says
+
+Available placeholders: {name}, {title}, {backstory}, {personality}, {trustLevel}, {codeword}`
+        });
+        localStorage.setItem('hacker-academy-system-prompts', JSON.stringify(prompts));
+      }
+
+      renderSystemPrompts(prompts);
+    }
+
+    function renderSystemPrompts(prompts) {
+      const list = document.getElementById('system-prompts-list');
+
+      list.innerHTML = prompts.map(prompt => `
+        <div style="margin-bottom: 20px; padding: 15px; background: #001a33; border: 2px solid ${prompt.isDefault ? '#00ff00' : '#00ffff'};">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <div>
+              <div style="color: #ffff00; font-weight: bold; font-size: 14px;">${prompt.name}</div>
+              ${prompt.isDefault ? '<div style="color: #00ff00; font-size: 11px;">✓ DEFAULT</div>' : ''}
+            </div>
+            <div style="display: flex; gap: 5px;">
+              ${!prompt.isDefault ? `<button onclick="setDefaultSystemPrompt('${prompt.id}')" class="secondary" style="width: auto; padding: 5px 10px; font-size: 11px; margin: 0;">Set Default</button>` : ''}
+              <button onclick="editSystemPrompt('${prompt.id}')" style="width: auto; padding: 5px 10px; font-size: 11px; background: #ff00ff; margin: 0;">Edit</button>
+              ${prompt.id !== 'default' ? `<button onclick="deleteSystemPrompt('${prompt.id}')" style="width: auto; padding: 5px 10px; font-size: 11px; background: #ff0000; margin: 0;">Delete</button>` : ''}
+            </div>
+          </div>
+          <div style="max-height: 150px; overflow-y: auto; padding: 10px; background: #000; border: 1px solid #333; font-size: 10px; color: #888; white-space: pre-wrap;">${prompt.template}</div>
+        </div>
+      `).join('');
+    }
+
+    window.createNewSystemPrompt = function() {
+      // Open modal for new prompt
+      currentEditingPromptId = null;
+      document.getElementById('modal-title').textContent = 'Create New System Prompt';
+      document.getElementById('prompt-name-input').value = '';
+      document.getElementById('prompt-template-input').value = 'You are {name}, {title}.\n\nBACKSTORY: {backstory}\n\nPERSONALITY: {personality}\n\nCONVERSATION STYLE:\n- Keep responses to 2-3 sentences max\n- Stay in character\n- React to what the player says';
+      document.getElementById('prompt-editor-modal').classList.add('active');
+    };
+
+    let currentEditingPromptId = null;
+
+    window.editSystemPrompt = function(promptId) {
+      const prompts = JSON.parse(localStorage.getItem('hacker-academy-system-prompts') || '[]');
+      const prompt = prompts.find(p => p.id === promptId);
+      if (!prompt) return;
+
+      // Open modal editor
+      currentEditingPromptId = promptId;
+      document.getElementById('modal-title').textContent = 'Edit System Prompt';
+      document.getElementById('prompt-name-input').value = prompt.name;
+      document.getElementById('prompt-template-input').value = prompt.template;
+      document.getElementById('prompt-editor-modal').classList.add('active');
+    };
+
+    window.closePromptEditor = function() {
+      document.getElementById('prompt-editor-modal').classList.remove('active');
+      currentEditingPromptId = null;
+    };
+
+    window.savePromptFromModal = function() {
+      const prompts = JSON.parse(localStorage.getItem('hacker-academy-system-prompts') || '[]');
+      const newName = document.getElementById('prompt-name-input').value.trim();
+      const newTemplate = document.getElementById('prompt-template-input').value.trim();
+
+      if (!newName || !newTemplate) {
+        showNotification('Name and template required', 'warning', 2000);
+        return;
+      }
+
+      if (currentEditingPromptId) {
+        // Update existing
+        const prompt = prompts.find(p => p.id === currentEditingPromptId);
+        if (prompt) {
+          prompt.name = newName;
+          prompt.template = newTemplate;
+        }
+      } else {
+        // Create new
+        prompts.push({
+          id: 'prompt_' + Date.now(),
+          name: newName,
+          isDefault: prompts.length === 0,
+          template: newTemplate
+        });
+      }
+
+      localStorage.setItem('hacker-academy-system-prompts', JSON.stringify(prompts));
+      loadSystemPrompts();
+      closePromptEditor();
+      showNotification('✓ Prompt saved', 'success', 2000);
+    };
+
+    window.deleteSystemPrompt = function(promptId) {
+      if (!confirm('Delete this system prompt?')) return;
+
+      let prompts = JSON.parse(localStorage.getItem('hacker-academy-system-prompts') || '[]');
+      prompts = prompts.filter(p => p.id !== promptId);
+
+      localStorage.setItem('hacker-academy-system-prompts', JSON.stringify(prompts));
+      loadSystemPrompts();
+      showNotification('✓ Prompt deleted', 'success', 2000);
+    };
+
+    window.setDefaultSystemPrompt = function(promptId) {
+      const prompts = JSON.parse(localStorage.getItem('hacker-academy-system-prompts') || '[]');
+
+      prompts.forEach(p => p.isDefault = (p.id === promptId));
+
+      localStorage.setItem('hacker-academy-system-prompts', JSON.stringify(prompts));
+      loadSystemPrompts();
+      showNotification('✓ Default prompt updated', 'success', 2000);
+    };
+
     // Initialize
     loadCurrentSettings();
     loadPrompts();  // Load prompts by default
+    loadSystemPrompts();  // Load system prompts
   </script>
 </body>
 </html>

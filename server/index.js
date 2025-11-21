@@ -370,7 +370,8 @@ app.post("/api/character-transform", async (req, res) => {
         body: JSON.stringify({
           model: "nvidia/nemotron-nano-9b-v2",
           messages: [{ role: "user", content: fullPrompt }],
-          reasoning: { effort: "low" },
+          //reasoning: { effort: "low" },
+          reasoning: { effort: "none" },
         }),
       },
     );
