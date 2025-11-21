@@ -267,7 +267,7 @@
             currentTool = null;
         }
 
-        function loadTool(toolName) {
+        function loadTool(toolName, params = {}) {
             const urls = {
                 'map-editor': 'map-editor.html',
                 'scene-generator': 'scene-generator.html',
@@ -282,10 +282,16 @@
                 'prompt-manager': 'settings.html'  // Redirect to settings
             };
 
-            const url = urls[toolName];
+            let url = urls[toolName];
             if (!url) {
                 console.error('Unknown tool:', toolName);
                 return;
+            }
+
+            // Add URL parameters if provided
+            if (params.sceneId) {
+                url += `?sceneId=${params.sceneId}`;
+                console.log('Loading tool with sceneId:', params.sceneId);
             }
 
             // Hide welcome
@@ -332,6 +338,16 @@
         function openGame() {
             window.open('index.html', '_blank');
         }
+
+        // Listen for messages from iframes (e.g., world-builder requesting to edit a scene)
+        window.addEventListener('message', (event) => {
+            if (event.data.action === 'loadTool') {
+                const params = {
+                    sceneId: event.data.sceneId
+                };
+                loadTool(event.data.tool, params);
+            }
+        });
 
         // Check URL hash for direct tool loading
         window.addEventListener('load', () => {

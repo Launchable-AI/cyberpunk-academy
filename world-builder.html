@@ -291,7 +291,12 @@
 
       <!-- Scene Properties -->
       <div id="scene-properties" style="display: none;">
-        <h3 style="color: #ffff00; font-size: 14px; margin-bottom: 10px;">Scene Node</h3>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <h3 style="color: #ffff00; font-size: 14px; margin: 0;">Scene Node</h3>
+          <button id="edit-scene-in-generator" style="background: #ff00ff; color: #fff; border: none; padding: 6px 12px; cursor: pointer; font-size: 11px; border-radius: 3px;">
+            ✏️ Edit Scene
+          </button>
+        </div>
 
         <label>Scene Name:</label>
         <input type="text" id="prop-scene-name" readonly style="opacity: 0.7;">
@@ -1106,6 +1111,12 @@
       document.getElementById('starting-scene-indicator').style.display = isStarting ? 'block' : 'none';
       document.getElementById('set-starting-scene-btn').style.display = isStarting ? 'none' : 'block';
 
+      // Update edit scene button with current scene ID
+      const editSceneBtn = document.getElementById('edit-scene-in-generator');
+      if (editSceneBtn) {
+        editSceneBtn.onclick = () => editSceneInGenerator(selectedNode.sceneId);
+      }
+
       // Show exits
       const exitsEl = document.getElementById('scene-exits');
       exitsEl.innerHTML = '';
@@ -1155,6 +1166,17 @@
       selectedNode.y = parseInt(document.getElementById('prop-scene-y').value);
       render();
       showNotification('Position updated', 'success');
+    };
+
+    window.editSceneInGenerator = (sceneId) => {
+      console.log('Opening Scene Generator for scene:', sceneId);
+
+      // Send message to parent to load Scene Generator with this scene
+      window.parent.postMessage({
+        action: 'loadTool',
+        tool: 'scene-generator',
+        sceneId: sceneId
+      }, '*');
     };
 
     window.setAsStartingScene = () => {

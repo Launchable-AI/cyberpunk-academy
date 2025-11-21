@@ -3387,6 +3387,18 @@
       closePromptDialog();
     };
 
+    // Check URL parameters for scene to load (from World Builder "Edit Scene" button)
+    const urlParams = new URLSearchParams(window.location.search);
+    const sceneIdToLoad = urlParams.get('sceneId');
+
+    if (sceneIdToLoad) {
+      console.log('URL parameter detected - loading scene:', sceneIdToLoad);
+      // Small delay to ensure page is fully loaded
+      setTimeout(() => {
+        loadSceneFromLibrary(sceneIdToLoad);
+      }, 100);
+    }
+
     console.log('✓ Scene Generator ready');
   </script>
 
