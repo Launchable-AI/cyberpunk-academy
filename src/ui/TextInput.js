@@ -19,11 +19,12 @@ export default class TextInput {
         // Player portrait (shows when typing) - will be set when shown
         // Start with a fallback, but we'll update it in show() with actual player character
         this.playerPortrait = this.scene.add.image(0, 0, 'player-walk-south-0');
+        // Set to 60x60 to account for 2.5x camera zoom (60 * 2.5 = 150px on screen)
         this.playerPortrait.setDisplaySize(60, 60);
         this.playerPortrait.setDepth(1005);
         this.playerPortrait.setVisible(false);
 
-        // Portrait background (fits inside input box)
+        // Portrait background
         this.portraitBg = this.scene.add.rectangle(0, 0, 70, 70, 0x001a1a);
         this.portraitBg.setStrokeStyle(2, 0x00ffff);
         this.portraitBg.setOrigin(0, 0);
@@ -155,18 +156,21 @@ export default class TextInput {
                 this.scene.load.once('complete', () => {
                     if (this.scene.textures.exists(portraitKey)) {
                         this.playerPortrait.setTexture(portraitKey);
-                        console.log('✓ Player portrait loaded and set');
+                        this.playerPortrait.setDisplaySize(60, 60);
+                        console.log('✓ Player portrait loaded and set to 60×60');
                     }
                 });
                 this.scene.load.start();
             } else {
                 this.playerPortrait.setTexture(portraitKey);
-                console.log('📸 Player portrait set to cached:', portraitKey);
+                this.playerPortrait.setDisplaySize(60, 60);
+                console.log('📸 Player portrait set to cached:', portraitKey, '- 60×60');
             }
         } else {
             // Fallback to sprite
             this.playerPortrait.setTexture('player-walk-south-0');
-            console.log('📸 Player portrait fallback to sprite');
+            this.playerPortrait.setDisplaySize(60, 60);
+            console.log('📸 Player portrait fallback to sprite - 60×60');
         }
 
         // Responsive width based on viewport

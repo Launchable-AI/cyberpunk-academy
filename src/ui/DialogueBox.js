@@ -263,8 +263,39 @@ export default class DialogueBox {
 
         if (this.scene.textures.exists(portraitKey) && portraitKey !== '__MISSING') {
             this.portraitImage.setTexture(portraitKey);
-            this.portraitImage.setDisplaySize(100, 100);
-            console.log('✓ Portrait set to:', portraitKey);
+
+            // Scale based on texture size - high-res player portraits need to be scaled down
+            const texture = this.scene.textures.get(portraitKey);
+            const sourceWidth = texture.source[0].width;
+            const sourceHeight = texture.source[0].height;
+
+            console.log('========== PORTRAIT DEBUG ==========');
+            console.log('Portrait key:', portraitKey);
+            console.log('Source texture size:', sourceWidth, '×', sourceHeight);
+            console.log('Is large texture (>300px)?', sourceWidth > 300 || sourceHeight > 300);
+
+            // Check if it's a walking sprite (character animation frame) vs a portrait
+            const isWalkingSprite = portraitKey.includes('-walk-') || portraitKey.includes('-down-') ||
+                                   portraitKey.includes('-up-') || portraitKey.includes('-left-') ||
+                                   portraitKey.includes('-right-');
+
+            console.log('Is walking sprite:', isWalkingSprite);
+
+            if (isWalkingSprite) {
+                // NPC walking sprite - keep at 100x100
+                this.portraitImage.setDisplaySize(100, 100);
+                console.log('✓ Walking sprite - 100×100');
+            } else {
+                // High-res portrait (player or NPC portrait.png)
+                // 100x100 in world space = 250px screen with 2.5x zoom
+                this.portraitImage.setDisplaySize(100, 100);
+                console.log('✓ Portrait image - 100×100 (will be ~250px on screen with 2.5x zoom)');
+            }
+
+            console.log('Display size:', this.portraitImage.displayWidth, '×', this.portraitImage.displayHeight);
+            console.log('Camera zoom:', this.scene.cameras.main.zoom);
+            console.log('EFFECTIVE screen size:', this.portraitImage.displayWidth * this.scene.cameras.main.zoom);
+            console.log('====================================');
         } else {
             // Use first frame of player sprite as fallback
             const fallback = 'player-walk-south-0';
