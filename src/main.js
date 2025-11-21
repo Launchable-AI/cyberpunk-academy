@@ -113,39 +113,57 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        const npcs = ['zara-hacker', 'marcus-corporate', 'kai-vendor', 'echo-netrunner'];
+        // Get ALL conversation keys from the Map
+        const conversations = conversationManager.conversationHistory.conversations;
+        if (!conversations || conversations.size === 0) {
+            container.innerHTML = '<p style="color: #888;">No conversations yet. Talk to NPCs!</p>';
+            return;
+        }
+
         let html = '';
 
-        npcs.forEach(npcType => {
-            const history = conversationManager.conversationHistory.getHistory(npcType);
+        // Iterate through all conversations
+        conversations.forEach((history, npcId) => {
             if (!history || history.length === 0) return;
 
-            const characterData = scene.questManager?.getCharacter(npcType);
-            const npcName = characterData?.name || npcType;
+            // Get character data from spawned characters
+            const npcSprite = scene.sceneLoader?.spawnedCharacters?.find(c => c.characterId === npcId);
+            const npcName = npcSprite?.characterName || npcId;
+
+            // Get portrait image path (use character's portrait if available)
+            let portraitUrl = null;
+            if (npcSprite?.characterData?.portrait) {
+                portraitUrl = npcSprite.characterData.portrait;
+            }
+
+            console.log('📸 Chat entry for:', npcName, 'portrait:', portraitUrl);
 
             html += `
-                <div style="margin-bottom: 20px; padding: 10px; background: rgba(26, 26, 46, 0.5); border: 1px solid #00ffff; border-radius: 4px;">
+                <div style="margin-bottom: 15px; padding: 12px; background: rgba(26, 26, 46, 0.6); border: 2px solid #00ffff; border-radius: 4px; cursor: pointer; transition: all 0.2s;"
+                     onmouseover="this.style.borderColor='#00ff00'; this.style.background='rgba(42, 42, 62, 0.7)';"
+                     onmouseout="this.style.borderColor='#00ffff'; this.style.background='rgba(26, 26, 46, 0.6)';">
                     <div style="display: flex; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.3);">
-                        <span style="font-size: 20px; margin-right: 10px;">👤</span>
-                        <div>
-                            <div style="color: #00ffff; font-weight: bold; font-size: 14px;">${npcName}</div>
-                            <div style="color: #888; font-size: 10px;">${history.length} exchanges</div>
+                        <div style="width: 40px; height: 40px; background: rgba(0, 255, 255, 0.2); border: 2px solid #00ffff; border-radius: 4px; overflow: hidden; margin-right: 10px; flex-shrink: 0;">
+                            ${portraitUrl ? `<img src="${portraitUrl}" style="width: 100%; height: 100%; object-fit: cover;">` : '<div style="display: flex; align-items: center; justify-content: center; height: 100%; font-size: 24px;">👤</div>'}
                         </div>
+                        <div style="flex: 1;">
+                            <div style="color: #00ffff; font-weight: bold; font-size: 13px;">${npcName}</div>
+                            <div style="color: #888; font-size: 10px;">${history.length} messages</div>
+                        </div>
+                        <div style="color: #00ffff; font-size: 18px;">▶</div>
                     </div>
             `;
 
-            // Show last 2 conversations
-            const recent = history.slice(-2);
-            recent.forEach(turn => {
+            // Show preview of last message
+            const lastTurn = history[history.length - 1];
+            if (lastTurn) {
+                const preview = lastTurn.npc.substring(0, 80) + (lastTurn.npc.length > 80 ? '...' : '');
                 html += `
-                    <div style="margin-bottom: 10px;">
-                        <div style="color: #00ff00; font-weight: bold; font-size: 10px; margin-bottom: 3px;">YOU:</div>
-                        <div style="color: #fff; font-size: 10px; margin-left: 10px; margin-bottom: 8px;">${turn.player}</div>
-                        <div style="color: #ff00ff; font-weight: bold; font-size: 10px; margin-bottom: 3px;">${npcName.toUpperCase()}:</div>
-                        <div style="color: #ccc; font-size: 10px; margin-left: 10px;">${turn.npc}</div>
+                    <div style="color: #888; font-size: 10px; font-style: italic;">
+                        "${preview}"
                     </div>
                 `;
-            });
+            }
 
             html += '</div>';
         });

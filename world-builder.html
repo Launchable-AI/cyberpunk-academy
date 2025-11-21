@@ -615,7 +615,7 @@
           if (oldWorld.nodes && oldWorld.nodes.length > 0) {
             // Save it as "Migrated World" in the new system
             saveWorldToStorage('Migrated World', oldWorld);
-            console.log('✓ Migrated old world to new multi-world system');
+            console.log('Migrated old world to new multi-world system');
             localStorage.removeItem('hacker-academy-world'); // Clean up old storage
           }
         } catch (e) {
@@ -641,7 +641,7 @@
       console.log('Loading available scenes from localStorage...');
 
       const scenesStr = localStorage.getItem('hacker-academy-scenes');
-      console.log('Raw localStorage data:', scenesStr ? `${scenesStr.substring(0, 100)}...` : 'null');
+      console.log('Raw localStorage data:', scenesStr ? scenesStr.substring(0, 100) + '...' : 'null');
 
       const scenes = JSON.parse(scenesStr || '[]');
       availableScenes = scenes;
@@ -701,7 +701,7 @@
         listEl.appendChild(item);
       });
 
-      console.log(`✓ Loaded ${scenes.length} scenes`);
+      console.log('Loaded', scenes.length, 'scenes');
     }
 
     // Add scene to world
@@ -1073,7 +1073,7 @@
           });
 
           selectedNode.exitsLoaded = true;
-          console.log(`✓ Loaded ${sceneData.data.exits.length} exits from scene "${selectedNode.sceneName}"`);
+          console.log('Loaded', sceneData.data.exits.length, 'exits from scene', selectedNode.sceneName);
         }
       }
 
@@ -1272,7 +1272,7 @@
       updateWorldNameDisplay();
       closeSaveWorldModal();
       showNotification(`World "${name}" saved!`, 'success');
-      console.log('✓ World saved:', name, world);
+      console.log('World saved:', name, world);
     };
 
     // Open load world modal
@@ -1385,7 +1385,7 @@
       updateRecentWorldsList();
       closeLoadWorldModal();
       showNotification(`World "${name}" loaded!`, 'success');
-      console.log('✓ World loaded:', name, world);
+      console.log('World loaded:', name, world);
     };
 
     window.deleteCurrentWorld = () => {
@@ -1441,7 +1441,7 @@
       }
 
       const worlds = getSavedWorlds();
-      console.log(`Updating recent worlds list: ${worlds.length} worlds found`);
+      console.log('Updating recent worlds list:', worlds.length, 'worlds found');
 
       // Sort by lastAccessed (most recent first), fallback to timestamp if no lastAccessed
       const sortedWorlds = worlds
@@ -1499,7 +1499,7 @@
       loadWorldByName(name);
     };
 
-    function loadWorldByName(name) {
+    async function loadWorldByName(name) {
       // Use the same loading logic as confirmLoadWorld
       const worlds = getSavedWorlds();
       const worldEntry = worlds.find(w => w.name === name);
@@ -1950,7 +1950,7 @@
       closeConfirm();
     };
 
-    console.log('✓ World Builder ready');
+    console.log('World Builder ready');
   </script>
 
   <!-- Cyberpunk Confirm Dialog -->
