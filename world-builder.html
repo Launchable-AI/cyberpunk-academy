@@ -191,21 +191,49 @@
     }
 
     .connection-item {
-      background: #1a0033;
-      border: 1px solid #ff00ff;
+      background: #001a33;
+      border: 1px solid #00ffff;
       padding: 10px;
       margin-bottom: 8px;
-      font-size: 11px;
+      font-size: 10px;
     }
 
     .connection-item .from-to {
-      color: #ffff00;
+      color: #00ffff;
       margin-bottom: 5px;
+      font-weight: bold;
     }
 
     .connection-item .exit-entry {
       color: #888;
+      font-size: 9px;
+      line-height: 1.4;
+    }
+
+    .exit-item {
+      background: #001a33;
+      border: 1px solid #00ffff;
+      padding: 10px;
+      margin-bottom: 8px;
       font-size: 10px;
+    }
+
+    .exit-item-header {
+      color: #00ffff;
+      font-weight: bold;
+      margin-bottom: 5px;
+    }
+
+    .exit-item-details {
+      color: #888;
+      font-size: 9px;
+      line-height: 1.4;
+      margin-bottom: 8px;
+    }
+
+    .exit-item button {
+      font-size: 10px;
+      padding: 6px 10px;
     }
 
     #footer {
@@ -493,14 +521,16 @@
 
         <h3>Exits</h3>
 
-        <button onclick="showScenePreview()" class="btn-success">
-          🗺️ View Scene & Configure Exits
+        <button onclick="showScenePreview()" class="secondary">
+          🗺️ Configure Exits
         </button>
 
         <div id="scene-exits"></div>
 
         <!-- Add Exit button removed - exits should be defined in Scene Generator -->
-        <button onclick="removeScene()" class="danger section-divider">Remove from World</button>
+        <button onclick="removeScene()" class="danger section-divider">
+          🗑️ Remove from World
+        </button>
       </div>
 
       <!-- Connection Properties -->
@@ -1324,7 +1354,7 @@
         selectedNode.exits.forEach((exit, index) => {
           const targetNode = world.nodes.find(n => n.sceneId === exit.targetSceneId);
           const div = document.createElement('div');
-          div.className = 'connection-item';
+          div.className = 'exit-item';
 
           // Display exit info from Scene Generator format (x1, y1, x2, y2)
           const width = exit.x2 - exit.x1;
@@ -1335,15 +1365,15 @@
             : `Not connected`;
 
           div.innerHTML = `
-            <div style="color: ${targetNode ? '#00ff00' : '#ffff00'}; font-size: 11px; margin-bottom: 3px;">
-              ${targetText}
+            <div class="exit-item-header">
+              ${exit.label || 'Unnamed exit'} ${targetNode ? '→ ' + targetNode.sceneName : ''}
             </div>
-            <div class="exit-entry" style="font-size: 10px; color: #888;">
-              ${exit.label || 'Unnamed exit'}<br>
+            <div class="exit-item-details">
               ${zoneInfo}
+              ${!targetNode ? '<br><span style="color: #ffff00;">⚠ Not connected</span>' : ''}
             </div>
-            <button onclick="showScenePreview()" style="width: 100%; padding: 5px; margin-top: 5px; background: #00ff00; color: #000; font-size: 11px;">
-              ${targetNode ? 'View & Edit' : 'Set Target Scene'}
+            <button onclick="showScenePreview()" class="secondary" style="width: 100%; margin-top: 5px;">
+              ${targetNode ? '✏️ Edit' : '🔗 Connect'}
             </button>
           `;
           exitsEl.appendChild(div);
