@@ -134,7 +134,10 @@ export default class ConversationManager {
      * Player's turn to type
      */
     playerTurn() {
-        console.log('Player turn - showing input');
+        console.log('\n========== PLAYER TURN ==========');
+        console.log('Turn count:', this.turnCount);
+        console.log('Current NPC:', this.currentNPC?.npcName);
+        console.log('Conversation active:', this.active);
 
         // Position input box below dialogue, centered on player
         const player = this.scene.player;
@@ -168,18 +171,23 @@ export default class ConversationManager {
      * Handle player's typed input
      */
     async handlePlayerInput(userInput) {
+        console.log('\n========== HANDLING PLAYER INPUT ==========');
         console.log('Player said:', userInput);
+        console.log('Turn count before:', this.turnCount);
 
         // Check victory condition
         if (this.checkVictoryCondition(userInput)) {
+            console.log('Victory condition met!');
             return; // Victory handler takes over
         }
 
         this.textInput.hide();
         this.turnCount++;
+        console.log('Turn count after:', this.turnCount);
 
         // Generate NPC response
         const npcData = this.currentCharacterData;
+        console.log('Generating response for NPC:', npcData.name);
         let response;
         let isStreaming = false;
 
@@ -195,6 +203,7 @@ export default class ConversationManager {
             // Setup streaming callback to update dialogue in real-time
             const startTime = Date.now();
             let firstTokenTime = null;
+            let chunkCount = 0;
 
             this.openRouter.setChunkCallback((chunk, fullMessage) => {
                 if (!firstTokenTime) {
@@ -202,13 +211,20 @@ export default class ConversationManager {
                     const latency = firstTokenTime - startTime;
                     console.log(`⚡ First token! Latency: ${latency}ms`);
                 }
-                // Update dialogue box in real-time (removed verbose logging)
+                chunkCount++;
+                console.log(`  📨 Chunk ${chunkCount}: "${chunk}" (total: ${fullMessage.length} chars)`);
+                // Update dialogue box in real-time
                 this.dialogueBox.appendText(chunk);
             });
 
             // Get AI response (streams in real-time via callback)
+            console.log('  🤖 Calling generateAIResponse...');
             response = await this.generateAIResponse(userInput);
             console.log('✓ Streaming complete');
+            console.log('  Response length:', response.length);
+            console.log('  Chunks received:', chunkCount);
+            console.log('  Turn count:', this.turnCount);
+            console.log('  Response text:', response.substring(0, 100) + (response.length > 100 ? '...' : ''));
             this.scene.hud.setStatus('AI mode ON', '#00ff00');
 
             // Clear callback
@@ -220,11 +236,15 @@ export default class ConversationManager {
             // Don't hide/re-show - streaming already displayed it
             this.dialogueBox.finishTypewriter();
 
+            console.log('  Setting up onComplete callback to continue conversation');
             // Set up continue callback
             this.dialogueBox.onComplete = () => {
+                console.log('  📝 Dialogue onComplete triggered');
                 if (this.turnCount < 10) {
+                    console.log('  ➡️  Continuing to player turn');
                     this.playerTurn();
                 } else {
+                    console.log('  🛑 Max turns reached, ending conversation');
                     this.endConversation();
                 }
             };
@@ -256,6 +276,14 @@ export default class ConversationManager {
             const characterData = this.currentCharacterData;
             const history = this.openRouter.getHistory();
 
+            console.log('📚 Conversation history being sent:');
+            console.log('   History length:', history.length);
+            console.log('   History:', JSON.stringify(history.map(m => ({
+                role: m.role,
+                contentLength: m.content?.length || 0,
+                contentPreview: m.content?.substring(0, 50) + '...'
+            })), null, 2));
+
             // Build quest context for LLM
             const questContext = {
                 trustLevel: this.questManager.getCharacterFlag(this.currentNPC.npcType, 'trustLevel') || 0,
@@ -265,6 +293,11 @@ export default class ConversationManager {
 
             // Check if test mode is enabled
             const testMode = this.scene.adminPanel?.isLongResponseMode() || false;
+
+            console.log('🎯 Calling getNPCResponse with:');
+            console.log('   User input:', userInput);
+            console.log('   History messages:', history.length);
+            console.log('   Test mode:', testMode);
 
             const response = await this.openRouter.getNPCResponse(
                 characterData,

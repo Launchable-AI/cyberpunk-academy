@@ -32,17 +32,25 @@ export default class OpenRouterService {
         ];
 
         try {
+            const requestBody = {
+                messages: messages,
+                characterData: characterData,
+                questContext: questContext,
+                stream: true  // Explicitly set streaming
+            };
+
+            console.log('🌐 Sending request to:', this.apiEndpoint);
+            console.log('   Messages count:', messages.length);
+            console.log('   Last message:', messages[messages.length - 1]);
+            console.log('   Stream enabled:', requestBody.stream);
+
             // Call Netlify function with streaming
             const response = await fetch(this.apiEndpoint, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify({
-                    messages: messages,
-                    characterData: characterData,
-                    questContext: questContext
-                })
+                body: JSON.stringify(requestBody)
             });
 
             if (!response.ok) {
@@ -87,45 +95,78 @@ export default class OpenRouterService {
      * Handle streaming SSE response with real-time updates
      */
     async handleStreamingResponse(response, onChunk = null) {
+        console.log('📡 handleStreamingResponse called');
+        console.log('   onChunk callback:', !!onChunk);
+
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let fullMessage = '';
+        let chunkCount = 0;
+        let lineCount = 0;
 
         try {
             while (true) {
                 const { done, value } = await reader.read();
-                if (done) break;
+                if (done) {
+                    console.log('   Stream done. Total chunks:', chunkCount, 'Lines:', lineCount);
+                    break;
+                }
 
+                chunkCount++;
                 const chunk = decoder.decode(value, { stream: true });
+                console.log(`   📦 Raw chunk ${chunkCount}:`, chunk.substring(0, 100));
+
                 const lines = chunk.split('\n');
 
                 for (const line of lines) {
+                    lineCount++;
                     if (line.startsWith('data: ')) {
                         const data = line.slice(6);
+                        console.log(`   📨 SSE data line ${lineCount}:`, data.substring(0, 80));
 
                         if (data === '[DONE]') {
+                            console.log('   ✓ [DONE] signal received');
                             return fullMessage;
                         }
 
                         try {
                             const parsed = JSON.parse(data);
-                            const content = parsed.choices?.[0]?.delta?.content;
 
-                            if (content) {
+                            // Check for errors first
+                            if (parsed.error) {
+                                console.error('   ❌ ERROR in stream:', parsed.error);
+                                return fullMessage || `Error: ${parsed.error.message}`;
+                            }
+
+                            // Log structure at different points to see what we're getting
+                            if (lineCount <= 3 || lineCount === 50 || lineCount === 100) {
+                                console.log(`   🔍 FULL PARSED OBJECT (line ${lineCount}):`, JSON.stringify(parsed, null, 2));
+                            }
+
+                            // Only extract actual content, skip reasoning tokens
+                            const delta = parsed.choices?.[0]?.delta;
+                            const content = delta?.content || '';
+
+                            // Skip reasoning tokens - only show actual assistant message
+                            if (content && content.length > 0) {
                                 fullMessage += content;
+                                console.log(`   ✅ Content extracted: "${content}" (total: ${fullMessage.length})`);
 
                                 // Call chunk callback for real-time UI update
                                 if (onChunk) {
                                     onChunk(content, fullMessage);
+                                } else {
+                                    console.warn('   ⚠️  No onChunk callback set!');
                                 }
                             }
                         } catch (e) {
-                            // Skip invalid JSON
+                            console.warn('   ⚠️  Failed to parse JSON:', e.message);
                         }
                     }
                 }
             }
 
+            console.log('   Final message length:', fullMessage.length);
             return fullMessage || "...";
 
         } catch (error) {

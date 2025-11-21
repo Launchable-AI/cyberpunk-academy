@@ -4,1255 +4,1392 @@
  * Can run locally or deploy to AWS
  */
 
-import express from 'express';
-import cors from 'cors';
-import dotenv from 'dotenv';
-import getPort from 'get-port';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import express from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+import getPort from "get-port";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Load environment variables
-dotenv.config({ path: '.env.local' });
+dotenv.config({ path: ".env.local" });
 
 const app = express();
-const PREFERRED_PORT = parseInt(process.env.PORT || '3001');
+const PREFERRED_PORT = parseInt(process.env.PORT || "3001");
 
 // Middleware
-app.use(cors({
+app.use(
+  cors({
     origin: [
-        'http://localhost:5173',
-        'http://localhost:5174',
-        'http://localhost:3000',
-        process.env.FRONTEND_URL
+      "http://localhost:5173",
+      "http://localhost:5174",
+      "http://localhost:3000",
+      process.env.FRONTEND_URL,
     ].filter(Boolean),
-    credentials: true
-}));
-app.use(express.json({ limit: '50mb' }));  // Increase limit for base64 images
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+    credentials: true,
+  }),
+);
+app.use(express.json({ limit: "50mb" })); // Increase limit for base64 images
+app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
 // Serve generated scenes
-app.use('/assets/scenes', express.static(path.join(__dirname, '../public/assets/scenes')));
+app.use(
+  "/assets/scenes",
+  express.static(path.join(__dirname, "../public/assets/scenes")),
+);
 
 // Serve character assets (for resume with file paths)
-app.use('/character-assets', express.static(path.join(__dirname, '../public/assets/characters')));
+app.use(
+  "/character-assets",
+  express.static(path.join(__dirname, "../public/assets/characters")),
+);
 
 // Health check
-app.get('/health', (req, res) => {
-    res.json({ status: 'ok', service: 'hacker-academy-api' });
+app.get("/health", (req, res) => {
+  res.json({ status: "ok", service: "hacker-academy-api" });
 });
 
 /**
  * Get all prompts
  */
-app.get('/api/prompts', (req, res) => {
-    try {
-        const promptsPath = path.join(__dirname, '../config/prompts.json');
-        const prompts = JSON.parse(fs.readFileSync(promptsPath, 'utf8'));
-        return res.json(prompts);
-    } catch (error) {
-        console.error('Load prompts error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+app.get("/api/prompts", (req, res) => {
+  try {
+    const promptsPath = path.join(__dirname, "../config/prompts.json");
+    const prompts = JSON.parse(fs.readFileSync(promptsPath, "utf8"));
+    return res.json(prompts);
+  } catch (error) {
+    console.error("Load prompts error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Save all prompts
  */
-app.put('/api/prompts', (req, res) => {
-    try {
-        const promptsPath = path.join(__dirname, '../config/prompts.json');
-        fs.writeFileSync(promptsPath, JSON.stringify(req.body, null, 2));
-        console.log('✓ Prompts saved');
-        return res.json({ success: true });
-    } catch (error) {
-        console.error('Save prompts error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+app.put("/api/prompts", (req, res) => {
+  try {
+    const promptsPath = path.join(__dirname, "../config/prompts.json");
+    fs.writeFileSync(promptsPath, JSON.stringify(req.body, null, 2));
+    console.log("✓ Prompts saved");
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("Save prompts error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Chat endpoint with SSE streaming
  */
-app.post('/api/chat', async (req, res) => {
-    const { messages, characterData, questContext } = req.body;
+app.post("/api/chat", async (req, res) => {
+  const { messages, characterData, questContext } = req.body;
 
-    // Validate input
-    if (!messages || !Array.isArray(messages)) {
-        return res.status(400).json({ error: 'Invalid request: messages required' });
+  // Validate input
+  if (!messages || !Array.isArray(messages)) {
+    return res
+      .status(400)
+      .json({ error: "Invalid request: messages required" });
+  }
+
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    return res.status(500).json({ error: "API key not configured" });
+  }
+
+  try {
+    console.log("\n🔷 BACKEND: Processing chat request");
+    console.log("   Incoming messages:", messages.length);
+
+    // nvidia/nemotron DOES support system messages - don't merge!
+    let processedMessages = messages;
+
+    console.log("   Using messages as-is (model supports system role)");
+    console.log(
+      "   Messages:",
+      JSON.stringify(
+        messages.map((m) => ({
+          role: m.role,
+          contentLength: m.content.length,
+        })),
+        null,
+        2,
+      ),
+    );
+
+    // Set SSE headers
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+
+    // Call OpenRouter with streaming and provider routing for minimal latency
+    const response = await fetch(
+      "https://openrouter.ai/api/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: process.env.OPENROUTER_MODEL || "nvidia/nemotron-nano-9b-v2",
+          messages: processedMessages,
+          // max_tokens: 500,  // Increased to give room for full responses
+          temperature: 0.85,
+          stream: true,
+          reasoning: { effort: "low" },
+          provider: {
+            sort: "latency", // Prioritize lowest latency providers
+          },
+        }),
+      },
+    );
+
+    if (!response.ok) {
+      const error = await response.text();
+      console.error("OpenRouter error:", error);
+      res.write(`data: ${JSON.stringify({ error: "API error" })}\n\n`);
+      res.end();
+      return;
     }
 
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-        return res.status(500).json({ error: 'API key not configured' });
-    }
+    // Stream the response to client
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let chunkNum = 0;
+    let hasContent = false;
 
     try {
-        // Handle models without system message support (like Gemma)
-        let processedMessages = messages;
-        const hasSystemMessage = messages[0]?.role === 'system';
+      while (true) {
+        const { done, value } = await reader.read();
 
-        if (hasSystemMessage) {
-            const systemContent = messages[0].content;
-            const restMessages = messages.slice(1);
-
-            // Prepend system context to first user message
-            if (restMessages.length > 0 && restMessages[restMessages.length - 1].role === 'user') {
-                const userMessages = restMessages.filter(m => m.role === 'user');
-                const lastUserMsg = userMessages[userMessages.length - 1];
-                const lastUserIndex = restMessages.lastIndexOf(lastUserMsg);
-
-                processedMessages = [
-                    ...restMessages.slice(0, lastUserIndex),
-                    {
-                        role: 'user',
-                        content: `[You are roleplaying as: ${systemContent}]\n\nUser: ${lastUserMsg.content}`
-                    }
-                ];
-            } else {
-                processedMessages = restMessages;
-            }
+        if (done) {
+          console.log(
+            `   ✓ Stream complete. Total chunks: ${chunkNum}, Had content: ${hasContent}`,
+          );
+          res.write("data: [DONE]\n\n");
+          res.end();
+          break;
         }
 
-        // Set SSE headers
-        res.setHeader('Content-Type', 'text/event-stream');
-        res.setHeader('Cache-Control', 'no-cache');
-        res.setHeader('Connection', 'keep-alive');
-        res.setHeader('X-Accel-Buffering', 'no');
+        chunkNum++;
+        // Decode and forward chunk
+        const chunk = decoder.decode(value, { stream: true });
 
-        // Call OpenRouter with streaming
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${apiKey}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                model: process.env.OPENROUTER_MODEL || 'nvidia/nemotron-nano-9b-v2',
-                messages: processedMessages, // Use processed messages without system role
-                max_tokens: 200,
-                temperature: 0.85,
-                stream: true,
-                reasoning: { effort: "none" }
-            })
-        });
-
-        if (!response.ok) {
-            const error = await response.text();
-            console.error('OpenRouter error:', error);
-            res.write(`data: ${JSON.stringify({ error: 'API error' })}\n\n`);
-            res.end();
-            return;
+        // Check if chunk has content (sample first few)
+        if (chunkNum <= 5 && chunk.includes('"content"')) {
+          const contentMatch = chunk.match(/"content":"([^"]*)"/);
+          if (contentMatch && contentMatch[1]) {
+            console.log(
+              `   ✅ BACKEND: Chunk ${chunkNum} has content: "${contentMatch[1]}"`,
+            );
+            hasContent = true;
+          } else {
+            console.log(`   ⚠️  BACKEND: Chunk ${chunkNum} content is empty`);
+          }
         }
 
-        // Stream the response to client
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
+        res.write(chunk); // Forward SSE data as-is
 
-        try {
-            while (true) {
-                const { done, value } = await reader.read();
-
-                if (done) {
-                    res.write('data: [DONE]\n\n');
-                    res.end();
-                    break;
-                }
-
-                // Decode and forward chunk
-                const chunk = decoder.decode(value, { stream: true });
-                res.write(chunk); // Forward SSE data as-is
-
-                // Flush immediately for streaming
-                if (res.flush) res.flush();
-            }
-        } catch (streamError) {
-            console.error('Stream error:', streamError);
-            res.end();
-        }
-
-    } catch (error) {
-        console.error('Chat endpoint error:', error);
-        if (!res.headersSent) {
-            res.status(500).json({ error: 'Internal server error', details: error.message });
-        } else {
-            res.end();
-        }
+        // Flush immediately for streaming
+        if (res.flush) res.flush();
+      }
+    } catch (streamError) {
+      console.error("Stream error:", streamError);
+      res.end();
     }
+  } catch (error) {
+    console.error("Chat endpoint error:", error);
+    if (!res.headersSent) {
+      res
+        .status(500)
+        .json({ error: "Internal server error", details: error.message });
+    } else {
+      res.end();
+    }
+  }
 });
 
 /**
  * Smart map generation with reasoning (multi-stage)
  */
-app.post('/api/smart-map-generate', async (req, res) => {
-    const { prompt, dimensions } = req.body;
+app.post("/api/smart-map-generate", async (req, res) => {
+  const { prompt, dimensions } = req.body;
 
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-        return res.status(500).json({ error: 'API key not configured' });
-    }
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    return res.status(500).json({ error: "API key not configured" });
+  }
 
-    console.log('🔑 Using API key:', apiKey.substring(0, 20) + '...');
+  console.log("🔑 Using API key:", apiKey.substring(0, 20) + "...");
 
-    try {
-        const { SmartMapGenerator } = await import('./smart-map-generator.js');
-        const generator = new SmartMapGenerator(apiKey);
+  try {
+    const { SmartMapGenerator } = await import("./smart-map-generator.js");
+    const generator = new SmartMapGenerator(apiKey);
 
-        const map = await generator.generateMap(prompt, dimensions);
+    const map = await generator.generateMap(prompt, dimensions);
 
-        return res.json(map);
-    } catch (error) {
-        console.error('Smart map generation error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json(map);
+  } catch (error) {
+    console.error("Smart map generation error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
+ * DEPRECATED
  * Map generation endpoint - returns structured JSON (no streaming)
+ * this is no longer user
  */
-app.post('/api/map-generate', async (req, res) => {
-    const { messages } = req.body;
-
-    if (!messages || !Array.isArray(messages)) {
-        return res.status(400).json({ error: 'Invalid request: messages required' });
-    }
-
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-        return res.status(500).json({ error: 'API key not configured' });
-    }
-
-    try {
-        // Call OpenRouter WITHOUT streaming for structured output
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${apiKey}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                model: process.env.OPENROUTER_MODEL || 'nvidia/nemotron-nano-9b-v2',
-                messages: messages,
-                max_tokens: 2000,
-                temperature: 0.3,
-                stream: false,
-                reasoning: { effort: "medium" }
-            })
-        });
-
-        if (!response.ok) {
-            const error = await response.text();
-            console.error('OpenRouter error:', error);
-            return res.status(500).json({ error: 'API error', details: error });
-        }
-
-        const data = await response.json();
-        return res.json(data);
-
-    } catch (error) {
-        console.error('Map generation error:', error);
-        return res.status(500).json({ error: 'Internal server error', details: error.message });
-    }
-});
+// app.post('/api/map-generate', async (req, res) => {
+//     const { messages } = req.body;
+//
+//     if (!messages || !Array.isArray(messages)) {
+//         return res.status(400).json({ error: 'Invalid request: messages required' });
+//     }
+//
+//     const apiKey = process.env.OPENROUTER_API_KEY;
+//     if (!apiKey) {
+//         return res.status(500).json({ error: 'API key not configured' });
+//     }
+//
+//     try {
+//         // Call OpenRouter WITHOUT streaming for structured output
+//         const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+//             method: 'POST',
+//             headers: {
+//                 'Authorization': `Bearer ${apiKey}`,
+//                 'Content-Type': 'application/json'
+//             },
+//             body: JSON.stringify({
+//                 model: process.env.OPENROUTER_MODEL || 'nvidia/nemotron-nano-9b-v2',
+//                 messages: messages,
+//                 max_tokens: 2000,
+//                 temperature: 0.3,
+//                 stream: false,
+//                 reasoning: { effort: "medium" }
+//             })
+//         });
+//
+//         if (!response.ok) {
+//             const error = await response.text();
+//             console.error('OpenRouter error:', error);
+//             return res.status(500).json({ error: 'API error', details: error });
+//         }
+//
+//         const data = await response.json();
+//         return res.json(data);
+//
+//     } catch (error) {
+//         console.error('Map generation error:', error);
+//         return res.status(500).json({ error: 'Internal server error', details: error.message });
+//     }
+// });
 
 /**
  * Character variant generation endpoint (Stages 1-3)
  */
-app.post('/api/character-variants', async (req, res) => {
-    const { prompt, spritePrompt, characterId } = req.body;
+app.post("/api/character-variants", async (req, res) => {
+  const { prompt, spritePrompt, characterId } = req.body;
 
-    if (!prompt) {
-        return res.status(400).json({ error: 'Prompt required' });
-    }
+  if (!prompt) {
+    return res.status(400).json({ error: "Prompt required" });
+  }
 
-    try {
-        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
-        const creator = new CharacterCreator();
+  try {
+    const { CharacterCreator } = await import("../scripts/CharacterCreator.js");
+    const creator = new CharacterCreator();
 
-        // Pass sprite prompt if provided (skip transformation)
-        // If characterId is provided, update existing character instead of creating new one
-        const result = await creator.createVariants(prompt, 4, characterId, spritePrompt);
+    // Pass sprite prompt if provided (skip transformation)
+    // If characterId is provided, update existing character instead of creating new one
+    const result = await creator.createVariants(
+      prompt,
+      4,
+      characterId,
+      spritePrompt,
+    );
 
-        return res.json(result);
-    } catch (error) {
-        console.error('Character variant generation error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json(result);
+  } catch (error) {
+    console.error("Character variant generation error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * List all characters
  */
-app.get('/api/characters', async (req, res) => {
-    try {
-        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
-        const persistence = new CharacterPersistence();
+app.get("/api/characters", async (req, res) => {
+  try {
+    const { CharacterPersistence } = await import(
+      "../scripts/CharacterPersistence.js"
+    );
+    const persistence = new CharacterPersistence();
 
-        const characters = persistence.listCharacters();
+    const characters = persistence.listCharacters();
 
-        return res.json({ characters });
-    } catch (error) {
-        console.error('List characters error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({ characters });
+  } catch (error) {
+    console.error("List characters error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Transform character prompt
  */
-app.post('/api/character-transform', async (req, res) => {
-    const { prompt, transformInstructions } = req.body;
+app.post("/api/character-transform", async (req, res) => {
+  const { prompt, transformInstructions } = req.body;
 
-    if (!prompt) {
-        return res.status(400).json({ error: 'Prompt required' });
-    }
+  if (!prompt) {
+    return res.status(400).json({ error: "Prompt required" });
+  }
 
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    if (!apiKey) {
-        return res.status(500).json({ error: 'API key not configured' });
-    }
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    return res.status(500).json({ error: "API key not configured" });
+  }
 
-    try {
-        const fullPrompt = transformInstructions
-            ? transformInstructions.replace('{USER_INPUT}', prompt)
-            : `Transform "${prompt}" into a pixel art sprite prompt.`;
+  try {
+    const fullPrompt = transformInstructions
+      ? transformInstructions.replace("{USER_INPUT}", prompt)
+      : `Transform "${prompt}" into a pixel art sprite prompt.`;
 
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${apiKey}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                model: 'nvidia/nemotron-nano-9b-v2',
-                messages: [{ role: 'user', content: fullPrompt }],
-                reasoning: { effort: "none" }
-            })
-        });
+    const response = await fetch(
+      "https://openrouter.ai/api/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "nvidia/nemotron-nano-9b-v2",
+          messages: [{ role: "user", content: fullPrompt }],
+          reasoning: { effort: "low" },
+        }),
+      },
+    );
 
-        const data = await response.json();
-        const spritePrompt = data.choices[0].message.content;
+    const data = await response.json();
+    const spritePrompt = data.choices[0].message.content;
 
-        return res.json({ spritePrompt });
-    } catch (error) {
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({ spritePrompt });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Update character name and prompt
  */
-app.patch('/api/characters/:characterId/update-identity', async (req, res) => {
-    const { characterId } = req.params;
-    const { name, prompt } = req.body;
+app.patch("/api/characters/:characterId/update-identity", async (req, res) => {
+  const { characterId } = req.params;
+  const { name, prompt } = req.body;
 
-    if (!name && !prompt) {
-        return res.status(400).json({ error: 'Name or prompt required' });
+  if (!name && !prompt) {
+    return res.status(400).json({ error: "Name or prompt required" });
+  }
+
+  try {
+    const { CharacterPersistence } = await import(
+      "../scripts/CharacterPersistence.js"
+    );
+    const persistence = new CharacterPersistence();
+
+    const metadata = persistence.loadMetadata(characterId);
+    if (!metadata) {
+      return res.status(404).json({ error: "Character not found" });
     }
 
-    try {
-        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
-        const persistence = new CharacterPersistence();
+    if (name) metadata.name = name;
+    if (prompt) metadata.prompt = prompt;
 
-        const metadata = persistence.loadMetadata(characterId);
-        if (!metadata) {
-            return res.status(404).json({ error: 'Character not found' });
-        }
+    persistence.saveMetadata(characterId, metadata);
 
-        if (name) metadata.name = name;
-        if (prompt) metadata.prompt = prompt;
+    console.log(`✓ Updated ${characterId}: name="${name}", prompt="${prompt}"`);
 
-        persistence.saveMetadata(characterId, metadata);
-
-        console.log(`✓ Updated ${characterId}: name="${name}", prompt="${prompt}"`);
-
-        return res.json({ success: true });
-    } catch (error) {
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({ success: true });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Rename character (legacy - updates name only)
  */
-app.patch('/api/characters/:characterId/rename', async (req, res) => {
-    const { characterId } = req.params;
-    const { newName } = req.body;
+app.patch("/api/characters/:characterId/rename", async (req, res) => {
+  const { characterId } = req.params;
+  const { newName } = req.body;
 
-    if (!newName) {
-        return res.status(400).json({ error: 'New name required' });
+  if (!newName) {
+    return res.status(400).json({ error: "New name required" });
+  }
+
+  try {
+    const { CharacterPersistence } = await import(
+      "../scripts/CharacterPersistence.js"
+    );
+    const persistence = new CharacterPersistence();
+
+    const metadata = persistence.loadMetadata(characterId);
+    if (!metadata) {
+      return res.status(404).json({ error: "Character not found" });
     }
 
-    try {
-        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
-        const persistence = new CharacterPersistence();
+    metadata.name = newName;
+    persistence.saveMetadata(characterId, metadata);
 
-        const metadata = persistence.loadMetadata(characterId);
-        if (!metadata) {
-            return res.status(404).json({ error: 'Character not found' });
-        }
-
-        metadata.name = newName;
-        persistence.saveMetadata(characterId, metadata);
-
-        return res.json({ success: true });
-    } catch (error) {
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({ success: true });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Delete character
  */
-app.delete('/api/characters/:characterId', async (req, res) => {
-    const { characterId } = req.params;
+app.delete("/api/characters/:characterId", async (req, res) => {
+  const { characterId } = req.params;
 
-    try {
-        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
-        const persistence = new CharacterPersistence();
+  try {
+    const { CharacterPersistence } = await import(
+      "../scripts/CharacterPersistence.js"
+    );
+    const persistence = new CharacterPersistence();
 
-        const success = persistence.deleteCharacter(characterId);
+    const success = persistence.deleteCharacter(characterId);
 
-        if (success) {
-            return res.json({ success: true });
-        } else {
-            return res.status(404).json({ error: 'Not found' });
-        }
-    } catch (error) {
-        console.error('Delete character error:', error);
-        return res.status(500).json({ error: error.message });
+    if (success) {
+      return res.json({ success: true });
+    } else {
+      return res.status(404).json({ error: "Not found" });
     }
+  } catch (error) {
+    console.error("Delete character error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Generate full scene image
  */
-app.post('/api/generate-scene', async (req, res) => {
-    const { prompt, width, height } = req.body;
+app.post("/api/generate-scene", async (req, res) => {
+  const { prompt, width, height } = req.body;
 
-    if (!prompt) {
-        return res.status(400).json({ error: 'Prompt required' });
+  if (!prompt) {
+    return res.status(400).json({ error: "Prompt required" });
+  }
+
+  const apiKey =
+    process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+  if (!apiKey) {
+    return res.status(500).json({ error: "Replicate API key not configured" });
+  }
+
+  try {
+    // Load scene generation prompt from config
+    const promptsPath = path.join(__dirname, "../config/prompts.json");
+    const prompts = JSON.parse(fs.readFileSync(promptsPath, "utf8"));
+    const sceneTemplate =
+      prompts.scene?.generation ||
+      "Pixel art, top-down view, video game environment: ${prompt}";
+
+    // Replace ${prompt} with user's description
+    const fullPrompt = sceneTemplate.replace("${prompt}", prompt);
+
+    const Replicate = (await import("replicate")).default;
+    const replicate = new Replicate({ auth: apiKey });
+
+    console.log("🎨 Generating scene:", prompt);
+    console.log("   Full prompt:", fullPrompt);
+    console.log("   Size:", width, "x", height);
+
+    // Map dimensions to closest aspect ratio
+    const aspectRatioMap = {
+      "512x512": "1:1",
+      "640x480": "4:3",
+      "800x600": "4:3",
+      "1024x768": "4:3",
+    };
+
+    const sizeKey = `${width}x${height}`;
+    const aspectRatio = aspectRatioMap[sizeKey] || "1:1";
+
+    console.log("   Using aspect ratio:", aspectRatio);
+
+    // Use exact same pattern as CharacterCreator
+    const response = await fetch(
+      "https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          Prefer: "wait",
+        },
+        body: JSON.stringify({
+          input: {
+            prompt: fullPrompt,
+            aspect_ratio: aspectRatio,
+            output_format: "png",
+            num_outputs: 1,
+            go_fast: true,
+          },
+        }),
+      },
+    );
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Scene generation failed: ${response.status} - ${error}`);
     }
 
-    const apiKey = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
-    if (!apiKey) {
-        return res.status(500).json({ error: 'Replicate API key not configured' });
+    const prediction = await response.json();
+
+    // num_outputs: 1 might return array or string
+    const replicateUrl = Array.isArray(prediction.output)
+      ? prediction.output[0]
+      : prediction.output;
+
+    console.log("✓ Replicate URL:", replicateUrl);
+
+    // Download and save locally (Replicate URLs expire!)
+    const scenesDir = path.join(__dirname, "../public/assets/scenes");
+    if (!fs.existsSync(scenesDir)) {
+      fs.mkdirSync(scenesDir, { recursive: true });
     }
 
-    try {
-        // Load scene generation prompt from config
-        const promptsPath = path.join(__dirname, '../config/prompts.json');
-        const prompts = JSON.parse(fs.readFileSync(promptsPath, 'utf8'));
-        const sceneTemplate = prompts.scene?.generation || 'Pixel art, top-down view, video game environment: ${prompt}';
+    const timestamp = Date.now();
+    const sceneFilename = `scene_${timestamp}.png`;
+    const sceneFilepath = path.join(scenesDir, sceneFilename);
 
-        // Replace ${prompt} with user's description
-        const fullPrompt = sceneTemplate.replace('${prompt}', prompt);
+    // Download scene image
+    const imageResponse = await fetch(replicateUrl);
+    const imageBuffer = await imageResponse.arrayBuffer();
+    fs.writeFileSync(sceneFilepath, Buffer.from(imageBuffer));
 
-        const Replicate = (await import('replicate')).default;
-        const replicate = new Replicate({ auth: apiKey });
+    const sceneUrl = `/assets/scenes/${sceneFilename}`;
+    console.log("✓ Scene saved:", sceneUrl);
 
-        console.log('🎨 Generating scene:', prompt);
-        console.log('   Full prompt:', fullPrompt);
-        console.log('   Size:', width, 'x', height);
+    // Generate walkability mask with SAM
+    console.log("🎯 Generating walkability mask with SAM...");
 
-        // Map dimensions to closest aspect ratio
-        const aspectRatioMap = {
-            '512x512': '1:1',
-            '640x480': '4:3',
-            '800x600': '4:3',
-            '1024x768': '4:3'
-        };
+    const maskOutput = await replicate.run(
+      "tmappdev/lang-segment-anything:891411c38a6ed2d44c004b7b9e44217df7a5b07848f29ddefd2e28bc7cbf93bc",
+      {
+        input: {
+          image: replicateUrl,
+          text_prompt: "walkable areas, floor, ground",
+        },
+      },
+    );
 
-        const sizeKey = `${width}x${height}`;
-        const aspectRatio = aspectRatioMap[sizeKey] || '1:1';
+    console.log("✓ Mask generated");
 
-        console.log('   Using aspect ratio:', aspectRatio);
+    // Download and save mask
+    const maskFilename = `scene_${timestamp}_mask.png`;
+    const maskFilepath = path.join(scenesDir, maskFilename);
 
-        // Use exact same pattern as CharacterCreator
-        const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions', {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${apiKey}`,
-                'Content-Type': 'application/json',
-                'Prefer': 'wait'
-            },
-            body: JSON.stringify({
-                input: {
-                    prompt: fullPrompt,
-                    aspect_ratio: aspectRatio,
-                    output_format: "png",
-                    num_outputs: 1,
-                    go_fast: true
-                }
-            })
-        });
+    const maskResponse = await fetch(maskOutput);
+    const maskBuffer = await maskResponse.arrayBuffer();
+    fs.writeFileSync(maskFilepath, Buffer.from(maskBuffer));
 
-        if (!response.ok) {
-            const error = await response.text();
-            throw new Error(`Scene generation failed: ${response.status} - ${error}`);
-        }
+    const maskUrl = `/assets/scenes/${maskFilename}`;
+    console.log("✓ Mask saved:", maskUrl);
 
-        const prediction = await response.json();
-
-        // num_outputs: 1 might return array or string
-        const replicateUrl = Array.isArray(prediction.output)
-            ? prediction.output[0]
-            : prediction.output;
-
-        console.log('✓ Replicate URL:', replicateUrl);
-
-        // Download and save locally (Replicate URLs expire!)
-        const scenesDir = path.join(__dirname, '../public/assets/scenes');
-        if (!fs.existsSync(scenesDir)) {
-            fs.mkdirSync(scenesDir, { recursive: true });
-        }
-
-        const timestamp = Date.now();
-        const sceneFilename = `scene_${timestamp}.png`;
-        const sceneFilepath = path.join(scenesDir, sceneFilename);
-
-        // Download scene image
-        const imageResponse = await fetch(replicateUrl);
-        const imageBuffer = await imageResponse.arrayBuffer();
-        fs.writeFileSync(sceneFilepath, Buffer.from(imageBuffer));
-
-        const sceneUrl = `/assets/scenes/${sceneFilename}`;
-        console.log('✓ Scene saved:', sceneUrl);
-
-        // Generate walkability mask with SAM
-        console.log('🎯 Generating walkability mask with SAM...');
-
-        const maskOutput = await replicate.run(
-            "tmappdev/lang-segment-anything:891411c38a6ed2d44c004b7b9e44217df7a5b07848f29ddefd2e28bc7cbf93bc",
-            {
-                input: {
-                    image: replicateUrl,
-                    text_prompt: "walkable areas, floor, ground"
-                }
-            }
-        );
-
-        console.log('✓ Mask generated');
-
-        // Download and save mask
-        const maskFilename = `scene_${timestamp}_mask.png`;
-        const maskFilepath = path.join(scenesDir, maskFilename);
-
-        const maskResponse = await fetch(maskOutput);
-        const maskBuffer = await maskResponse.arrayBuffer();
-        fs.writeFileSync(maskFilepath, Buffer.from(maskBuffer));
-
-        const maskUrl = `/assets/scenes/${maskFilename}`;
-        console.log('✓ Mask saved:', maskUrl);
-
-        return res.json({
-            url: sceneUrl,
-            image_url: sceneUrl,
-            mask_url: maskUrl,
-            width: width,
-            height: height
-        });
-
-    } catch (error) {
-        console.error('Scene generation error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({
+      url: sceneUrl,
+      image_url: sceneUrl,
+      mask_url: maskUrl,
+      width: width,
+      height: height,
+    });
+  } catch (error) {
+    console.error("Scene generation error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Generate walk video for one direction (Stage 6)
  */
-app.post('/api/character-video', async (req, res) => {
-    const { characterId, direction, poseUrl, customPrompt } = req.body;
+app.post("/api/character-video", async (req, res) => {
+  const { characterId, direction, poseUrl, customPrompt } = req.body;
 
-    if (!characterId || !direction || !poseUrl) {
-        return res.status(400).json({ error: 'Missing required parameters' });
-    }
+  if (!characterId || !direction || !poseUrl) {
+    return res.status(400).json({ error: "Missing required parameters" });
+  }
 
-    try {
-        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
-        const creator = new CharacterCreator();
+  try {
+    const { CharacterCreator } = await import("../scripts/CharacterCreator.js");
+    const creator = new CharacterCreator();
 
-        const result = await creator.generateWalkVideo(characterId, direction, poseUrl, customPrompt);
+    const result = await creator.generateWalkVideo(
+      characterId,
+      direction,
+      poseUrl,
+      customPrompt,
+    );
 
-        return res.json(result);
-    } catch (error) {
-        console.error('Video generation error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json(result);
+  } catch (error) {
+    console.error("Video generation error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Check video generation status and save when complete
  */
-app.post('/api/check-video-status', async (req, res) => {
-    const { predictionUrl, characterId, direction } = req.body;
+app.post("/api/check-video-status", async (req, res) => {
+  const { predictionUrl, characterId, direction } = req.body;
 
-    if (!predictionUrl) {
-        return res.status(400).json({ error: 'Prediction URL required' });
+  if (!predictionUrl) {
+    return res.status(400).json({ error: "Prediction URL required" });
+  }
+
+  try {
+    const { CharacterCreator } = await import("../scripts/CharacterCreator.js");
+    const creator = new CharacterCreator();
+
+    const status = await creator.checkVideoStatus(predictionUrl);
+
+    // If succeeded and we have characterId, save the video (but don't process frames yet)
+    if (status.status === "succeeded" && characterId && direction) {
+      const videoUrl = Array.isArray(status.output)
+        ? status.output[0]
+        : status.output;
+
+      // Just save the video, don't process frames
+      const videoPath = await creator.persistence.saveVideo(
+        characterId,
+        direction,
+        videoUrl,
+        creator.downloadVideo.bind(creator),
+      );
+
+      console.log(`✓ Video saved: ${videoPath}`);
+
+      return res.json({
+        ...status,
+        videoUrl: `/character-assets/${characterId}/videos/${direction}.mp4`,
+        saved: true,
+      });
     }
 
-    try {
-        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
-        const creator = new CharacterCreator();
-
-        const status = await creator.checkVideoStatus(predictionUrl);
-
-        // If succeeded and we have characterId, save the video (but don't process frames yet)
-        if (status.status === 'succeeded' && characterId && direction) {
-            const videoUrl = Array.isArray(status.output) ? status.output[0] : status.output;
-
-            // Just save the video, don't process frames
-            const videoPath = await creator.persistence.saveVideo(
-                characterId,
-                direction,
-                videoUrl,
-                creator.downloadVideo.bind(creator)
-            );
-
-            console.log(`✓ Video saved: ${videoPath}`);
-
-            return res.json({
-                ...status,
-                videoUrl: `/character-assets/${characterId}/videos/${direction}.mp4`,
-                saved: true
-            });
-        }
-
-        return res.json(status);
-    } catch (error) {
-        console.error('Video status check error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json(status);
+  } catch (error) {
+    console.error("Video status check error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Process video frames - extract and remove backgrounds
  */
-app.post('/api/process-video-frames', async (req, res) => {
-    const { characterId, direction } = req.body;
+app.post("/api/process-video-frames", async (req, res) => {
+  const { characterId, direction } = req.body;
 
-    if (!characterId || !direction) {
-        return res.status(400).json({ error: 'characterId and direction required' });
+  if (!characterId || !direction) {
+    return res
+      .status(400)
+      .json({ error: "characterId and direction required" });
+  }
+
+  try {
+    const { CharacterCreator } = await import("../scripts/CharacterCreator.js");
+    const creator = new CharacterCreator();
+
+    const videoPath = path.join(
+      process.cwd(),
+      "public/assets/characters",
+      characterId,
+      "videos",
+      `${direction}.mp4`,
+    );
+
+    if (!fs.existsSync(videoPath)) {
+      return res.status(404).json({ error: "Video not found" });
     }
 
-    try {
-        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
-        const creator = new CharacterCreator();
+    // Extract frames
+    console.log(`\n🎞️ Extracting frames from ${direction} video...`);
+    const framesDir = await creator.extractFrames(
+      characterId,
+      direction,
+      videoPath,
+    );
+    console.log(`   ✓ Frames extracted to: ${framesDir}`);
 
-        const videoPath = path.join(
-            process.cwd(),
-            'public/assets/characters',
-            characterId,
-            'videos',
-            `${direction}.mp4`
-        );
+    // Remove backgrounds
+    console.log(`\n🧹 Removing backgrounds from frames...`);
+    const transparentFrames =
+      await creator.removeBackgroundsFromFrames(framesDir);
+    console.log(`   ✓ ${transparentFrames.length} frames processed`);
 
-        if (!fs.existsSync(videoPath)) {
-            return res.status(404).json({ error: 'Video not found' });
-        }
+    // Get list of transparent frame files for display
+    const frameFiles = fs
+      .readdirSync(framesDir)
+      .filter((f) => f.includes("transparent"))
+      .sort()
+      .map((f) => `/character-assets/${characterId}/frames/${direction}/${f}`);
 
-        // Extract frames
-        console.log(`\n🎞️ Extracting frames from ${direction} video...`);
-        const framesDir = await creator.extractFrames(characterId, direction, videoPath);
-        console.log(`   ✓ Frames extracted to: ${framesDir}`);
+    // Save frame metadata
+    await creator.persistence.saveFrameMetadata(
+      characterId,
+      direction,
+      transparentFrames.length,
+    );
+    console.log(`   ✓ Frame metadata saved`);
 
-        // Remove backgrounds
-        console.log(`\n🧹 Removing backgrounds from frames...`);
-        const transparentFrames = await creator.removeBackgroundsFromFrames(framesDir);
-        console.log(`   ✓ ${transparentFrames.length} frames processed`);
-
-        // Get list of transparent frame files for display
-        const frameFiles = fs.readdirSync(framesDir)
-            .filter(f => f.includes('transparent'))
-            .sort()
-            .map(f => `/character-assets/${characterId}/frames/${direction}/${f}`);
-
-        // Save frame metadata
-        await creator.persistence.saveFrameMetadata(characterId, direction, transparentFrames.length);
-        console.log(`   ✓ Frame metadata saved`);
-
-        return res.json({
-            success: true,
-            framesDir,
-            frameCount: transparentFrames.length,
-            frames: frameFiles
-        });
-    } catch (error) {
-        console.error('Frame processing error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({
+      success: true,
+      framesDir,
+      frameCount: transparentFrames.length,
+      frames: frameFiles,
+    });
+  } catch (error) {
+    console.error("Frame processing error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Finalize character - prepare for use in game scenes
  */
-app.post('/api/finalize-character', async (req, res) => {
-    const { characterId, frameCount } = req.body;
+app.post("/api/finalize-character", async (req, res) => {
+  const { characterId, frameCount } = req.body;
 
-    if (!characterId) {
-        return res.status(400).json({ error: 'characterId required' });
-    }
+  if (!characterId) {
+    return res.status(400).json({ error: "characterId required" });
+  }
 
-    try {
-        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
-        const persistence = new CharacterPersistence();
+  try {
+    const { CharacterPersistence } = await import(
+      "../scripts/CharacterPersistence.js"
+    );
+    const persistence = new CharacterPersistence();
 
-        const characterDir = path.join(process.cwd(), 'public/assets/characters', characterId);
-        const metadata = persistence.loadMetadata(characterId);
+    const characterDir = path.join(
+      process.cwd(),
+      "public/assets/characters",
+      characterId,
+    );
+    const metadata = persistence.loadMetadata(characterId);
 
-        // Create game-ready metadata with all necessary fields for character library
-        const gameMetadata = {
-            id: characterId,
-            name: metadata.name || metadata.userPrompt,
-            prompt: metadata.prompt || metadata.userPrompt,
-            userPrompt: metadata.userPrompt,
-            stage: 'finalized',
-            createdAt: metadata.createdAt,
-            updatedAt: metadata.updatedAt,
-            frameCount: frameCount,
-            directions: {
-                down: `/assets/characters/${characterId}/frames/down/`,
-                right: `/assets/characters/${characterId}/frames/right/`,
-                left: `/assets/characters/${characterId}/frames/left/`,
-                up: `/assets/characters/${characterId}/frames/up/`
-            },
-            fps: frameCount,
-            animation: {
-                type: 'walk-cycle',
-                framesPerDirection: frameCount
-            },
-            assets: metadata.assets || {},
-            finalized: true,
-            finalizedAt: new Date().toISOString()
-        };
+    // Create game-ready metadata with all necessary fields for character library
+    const gameMetadata = {
+      id: characterId,
+      name: metadata.name || metadata.userPrompt,
+      prompt: metadata.prompt || metadata.userPrompt,
+      userPrompt: metadata.userPrompt,
+      stage: "finalized",
+      createdAt: metadata.createdAt,
+      updatedAt: metadata.updatedAt,
+      frameCount: frameCount,
+      directions: {
+        down: `/assets/characters/${characterId}/frames/down/`,
+        right: `/assets/characters/${characterId}/frames/right/`,
+        left: `/assets/characters/${characterId}/frames/left/`,
+        up: `/assets/characters/${characterId}/frames/up/`,
+      },
+      fps: frameCount,
+      animation: {
+        type: "walk-cycle",
+        framesPerDirection: frameCount,
+      },
+      assets: metadata.assets || {},
+      finalized: true,
+      finalizedAt: new Date().toISOString(),
+    };
 
-        // Save game metadata
-        const gameMetadataPath = path.join(characterDir, 'game-ready.json');
-        fs.writeFileSync(gameMetadataPath, JSON.stringify(gameMetadata, null, 2));
+    // Save game metadata
+    const gameMetadataPath = path.join(characterDir, "game-ready.json");
+    fs.writeFileSync(gameMetadataPath, JSON.stringify(gameMetadata, null, 2));
 
-        // Update character stage
-        metadata.stage = 'finalized';
-        metadata.gameReady = true;
-        metadata.finalFrameCount = frameCount;
-        persistence.saveMetadata(characterId, metadata);
+    // Update character stage
+    metadata.stage = "finalized";
+    metadata.gameReady = true;
+    metadata.finalFrameCount = frameCount;
+    persistence.saveMetadata(characterId, metadata);
 
-        console.log(`✓ Character ${characterId} finalized with ${frameCount} frames`);
+    console.log(
+      `✓ Character ${characterId} finalized with ${frameCount} frames`,
+    );
 
-        return res.json({
-            success: true,
-            characterId,
-            metadata: gameMetadata
-        });
-
-    } catch (error) {
-        console.error('Character finalization error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({
+      success: true,
+      characterId,
+      metadata: gameMetadata,
+    });
+  } catch (error) {
+    console.error("Character finalization error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Get list of processed frames for a direction
  */
-app.post('/api/get-frame-list', async (req, res) => {
-    const { characterId, direction } = req.body;
+app.post("/api/get-frame-list", async (req, res) => {
+  const { characterId, direction } = req.body;
 
-    if (!characterId || !direction) {
-        return res.status(400).json({ error: 'characterId and direction required' });
+  if (!characterId || !direction) {
+    return res
+      .status(400)
+      .json({ error: "characterId and direction required" });
+  }
+
+  try {
+    const framesDir = path.join(
+      process.cwd(),
+      "public/assets/characters",
+      characterId,
+      "frames",
+      direction,
+    );
+
+    if (!fs.existsSync(framesDir)) {
+      return res.json({ frames: [] });
     }
 
-    try {
-        const framesDir = path.join(
-            process.cwd(),
-            'public/assets/characters',
-            characterId,
-            'frames',
-            direction
-        );
+    const frameFiles = fs
+      .readdirSync(framesDir)
+      .filter((f) => f.includes("transparent"))
+      .sort()
+      .map((f) => `/character-assets/${characterId}/frames/${direction}/${f}`);
 
-        if (!fs.existsSync(framesDir)) {
-            return res.json({ frames: [] });
-        }
-
-        const frameFiles = fs.readdirSync(framesDir)
-            .filter(f => f.includes('transparent'))
-            .sort()
-            .map(f => `/character-assets/${characterId}/frames/${direction}/${f}`);
-
-        return res.json({ frames: frameFiles });
-    } catch (error) {
-        console.error('Get frame list error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({ frames: frameFiles });
+  } catch (error) {
+    console.error("Get frame list error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Regenerate walkability mask with custom prompt
  */
-app.post('/api/regenerate-mask', async (req, res) => {
-    const { imageBase64, prompt } = req.body;
+app.post("/api/regenerate-mask", async (req, res) => {
+  const { imageBase64, prompt } = req.body;
 
-    if (!imageBase64 || !prompt) {
-        return res.status(400).json({ error: 'Image (base64) and prompt required' });
-    }
+  if (!imageBase64 || !prompt) {
+    return res
+      .status(400)
+      .json({ error: "Image (base64) and prompt required" });
+  }
 
-    const apiKey = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
-    if (!apiKey) {
-        return res.status(500).json({ error: 'Replicate API key not configured' });
-    }
+  const apiKey =
+    process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+  if (!apiKey) {
+    return res.status(500).json({ error: "Replicate API key not configured" });
+  }
 
-    try {
-        console.log('🎯 Regenerating mask...');
-        console.log('   Prompt:', prompt);
-        console.log(`   Image size: ${Math.round(imageBase64.length / 1024)}kb`);
+  try {
+    console.log("🎯 Regenerating mask...");
+    console.log("   Prompt:", prompt);
+    console.log(`   Image size: ${Math.round(imageBase64.length / 1024)}kb`);
 
-        const Replicate = (await import('replicate')).default;
-        const replicate = new Replicate({ auth: apiKey });
+    const Replicate = (await import("replicate")).default;
+    const replicate = new Replicate({ auth: apiKey });
 
-        const maskOutput = await replicate.run(
-            "tmappdev/lang-segment-anything:891411c38a6ed2d44c004b7b9e44217df7a5b07848f29ddefd2e28bc7cbf93bc",
-            {
-                input: {
-                    image: imageBase64,
-                    text_prompt: prompt
-                }
-            }
-        );
+    const maskOutput = await replicate.run(
+      "tmappdev/lang-segment-anything:891411c38a6ed2d44c004b7b9e44217df7a5b07848f29ddefd2e28bc7cbf93bc",
+      {
+        input: {
+          image: imageBase64,
+          text_prompt: prompt,
+        },
+      },
+    );
 
-        console.log('✓ Mask generated');
+    console.log("✓ Mask generated");
 
-        // Download and save mask
-        const scenesDir = path.join(__dirname, '../public/assets/scenes');
-        const timestamp = Date.now();
-        const maskFilename = `mask_${timestamp}.png`;
-        const maskFilepath = path.join(scenesDir, maskFilename);
+    // Download and save mask
+    const scenesDir = path.join(__dirname, "../public/assets/scenes");
+    const timestamp = Date.now();
+    const maskFilename = `mask_${timestamp}.png`;
+    const maskFilepath = path.join(scenesDir, maskFilename);
 
-        const maskResponse = await fetch(maskOutput);
-        const maskBuffer = await maskResponse.arrayBuffer();
-        fs.writeFileSync(maskFilepath, Buffer.from(maskBuffer));
+    const maskResponse = await fetch(maskOutput);
+    const maskBuffer = await maskResponse.arrayBuffer();
+    fs.writeFileSync(maskFilepath, Buffer.from(maskBuffer));
 
-        const maskUrl = `/assets/scenes/${maskFilename}`;
-        console.log('✓ Mask saved:', maskUrl);
+    const maskUrl = `/assets/scenes/${maskFilename}`;
+    console.log("✓ Mask saved:", maskUrl);
 
-        return res.json({ maskUrl });
-
-    } catch (error) {
-        console.error('Mask regeneration error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({ maskUrl });
+  } catch (error) {
+    console.error("Mask regeneration error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Inpaint scene region using Flux Fill Dev
  */
-app.post('/api/inpaint-scene', async (req, res) => {
-    const { imageBase64, maskBase64, prompt, guidance, numInferenceSteps } = req.body;
+app.post("/api/inpaint-scene", async (req, res) => {
+  const { imageBase64, maskBase64, prompt, guidance, numInferenceSteps } =
+    req.body;
 
-    if (!imageBase64 || !maskBase64 || !prompt) {
-        return res.status(400).json({ error: 'Image, mask, and prompt required' });
+  if (!imageBase64 || !maskBase64 || !prompt) {
+    return res.status(400).json({ error: "Image, mask, and prompt required" });
+  }
+
+  const apiKey =
+    process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+  if (!apiKey) {
+    return res.status(500).json({ error: "Replicate API key not configured" });
+  }
+
+  try {
+    console.log("🎨 Inpainting scene region...");
+    console.log("   Prompt:", prompt);
+    console.log(`   Image size: ${Math.round(imageBase64.length / 1024)}kb`);
+    console.log(`   Mask size: ${Math.round(maskBase64.length / 1024)}kb`);
+
+    const Replicate = (await import("replicate")).default;
+    const replicate = new Replicate({ auth: apiKey });
+
+    const output = await replicate.run("black-forest-labs/flux-fill-dev", {
+      input: {
+        image: imageBase64,
+        mask: maskBase64,
+        prompt: prompt,
+        num_outputs: 1,
+        num_inference_steps: numInferenceSteps || 28,
+        guidance: guidance || 30,
+        output_format: "png",
+        output_quality: 100,
+      },
+    });
+
+    // Output is an array of URLs
+    const inpaintedUrl = Array.isArray(output) ? output[0] : output;
+
+    console.log("✓ Inpainting complete");
+    console.log("   Result URL:", inpaintedUrl);
+
+    // Download and save locally (Replicate URLs expire!)
+    const scenesDir = path.join(__dirname, "../public/assets/scenes");
+    if (!fs.existsSync(scenesDir)) {
+      fs.mkdirSync(scenesDir, { recursive: true });
     }
 
-    const apiKey = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
-    if (!apiKey) {
-        return res.status(500).json({ error: 'Replicate API key not configured' });
-    }
+    const timestamp = Date.now();
+    const filename = `inpainted_${timestamp}.png`;
+    const filepath = path.join(scenesDir, filename);
 
-    try {
-        console.log('🎨 Inpainting scene region...');
-        console.log('   Prompt:', prompt);
-        console.log(`   Image size: ${Math.round(imageBase64.length / 1024)}kb`);
-        console.log(`   Mask size: ${Math.round(maskBase64.length / 1024)}kb`);
+    const imageResponse = await fetch(inpaintedUrl);
+    const imageBuffer = await imageResponse.arrayBuffer();
+    fs.writeFileSync(filepath, Buffer.from(imageBuffer));
 
-        const Replicate = (await import('replicate')).default;
-        const replicate = new Replicate({ auth: apiKey });
+    const localUrl = `/assets/scenes/${filename}`;
+    console.log("✓ Inpainted image saved:", localUrl);
 
-        const output = await replicate.run(
-            "black-forest-labs/flux-fill-dev",
-            {
-                input: {
-                    image: imageBase64,
-                    mask: maskBase64,
-                    prompt: prompt,
-                    num_outputs: 1,
-                    num_inference_steps: numInferenceSteps || 28,
-                    guidance: guidance || 30,
-                    output_format: "png",
-                    output_quality: 100
-                }
-            }
-        );
-
-        // Output is an array of URLs
-        const inpaintedUrl = Array.isArray(output) ? output[0] : output;
-
-        console.log('✓ Inpainting complete');
-        console.log('   Result URL:', inpaintedUrl);
-
-        // Download and save locally (Replicate URLs expire!)
-        const scenesDir = path.join(__dirname, '../public/assets/scenes');
-        if (!fs.existsSync(scenesDir)) {
-            fs.mkdirSync(scenesDir, { recursive: true });
-        }
-
-        const timestamp = Date.now();
-        const filename = `inpainted_${timestamp}.png`;
-        const filepath = path.join(scenesDir, filename);
-
-        const imageResponse = await fetch(inpaintedUrl);
-        const imageBuffer = await imageResponse.arrayBuffer();
-        fs.writeFileSync(filepath, Buffer.from(imageBuffer));
-
-        const localUrl = `/assets/scenes/${filename}`;
-        console.log('✓ Inpainted image saved:', localUrl);
-
-        return res.json({
-            url: localUrl,
-            replicateUrl: inpaintedUrl
-        });
-
-    } catch (error) {
-        console.error('Inpainting error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({
+      url: localUrl,
+      replicateUrl: inpaintedUrl,
+    });
+  } catch (error) {
+    console.error("Inpainting error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Flip pose horizontally
  */
-app.post('/api/flip-pose', async (req, res) => {
-    const { characterId, direction } = req.body;
+app.post("/api/flip-pose", async (req, res) => {
+  const { characterId, direction } = req.body;
 
-    if (!characterId || !direction) {
-        return res.status(400).json({ error: 'characterId and direction required' });
+  if (!characterId || !direction) {
+    return res
+      .status(400)
+      .json({ error: "characterId and direction required" });
+  }
+
+  try {
+    const sharp = (await import("sharp")).default;
+    const posePath = path.join(
+      process.cwd(),
+      "public/assets/characters",
+      characterId,
+      "poses",
+      `${direction}.png`,
+    );
+
+    if (!fs.existsSync(posePath)) {
+      return res.status(404).json({ error: "Pose not found" });
     }
 
-    try {
-        const sharp = (await import('sharp')).default;
-        const posePath = path.join(
-            process.cwd(),
-            'public/assets/characters',
-            characterId,
-            'poses',
-            `${direction}.png`
-        );
+    console.log(`↔️ Flipping ${direction} pose...`);
 
-        if (!fs.existsSync(posePath)) {
-            return res.status(404).json({ error: 'Pose not found' });
-        }
+    // Read, flip horizontally, and save back
+    await sharp(posePath)
+      .flop() // Horizontal flip
+      .toFile(posePath + ".tmp");
 
-        console.log(`↔️ Flipping ${direction} pose...`);
+    // Replace original with flipped version
+    fs.renameSync(posePath + ".tmp", posePath);
 
-        // Read, flip horizontally, and save back
-        await sharp(posePath)
-            .flop() // Horizontal flip
-            .toFile(posePath + '.tmp');
+    console.log(`✓ ${direction} pose flipped and saved`);
 
-        // Replace original with flipped version
-        fs.renameSync(posePath + '.tmp', posePath);
-
-        console.log(`✓ ${direction} pose flipped and saved`);
-
-        return res.json({
-            success: true,
-            poseUrl: `/character-assets/${characterId}/poses/${direction}.png`
-        });
-
-    } catch (error) {
-        console.error('Flip pose error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({
+      success: true,
+      poseUrl: `/character-assets/${characterId}/poses/${direction}.png`,
+    });
+  } catch (error) {
+    console.error("Flip pose error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Save regenerated pose to disk
  */
-app.post('/api/save-regenerated-pose', async (req, res) => {
-    const { characterId, direction, poseUrl } = req.body;
+app.post("/api/save-regenerated-pose", async (req, res) => {
+  const { characterId, direction, poseUrl } = req.body;
 
-    if (!characterId || !direction || !poseUrl) {
-        return res.status(400).json({ error: 'Missing required parameters' });
+  if (!characterId || !direction || !poseUrl) {
+    return res.status(400).json({ error: "Missing required parameters" });
+  }
+
+  try {
+    const { CharacterPersistence } = await import(
+      "../scripts/CharacterPersistence.js"
+    );
+    const persistence = new CharacterPersistence();
+
+    const posesDir = path.join(
+      process.cwd(),
+      "public/assets/characters",
+      characterId,
+      "poses",
+    );
+    const filename = `${direction}.png`;
+    const filepath = path.join(posesDir, filename);
+
+    // Convert base64 data URL to file
+    if (poseUrl.startsWith("data:image")) {
+      const base64Data = poseUrl.split(",")[1];
+      const buffer = Buffer.from(base64Data, "base64");
+      fs.writeFileSync(filepath, buffer);
+    } else {
+      // Download from URL
+      const response = await fetch(poseUrl);
+      const arrayBuffer = await response.arrayBuffer();
+      fs.writeFileSync(filepath, Buffer.from(arrayBuffer));
     }
 
-    try {
-        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
-        const persistence = new CharacterPersistence();
+    console.log(`✓ Saved regenerated ${direction} pose: ${filepath}`);
 
-        const posesDir = path.join(process.cwd(), 'public/assets/characters', characterId, 'poses');
-        const filename = `${direction}.png`;
-        const filepath = path.join(posesDir, filename);
+    // Update metadata
+    const metadata = persistence.loadMetadata(characterId);
+    metadata.assets.poses[direction] = {
+      localPath: `poses/${filename}`,
+      url: poseUrl,
+    };
+    persistence.saveMetadata(characterId, metadata);
 
-        // Convert base64 data URL to file
-        if (poseUrl.startsWith('data:image')) {
-            const base64Data = poseUrl.split(',')[1];
-            const buffer = Buffer.from(base64Data, 'base64');
-            fs.writeFileSync(filepath, buffer);
-        } else {
-            // Download from URL
-            const response = await fetch(poseUrl);
-            const arrayBuffer = await response.arrayBuffer();
-            fs.writeFileSync(filepath, Buffer.from(arrayBuffer));
-        }
-
-        console.log(`✓ Saved regenerated ${direction} pose: ${filepath}`);
-
-        // Update metadata
-        const metadata = persistence.loadMetadata(characterId);
-        metadata.assets.poses[direction] = {
-            localPath: `poses/${filename}`,
-            url: poseUrl
-        };
-        persistence.saveMetadata(characterId, metadata);
-
-        return res.json({ success: true, savedPath: filepath });
-    } catch (error) {
-        console.error('Save regenerated pose error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({ success: true, savedPath: filepath });
+  } catch (error) {
+    console.error("Save regenerated pose error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Generate character portrait for dialogue boxes
  */
-app.post('/api/generate-portrait', async (req, res) => {
-    const { characterId, prompt, customPortraitPrompt } = req.body;
+app.post("/api/generate-portrait", async (req, res) => {
+  const { characterId, prompt, customPortraitPrompt } = req.body;
 
-    if (!prompt) {
-        return res.status(400).json({ error: 'Prompt required' });
+  if (!prompt) {
+    return res.status(400).json({ error: "Prompt required" });
+  }
+
+  try {
+    const { CharacterCreator } = await import("../scripts/CharacterCreator.js");
+    const creator = new CharacterCreator();
+
+    // Transform portrait prompt using OpenRouter
+    let portraitPrompt = customPortraitPrompt;
+
+    if (!portraitPrompt) {
+      const apiKey = process.env.OPENROUTER_API_KEY;
+      if (!apiKey) {
+        throw new Error("OpenRouter API key not configured");
+      }
+
+      // Load portrait transformation instructions
+      const promptsPath = path.join(__dirname, "../config/prompts.json");
+      const prompts = JSON.parse(fs.readFileSync(promptsPath, "utf8"));
+      const transformInstructions = prompts.character.portrait;
+
+      const fullPrompt = transformInstructions.replace("{USER_INPUT}", prompt);
+
+      const transformResponse = await fetch(
+        "https://openrouter.ai/api/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "nvidia/nemotron-nano-9b-v2",
+            messages: [{ role: "user", content: fullPrompt }],
+            reasoning: { effort: "low" },
+          }),
+        },
+      );
+
+      const transformData = await transformResponse.json();
+
+      if (!transformData.choices || !transformData.choices[0]) {
+        console.error("OpenRouter API error:", transformData);
+        throw new Error("Failed to transform portrait prompt");
+      }
+
+      portraitPrompt = transformData.choices[0].message.content;
     }
 
-    try {
-        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
-        const creator = new CharacterCreator();
+    console.log(`Portrait prompt: ${portraitPrompt}`);
 
-        // Transform portrait prompt using OpenRouter
-        let portraitPrompt = customPortraitPrompt;
+    // Get base sprite for img2img generation
+    const { CharacterPersistence } = await import(
+      "../scripts/CharacterPersistence.js"
+    );
+    const persistence = new CharacterPersistence();
+    const metadata = persistence.loadMetadata(characterId);
 
-        if (!portraitPrompt) {
-            const apiKey = process.env.OPENROUTER_API_KEY;
-            if (!apiKey) {
-                throw new Error('OpenRouter API key not configured');
-            }
-
-            // Load portrait transformation instructions
-            const promptsPath = path.join(__dirname, '../config/prompts.json');
-            const prompts = JSON.parse(fs.readFileSync(promptsPath, 'utf8'));
-            const transformInstructions = prompts.character.portrait;
-
-            const fullPrompt = transformInstructions.replace('{USER_INPUT}', prompt);
-
-            const transformResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${apiKey}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    model: 'nvidia/nemotron-nano-9b-v2',
-                    messages: [{ role: 'user', content: fullPrompt }],
-                    reasoning: { effort: "none" }
-                })
-            });
-
-            const transformData = await transformResponse.json();
-
-            if (!transformData.choices || !transformData.choices[0]) {
-                console.error('OpenRouter API error:', transformData);
-                throw new Error('Failed to transform portrait prompt');
-            }
-
-            portraitPrompt = transformData.choices[0].message.content;
-        }
-
-        console.log(`Portrait prompt: ${portraitPrompt}`);
-
-        // Get base sprite for img2img generation
-        const { CharacterPersistence } = await import('../scripts/CharacterPersistence.js');
-        const persistence = new CharacterPersistence();
-        const metadata = persistence.loadMetadata(characterId);
-
-        let baseSpriteUrl = null;
-        if (metadata?.assets?.baseSprite) {
-            const spritePath = path.join(process.cwd(), 'public/assets/characters', characterId, metadata.assets.baseSprite.localPath);
-            if (fs.existsSync(spritePath)) {
-                const buffer = fs.readFileSync(spritePath);
-                baseSpriteUrl = `data:image/png;base64,${buffer.toString('base64')}`;
-            }
-        } else if (metadata?.assets?.selectedVariant !== null) {
-            const variantPath = path.join(process.cwd(), 'public/assets/characters', characterId, 'variants', `variant_${metadata.assets.selectedVariant + 1}.png`);
-            if (fs.existsSync(variantPath)) {
-                const buffer = fs.readFileSync(variantPath);
-                baseSpriteUrl = `data:image/png;base64,${buffer.toString('base64')}`;
-            }
-        }
-
-        const portraitUrl = await creator.generatePortraitImage(characterId, portraitPrompt, baseSpriteUrl);
-
-        return res.json({ portraitUrl });
-    } catch (error) {
-        console.error('Portrait generation error:', error);
-        return res.status(500).json({ error: error.message });
+    let baseSpriteUrl = null;
+    if (metadata?.assets?.baseSprite) {
+      const spritePath = path.join(
+        process.cwd(),
+        "public/assets/characters",
+        characterId,
+        metadata.assets.baseSprite.localPath,
+      );
+      if (fs.existsSync(spritePath)) {
+        const buffer = fs.readFileSync(spritePath);
+        baseSpriteUrl = `data:image/png;base64,${buffer.toString("base64")}`;
+      }
+    } else if (metadata?.assets?.selectedVariant !== null) {
+      const variantPath = path.join(
+        process.cwd(),
+        "public/assets/characters",
+        characterId,
+        "variants",
+        `variant_${metadata.assets.selectedVariant + 1}.png`,
+      );
+      if (fs.existsSync(variantPath)) {
+        const buffer = fs.readFileSync(variantPath);
+        baseSpriteUrl = `data:image/png;base64,${buffer.toString("base64")}`;
+      }
     }
+
+    const portraitUrl = await creator.generatePortraitImage(
+      characterId,
+      portraitPrompt,
+      baseSpriteUrl,
+    );
+
+    return res.json({ portraitUrl });
+  } catch (error) {
+    console.error("Portrait generation error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Regenerate base sprite
  */
-app.post('/api/regenerate-base-sprite', async (req, res) => {
-    const { characterId, prompt } = req.body;
+app.post("/api/regenerate-base-sprite", async (req, res) => {
+  const { characterId, prompt } = req.body;
 
-    if (!prompt) {
-        return res.status(400).json({ error: 'Prompt required' });
-    }
+  if (!prompt) {
+    return res.status(400).json({ error: "Prompt required" });
+  }
 
-    try {
-        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
-        const creator = new CharacterCreator();
+  try {
+    const { CharacterCreator } = await import("../scripts/CharacterCreator.js");
+    const creator = new CharacterCreator();
 
-        const spriteUrl = await creator.regenerateBaseSprite(characterId, prompt);
+    const spriteUrl = await creator.regenerateBaseSprite(characterId, prompt);
 
-        return res.json({ spriteUrl });
-    } catch (error) {
-        console.error('Base sprite regeneration error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({ spriteUrl });
+  } catch (error) {
+    console.error("Base sprite regeneration error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Regenerate single pose with custom prompt
  */
-app.post('/api/character-pose-single', async (req, res) => {
-    const { characterId, direction, baseImage, customPrompt } = req.body;
+app.post("/api/character-pose-single", async (req, res) => {
+  const { characterId, direction, baseImage, customPrompt } = req.body;
 
-    if (!direction || !baseImage || !customPrompt) {
-        return res.status(400).json({ error: 'Missing parameters' });
+  if (!direction || !baseImage || !customPrompt) {
+    return res.status(400).json({ error: "Missing parameters" });
+  }
+
+  const apiToken =
+    process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+
+  try {
+    // Convert localhost URL to base64 if needed
+    let imageForApi = baseImage;
+    if (
+      baseImage &&
+      (baseImage.includes("localhost") ||
+        baseImage.startsWith("/character-assets"))
+    ) {
+      let filePath;
+      if (baseImage.includes("localhost")) {
+        const urlPath = baseImage.split("/character-assets/")[1];
+        filePath = path.join(
+          process.cwd(),
+          "public/assets/characters",
+          urlPath,
+        );
+      } else {
+        const urlPath = baseImage.replace("/character-assets/", "");
+        filePath = path.join(
+          process.cwd(),
+          "public/assets/characters",
+          urlPath,
+        );
+      }
+
+      const imageBuffer = fs.readFileSync(filePath);
+      const base64 = imageBuffer.toString("base64");
+      imageForApi = `data:image/png;base64,${base64}`;
+      console.log(
+        `✓ Converted pose image to base64 (${Math.round(base64.length / 1024)}kb)`,
+      );
     }
 
-    const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+    const response = await fetch(
+      "https://api.replicate.com/v1/models/black-forest-labs/flux-kontext-dev/predictions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          "Content-Type": "application/json",
+          Prefer: "wait",
+        },
+        body: JSON.stringify({
+          input: {
+            input_image: imageForApi,
+            prompt: `${customPrompt}. Maintain pixel art style, keep white background.`,
+            aspect_ratio: "1:1",
+            output_format: "png",
+            guidance: 2.5,
+            num_inference_steps: 30,
+            go_fast: true,
+          },
+        }),
+      },
+    );
 
-    try {
-        // Convert localhost URL to base64 if needed
-        let imageForApi = baseImage;
-        if (baseImage && (baseImage.includes('localhost') || baseImage.startsWith('/character-assets'))) {
-            let filePath;
-            if (baseImage.includes('localhost')) {
-                const urlPath = baseImage.split('/character-assets/')[1];
-                filePath = path.join(process.cwd(), 'public/assets/characters', urlPath);
-            } else {
-                const urlPath = baseImage.replace('/character-assets/', '');
-                filePath = path.join(process.cwd(), 'public/assets/characters', urlPath);
-            }
-
-            const imageBuffer = fs.readFileSync(filePath);
-            const base64 = imageBuffer.toString('base64');
-            imageForApi = `data:image/png;base64,${base64}`;
-            console.log(`✓ Converted pose image to base64 (${Math.round(base64.length/1024)}kb)`);
-        }
-
-        const response = await fetch('https://api.replicate.com/v1/models/black-forest-labs/flux-kontext-dev/predictions', {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${apiToken}`,
-                'Content-Type': 'application/json',
-                'Prefer': 'wait'
-            },
-            body: JSON.stringify({
-                input: {
-                    input_image: imageForApi,
-                    prompt: `${customPrompt}. Maintain pixel art style, keep white background.`,
-                    aspect_ratio: "1:1",
-                    output_format: "png",
-                    guidance: 2.5,
-                    num_inference_steps: 30,
-                    go_fast: true
-                }
-            })
-        });
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(`Pose generation failed: ${response.status}`);
-        }
-
-        const prediction = await response.json();
-        const poseUrl = prediction.output;
-
-        return res.json({ direction, poseUrl });
-    } catch (error) {
-        console.error('Single pose generation error:', error);
-        return res.status(500).json({ error: error.message });
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Pose generation failed: ${response.status}`);
     }
+
+    const prediction = await response.json();
+    const poseUrl = prediction.output;
+
+    return res.json({ direction, poseUrl });
+  } catch (error) {
+    console.error("Single pose generation error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Remove background from single image
  */
-app.post('/api/remove-background', async (req, res) => {
-    const { imageUrl, characterId, direction } = req.body;
+app.post("/api/remove-background", async (req, res) => {
+  const { imageUrl, characterId, direction } = req.body;
 
-    if (!imageUrl) {
-        return res.status(400).json({ error: 'Image URL required' });
-    }
+  if (!imageUrl) {
+    return res.status(400).json({ error: "Image URL required" });
+  }
 
-    try {
-        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
-        const creator = new CharacterCreator();
+  try {
+    const { CharacterCreator } = await import("../scripts/CharacterCreator.js");
+    const creator = new CharacterCreator();
 
-        const result = await creator.removeWhiteBackground({ [direction]: imageUrl });
+    const result = await creator.removeWhiteBackground({
+      [direction]: imageUrl,
+    });
 
-        return res.json({ transparentUrl: result[direction] });
-    } catch (error) {
-        console.error('Background removal error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json({ transparentUrl: result[direction] });
+  } catch (error) {
+    console.error("Background removal error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 /**
  * Character pose generation endpoint (Stage 4)
  */
-app.post('/api/character-poses', async (req, res) => {
-    const { variantUrl, variantIndex, spritePrompt, characterId } = req.body;
+app.post("/api/character-poses", async (req, res) => {
+  const { variantUrl, variantIndex, spritePrompt, characterId } = req.body;
 
-    if (!variantUrl) {
-        return res.status(400).json({ error: 'Variant URL required' });
-    }
+  if (!variantUrl) {
+    return res.status(400).json({ error: "Variant URL required" });
+  }
 
-    if (!spritePrompt) {
-        return res.status(400).json({ error: 'Sprite prompt required' });
-    }
+  if (!spritePrompt) {
+    return res.status(400).json({ error: "Sprite prompt required" });
+  }
 
-    try {
-        const { CharacterCreator } = await import('../scripts/CharacterCreator.js');
-        const creator = new CharacterCreator();
+  try {
+    const { CharacterCreator } = await import("../scripts/CharacterCreator.js");
+    const creator = new CharacterCreator();
 
-        const result = await creator.continueWithVariant(variantUrl, variantIndex, spritePrompt, characterId);
+    const result = await creator.continueWithVariant(
+      variantUrl,
+      variantIndex,
+      spritePrompt,
+      characterId,
+    );
 
-        return res.json(result);
-    } catch (error) {
-        console.error('Character pose generation error:', error);
-        return res.status(500).json({ error: error.message });
-    }
+    return res.json(result);
+  } catch (error) {
+    console.error("Character pose generation error:", error);
+    return res.status(500).json({ error: error.message });
+  }
 });
 
 // Start server with dynamic port selection
 async function startServer() {
-    // Find available port (prefer 3001, but use next available if taken)
-    const PORT = await getPort({ port: [PREFERRED_PORT, 3002, 3003, 3004, 3005] });
+  // Find available port (prefer 3001, but use next available if taken)
+  const PORT = await getPort({
+    port: [PREFERRED_PORT, 3002, 3003, 3004, 3005],
+  });
 
-    app.listen(PORT, () => {
-        console.log('═══════════════════════════════════════');
-        console.log(`🚀 Hacker Academy API`);
-        console.log('═══════════════════════════════════════');
-        console.log(`   Port: ${PORT}`);
-        console.log(`   Health: http://localhost:${PORT}/health`);
-        console.log(`   Chat: http://localhost:${PORT}/api/chat`);
-        console.log('');
-        console.log(`   ⚠️  Update frontend if not using 3001:`);
-        console.log(`   export VITE_API_URL=http://localhost:${PORT}/api/chat`);
-        console.log('═══════════════════════════════════════');
-    });
+  app.listen(PORT, () => {
+    console.log("═══════════════════════════════════════");
+    console.log(`🚀 Hacker Academy API`);
+    console.log("═══════════════════════════════════════");
+    console.log(`   Port: ${PORT}`);
+    console.log(`   Health: http://localhost:${PORT}/health`);
+    console.log(`   Chat: http://localhost:${PORT}/api/chat`);
+    console.log("");
+    console.log(`   ⚠️  Update frontend if not using 3001:`);
+    console.log(`   export VITE_API_URL=http://localhost:${PORT}/api/chat`);
+    console.log("═══════════════════════════════════════");
+  });
 }
 
 startServer().catch(console.error);
