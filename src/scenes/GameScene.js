@@ -582,20 +582,45 @@ export default class GameScene extends Phaser.Scene {
     }
 
     openTerminal(terminalData) {
-        console.log('Opening terminal:', terminalData.name);
+        console.log('Opening terminal auth:', terminalData.name);
 
-        // Create terminal overlay if it doesn't exist
-        if (!this.terminalOverlay) {
-            this.terminalOverlay = new TerminalOverlay(this);
-        }
+        // Import and show auth screen first
+        import('../ui/TerminalAuth.js').then(module => {
+            const TerminalAuth = module.default;
 
-        // Open the terminal
-        this.terminalOverlay.open(terminalData);
+            if (!this.terminalAuth) {
+                this.terminalAuth = new TerminalAuth(this);
+            }
 
-        // Hide interaction prompt
-        if (this.interactionPrompt) {
-            this.interactionPrompt.setVisible(false);
-        }
+            // Show auth screen
+            this.terminalAuth.show(
+                terminalData,
+                // On success - open terminal
+                () => {
+                    console.log('Auth successful, opening terminal');
+
+                    // Create terminal overlay if it doesn't exist
+                    if (!this.terminalOverlay) {
+                        import('../ui/TerminalOverlay.js').then(termModule => {
+                            const TerminalOverlay = termModule.default;
+                            this.terminalOverlay = new TerminalOverlay(this);
+                            this.terminalOverlay.open(terminalData);
+                        });
+                    } else {
+                        this.terminalOverlay.open(terminalData);
+                    }
+                },
+                // On cancel - just close
+                () => {
+                    console.log('Auth cancelled');
+                }
+            );
+
+            // Hide interaction prompt
+            if (this.interactionPrompt) {
+                this.interactionPrompt.setVisible(false);
+            }
+        });
     }
 
     closeTerminal() {
