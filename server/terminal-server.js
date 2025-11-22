@@ -128,6 +128,8 @@ export class TerminalServer {
       console.log('   Using Docker container');
       const containerName = `terminal-${sessionId}`;
 
+      // Use 'script' to create a pseudo-TTY for proper bash behavior
+      // This enables readline features like autocomplete, arrow keys, etc.
       const shell = spawn('docker', [
         'run',
         '--rm',                          // Remove container when it exits
@@ -139,7 +141,7 @@ export class TerminalServer {
         '-e', 'TERM=xterm-256color',     // Set terminal type
         '-e', 'PS1=\\[\\033[32m\\]hacker@academy\\[\\033[0m\\]:\\[\\033[34m\\]\\w\\[\\033[0m\\]\\$ ',  // Custom prompt
         'hacker-academy-terminal',       // Our custom image
-        '/bin/bash'                      // Just bash, no flags
+        'script', '-qec', '/bin/bash', '/dev/null'  // Use script to create PTY
       ]);
 
       // Log any errors from the spawn process

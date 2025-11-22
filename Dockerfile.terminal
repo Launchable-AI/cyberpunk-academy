@@ -14,7 +14,8 @@ RUN apk add --no-cache \
     git \
     python3 \
     nodejs \
-    npm
+    npm \
+    util-linux
 
 # Create hacker user (non-root for security)
 RUN adduser -D -s /bin/bash hacker && \

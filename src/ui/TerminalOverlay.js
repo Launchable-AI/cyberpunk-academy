@@ -142,19 +142,25 @@ export default class TerminalOverlay {
    * Capture all keyboard events to prevent them from reaching Phaser
    */
   setupKeyboardCapture() {
-    this.keyboardHandler = (e) => {
-      // Stop all keyboard events from propagating to Phaser
-      e.stopPropagation();
+    // Use bubble phase (not capture) so xterm receives events first
+    this.keydownHandler = (e) => {
+      // Prevent tab from switching focus away from terminal
+      if (e.key === 'Tab') {
+        e.preventDefault();
+      }
 
       // Allow Escape to close terminal
       if (e.key === 'Escape') {
         e.preventDefault();
         this.close();
       }
+
+      // Stop event from reaching Phaser after xterm has processed it
+      e.stopPropagation();
     };
 
-    // Capture at the document level during capture phase
-    document.addEventListener('keydown', this.keyboardHandler, true);
+    // Listen on bubble phase (false) so xterm gets events first
+    document.addEventListener('keydown', this.keydownHandler, false);
   }
 
   /**
@@ -292,18 +298,8 @@ export default class TerminalOverlay {
             console.log('Sending to WebSocket');
             this.ws.send(data);
 
-            // Local echo - needed because bash without TTY doesn't echo
-            // Don't echo control characters like Enter (13) or backspace (127)
-            const charCode = data.charCodeAt(0);
-            if (charCode >= 32 && charCode !== 127) {
-              this.terminal.write(data);
-            } else if (charCode === 13) {
-              // Enter key - just send newline, shell will respond
-              this.terminal.write('\r\n');
-            } else if (charCode === 127) {
-              // Backspace - erase character
-              this.terminal.write('\b \b');
-            }
+            // No local echo needed - the PTY (via script command) handles echo
+            // The shell will send back all echoed characters
           } else {
             console.log('WebSocket not ready:', this.ws ? this.ws.readyState : 'null');
           }
@@ -439,9 +435,9 @@ export default class TerminalOverlay {
     console.log('Closing terminal...');
 
     // Remove keyboard capture
-    if (this.keyboardHandler) {
-      document.removeEventListener('keydown', this.keyboardHandler, true);
-      this.keyboardHandler = null;
+    if (this.keydownHandler) {
+      document.removeEventListener('keydown', this.keydownHandler, false);
+      this.keydownHandler = null;
     }
 
     // Close WebSocket
