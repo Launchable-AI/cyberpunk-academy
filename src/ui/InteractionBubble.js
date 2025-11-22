@@ -58,8 +58,9 @@ export default class InteractionBubble {
      * @param {Object} target - Phaser sprite/object
      * @param {String} actionLabel - e.g., "Talk", "Use", "Examine"
      * @param {String} icon - Emoji icon (default: 💬)
+     * @param {String} keyLabel - Key to press (default: 'SPACE')
      */
-    show(target, actionLabel = 'Talk', icon = '💬') {
+    show(target, actionLabel = 'Talk', icon = '💬', keyLabel = 'SPACE') {
         this.currentTarget = target;
         this.isVisible = true;
 
@@ -70,15 +71,18 @@ export default class InteractionBubble {
         // Draw bubble
         this.drawBubble(x, y, actionLabel);
 
-        // Position icon
+        // Position icon on left
         this.icon.setText(icon);
-        this.icon.setPosition(x - 30, y);
+        this.icon.setPosition(x - 45, y);
 
-        // Position key text
-        this.keyText.setPosition(x + 10, y - 5);
+        // Update and position label text (top row, larger)
+        this.labelText.setText(actionLabel);
+        this.labelText.setPosition(x + 15, y - 6);
 
-        // Position label
-        this.labelText.setPosition(x + 10, y + 8);
+        // Update and position key text (bottom row, smaller)
+        this.keyText.setText(keyLabel);
+        this.keyText.setFontSize(10);
+        this.keyText.setPosition(x + 15, y + 8);
 
         // Show elements
         this.elements.forEach(el => el.setVisible(true));
@@ -115,8 +119,8 @@ export default class InteractionBubble {
     drawBubble(x, y, actionLabel) {
         this.bubble.clear();
 
-        // Bigger bubble with more padding
-        const width = 95;
+        // Wider bubble for better text display
+        const width = 140;
         const height = 42;
         const bubbleX = x - width / 2;
         const bubbleY = y - height / 2;

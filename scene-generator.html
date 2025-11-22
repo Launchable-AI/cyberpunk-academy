@@ -662,6 +662,19 @@
         <div id="scene-info">No scene generated</div>
       </div>
 
+      <div style="margin-top: 15px; margin-bottom: 25px; padding-bottom: 20px; border-bottom: 2px solid #333;">
+        <h3 style="color: #00ff00;">Test Scene</h3>
+        <button onclick="testInGame()" class="btn-success btn-large">
+          🎮 Test in Game
+        </button>
+      </div>
+
+      <div style="margin-bottom: 25px; padding-bottom: 20px; border-bottom: 1px solid #333;">
+        <h3>Scene Library</h3>
+        <div id="recent-scenes"></div>
+        <button onclick="showLibrary()">📚 Show All Scenes</button>
+      </div>
+
       <h3>Player Character</h3>
       <button onclick="selectPlayerCharacter()" class="secondary">🎮 Set Player Sprite</button>
       <div id="player-char-info" class="info-text">
@@ -687,19 +700,6 @@
       <h3>Scene Exits</h3>
       <button onclick="placeExit()" class="secondary">🚪 Place Exit</button>
       <div id="exit-list" class="info-text"></div>
-
-      <div style="margin-top: 25px; padding-top: 20px; border-top: 2px solid #333;">
-        <h3 style="color: #00ff00;">Test Scene</h3>
-        <button onclick="testInGame()" class="btn-success btn-large">
-          🎮 Test in Game
-        </button>
-      </div>
-
-      <div style="margin-top: 25px; padding-top: 20px; border-top: 1px solid #333;">
-        <h3>Scene Library</h3>
-        <div id="recent-scenes"></div>
-        <button onclick="showLibrary()">📚 Show All Scenes</button>
-      </div>
 
       <div class="stats-container">
         <div class="stats-title">Stats</div>

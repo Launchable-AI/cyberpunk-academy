@@ -260,6 +260,9 @@ export default class TerminalOverlay {
    * Handle keyboard input
    */
   handleKeyDown(e) {
+    // Prevent all keyboard events from propagating to Phaser's game controls
+    e.stopPropagation();
+
     if (e.key === 'Enter') {
       e.preventDefault();
       const command = this.inputElement.value.trim();
