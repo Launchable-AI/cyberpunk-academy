@@ -11,6 +11,8 @@ import getPort from "get-port";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { createServer } from "http";
+import { TerminalServer } from "./terminal-server.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1386,6 +1388,64 @@ app.post("/api/character-poses", async (req, res) => {
   }
 });
 
+/**
+ * Terminal API Endpoints
+ */
+
+// Initialize terminal server (will be set up after HTTP server creation)
+let terminalServer = null;
+
+/**
+ * Create new terminal session
+ */
+app.post('/api/terminal/create', async (req, res) => {
+  try {
+    if (!terminalServer) {
+      return res.status(503).json({ error: 'Terminal server not initialized' });
+    }
+
+    const { sessionId } = terminalServer.createSession();
+    const wsUrl = `ws://localhost:${global.serverPort}/ws/terminal?sessionId=${sessionId}`;
+
+    return res.json({
+      sessionId,
+      wsUrl
+    });
+  } catch (error) {
+    console.error('Terminal creation error:', error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Destroy terminal session
+ */
+app.post('/api/terminal/:sessionId/destroy', async (req, res) => {
+  const { sessionId } = req.params;
+
+  try {
+    if (!terminalServer) {
+      return res.status(503).json({ error: 'Terminal server not initialized' });
+    }
+
+    terminalServer.destroySession(sessionId);
+    return res.json({ success: true });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Get active sessions info
+ */
+app.get('/api/terminal/sessions', (req, res) => {
+  if (!terminalServer) {
+    return res.status(503).json({ error: 'Terminal server not initialized' });
+  }
+
+  return res.json(terminalServer.getActiveSessions());
+});
+
 // Start server with dynamic port selection
 async function startServer() {
   // Find available port (prefer 3001, but use next available if taken)
@@ -1393,13 +1453,23 @@ async function startServer() {
     port: [PREFERRED_PORT, 3002, 3003, 3004, 3005],
   });
 
-  app.listen(PORT, () => {
+  // Store port globally for terminal WebSocket URLs
+  global.serverPort = PORT;
+
+  // Create HTTP server (needed for WebSocket)
+  const httpServer = createServer(app);
+
+  // Initialize terminal WebSocket server
+  terminalServer = new TerminalServer(httpServer);
+
+  httpServer.listen(PORT, () => {
     console.log("═══════════════════════════════════════");
     console.log(`🚀 Hacker Academy API`);
     console.log("═══════════════════════════════════════");
     console.log(`   Port: ${PORT}`);
     console.log(`   Health: http://localhost:${PORT}/health`);
     console.log(`   Chat: http://localhost:${PORT}/api/chat`);
+    console.log(`   Terminal: ws://localhost:${PORT}/ws/terminal`);
     console.log("");
     console.log(`   ⚠️  Update frontend if not using 3001:`);
     console.log(`   export VITE_API_URL=http://localhost:${PORT}/api/chat`);

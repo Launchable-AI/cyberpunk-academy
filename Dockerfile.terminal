@@ -1,0 +1,40 @@
+# Terminal Sandbox Dockerfile
+# Lightweight Linux environment for terminal sessions
+
+FROM alpine:latest
+
+# Install bash and common utilities
+RUN apk add --no-cache \
+    bash \
+    coreutils \
+    vim \
+    nano \
+    curl \
+    wget \
+    git \
+    python3 \
+    nodejs \
+    npm
+
+# Create hacker user (non-root for security)
+RUN adduser -D -s /bin/bash hacker && \
+    echo "hacker:hacker" | chpasswd
+
+# Set up home directory with sample files
+USER hacker
+WORKDIR /home/hacker
+
+# Create sample directory structure
+RUN mkdir -p documents downloads scripts && \
+    echo "Welcome to Hacker Academy Terminal" > readme.txt && \
+    echo "#!/bin/bash\necho 'Hello from script!'" > scripts/hello.sh && \
+    chmod +x scripts/hello.sh && \
+    echo "# Secret Project Notes\nTODO: Hack the mainframe\nTODO: Learn Python" > documents/notes.txt
+
+# Set custom PS1 prompt (cyberpunk style) and welcome message
+# Note: .bashrc won't load in non-interactive mode, so we set PS1 via env var in docker run
+RUN echo 'echo "🔐 Terminal initialized. Type help for commands."' >> ~/.bashrc && \
+    echo 'alias ll="ls -lah"' >> ~/.bashrc
+
+# Start bash
+CMD ["/bin/bash"]

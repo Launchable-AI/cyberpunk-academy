@@ -559,6 +559,12 @@ export default class GameScene extends Phaser.Scene {
     handleInteraction() {
         console.log('Interaction pressed');
 
+        // Don't handle interactions if terminal is open
+        if (this.terminalOverlay && this.terminalOverlay.overlay) {
+            console.log('Terminal already open, ignoring interaction');
+            return;
+        }
+
         if (this.conversationManager.isActive()) {
             // In conversation - speed up current dialogue
             if (this.dialogueBox.isActive()) {

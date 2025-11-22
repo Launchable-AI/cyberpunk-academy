@@ -24,12 +24,15 @@
   },
   "dependencies": {
     "@openrouter/sdk": "^0.1.11",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "get-port": "^7.1.0",
     "replicate": "^1.4.0",
     "sharp": "^0.34.5",
-    "simplex-noise": "^4.0.3"
+    "simplex-noise": "^4.0.3",
+    "ws": "^8.18.3"
   }
 }
