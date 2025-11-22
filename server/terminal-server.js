@@ -4,28 +4,31 @@
  * For production: Will integrate with E2B
  */
 
-import { WebSocketServer } from 'ws';
-import { spawn } from 'child_process';
-import os from 'os';
+import { WebSocketServer } from "ws";
+import { spawn } from "child_process";
+import os from "os";
 
 export class TerminalServer {
   constructor(httpServer) {
-    this.wss = new WebSocketServer({ server: httpServer, path: '/ws/terminal' });
+    this.wss = new WebSocketServer({
+      server: httpServer,
+      path: "/ws/terminal",
+    });
     this.sessions = new Map(); // sessionId → { process, ws }
 
-    this.wss.on('connection', (ws, req) => {
+    this.wss.on("connection", (ws, req) => {
       this.handleConnection(ws, req);
     });
 
-    console.log('✓ Terminal WebSocket server initialized');
+    console.log("✓ Terminal WebSocket server initialized");
   }
 
   async handleConnection(ws, req) {
-    const url = new URL(req.url, 'http://localhost');
-    const sessionId = url.searchParams.get('sessionId');
+    const url = new URL(req.url, "http://localhost");
+    const sessionId = url.searchParams.get("sessionId");
 
     if (!sessionId) {
-      ws.close(1008, 'Session ID required');
+      ws.close(1008, "Session ID required");
       return;
     }
 
@@ -39,48 +42,63 @@ export class TerminalServer {
       this.sessions.set(sessionId, { process: shell, ws });
 
       // Send welcome message
-      ws.send('\x1b[32m✓ Connected to sandbox shell\x1b[0m\r\n');
-      ws.send('\x1b[33mType "help" for available commands\x1b[0m\r\n');
+      // ws.send('\x1b[32m✓ Connected to sandbox shell\x1b[0m\r\n');
+      // ws.send('\x1b[33mType "help" for available commands\x1b[0m\r\n');
 
       // Relay data: xterm → shell
-      ws.on('message', (data) => {
-        console.log('   Received from client:', JSON.stringify(data.toString()), 'bytes:', data.length, 'codes:', Array.from(data).map(b => b.toString()));
+      ws.on("message", (data) => {
+        console.log(
+          "   Received from client:",
+          JSON.stringify(data.toString()),
+          "bytes:",
+          data.length,
+          "codes:",
+          Array.from(data).map((b) => b.toString()),
+        );
         if (shell.stdin.writable) {
           // Convert \r (carriage return, char 13) to \n (line feed, char 10) for bash
           let input = data.toString();
-          if (input === '\r') {
-            input = '\n';
-            console.log('   Converted CR to LF');
+          if (input === "\r") {
+            input = "\n";
+            console.log("   Converted CR to LF");
           }
           shell.stdin.write(input);
-          console.log('   Written to shell stdin');
+          console.log("   Written to shell stdin");
         } else {
-          console.log('   Shell stdin not writable!');
+          console.log("   Shell stdin not writable!");
         }
       });
 
       // Relay data: shell → xterm
-      shell.stdout.on('data', (data) => {
-        console.log('   Shell stdout:', JSON.stringify(data.toString().substring(0, 100)));
+      shell.stdout.on("data", (data) => {
+        console.log(
+          "   Shell stdout:",
+          JSON.stringify(data.toString().substring(0, 100)),
+        );
         if (ws.readyState === ws.OPEN) {
           // Convert LF to CRLF for proper terminal display
-          let output = data.toString().replace(/\n/g, '\r\n');
+          let output = data.toString().replace(/\n/g, "\r\n");
           ws.send(output);
         }
       });
 
-      shell.stderr.on('data', (data) => {
-        console.log('   Shell stderr:', JSON.stringify(data.toString().substring(0, 100)));
+      shell.stderr.on("data", (data) => {
+        console.log(
+          "   Shell stderr:",
+          JSON.stringify(data.toString().substring(0, 100)),
+        );
         if (ws.readyState === ws.OPEN) {
           // Convert LF to CRLF for proper terminal display
-          let output = data.toString().replace(/\n/g, '\r\n');
+          let output = data.toString().replace(/\n/g, "\r\n");
           ws.send(output);
         }
       });
 
       // Handle shell exit
-      shell.on('exit', (code) => {
-        console.log(`   Shell exited with code ${code} for session ${sessionId}`);
+      shell.on("exit", (code) => {
+        console.log(
+          `   Shell exited with code ${code} for session ${sessionId}`,
+        );
         if (ws.readyState === ws.OPEN) {
           ws.send(`\r\n\x1b[31m✗ Shell exited (code ${code})\x1b[0m\r\n`);
           ws.close();
@@ -89,18 +107,17 @@ export class TerminalServer {
       });
 
       // Handle WebSocket disconnect
-      ws.on('close', () => {
+      ws.on("close", () => {
         console.log(`   WebSocket closed for session ${sessionId}`);
         if (shell && !shell.killed) {
           shell.kill();
         }
         this.sessions.delete(sessionId);
       });
-
     } catch (error) {
-      console.error('Terminal spawn error:', error);
+      console.error("Terminal spawn error:", error);
       ws.send(`\x1b[31m✗ Error: ${error.message}\x1b[0m\r\n`);
-      ws.close(1011, 'Spawn failed');
+      ws.close(1011, "Spawn failed");
     }
   }
 
@@ -116,54 +133,61 @@ export class TerminalServer {
     try {
       // Test if Docker is available
       await new Promise((resolve, reject) => {
-        const test = spawn('docker', ['--version']);
-        test.on('exit', (code) => {
+        const test = spawn("docker", ["--version"]);
+        test.on("exit", (code) => {
           if (code === 0) resolve();
-          else reject(new Error('Docker not available'));
+          else reject(new Error("Docker not available"));
         });
-        test.on('error', reject);
+        test.on("error", reject);
       });
 
       // Docker is available - spawn container
-      console.log('   Using Docker container');
+      console.log("   Using Docker container");
       const containerName = `terminal-${sessionId}`;
 
       // Use 'script' to create a pseudo-TTY for proper bash behavior
       // This enables readline features like autocomplete, arrow keys, etc.
-      const shell = spawn('docker', [
-        'run',
-        '--rm',                          // Remove container when it exits
-        '--name', containerName,
-        '-i',                            // Interactive (no TTY - handled by xterm.js)
-        '--network', 'none',             // No network access (security)
-        '--memory', '256m',              // Memory limit
-        '--cpus', '0.5',                 // CPU limit
-        '-e', 'TERM=xterm-256color',     // Set terminal type
-        '-e', 'PS1=\\[\\033[32m\\]hacker@academy\\[\\033[0m\\]:\\[\\033[34m\\]\\w\\[\\033[0m\\]\\$ ',  // Custom prompt
-        'hacker-academy-terminal',       // Our custom image
-        'script', '-qec', '/bin/bash', '/dev/null'  // Use script to create PTY
+      const shell = spawn("docker", [
+        "run",
+        "--rm", // Remove container when it exits
+        "--name",
+        containerName,
+        "-i", // Interactive (no TTY - handled by xterm.js)
+        "--network",
+        "none", // No network access (security)
+        "--memory",
+        "256m", // Memory limit
+        "--cpus",
+        "0.5", // CPU limit
+        "-e",
+        "TERM=xterm-256color", // Set terminal type
+        "-e",
+        "PS1=\\[\\033[32m\\]hacker@academy\\[\\033[0m\\]:\\[\\033[34m\\]\\w\\[\\033[0m\\]\\$ ", // Custom prompt
+        "hacker-academy-terminal", // Our custom image
+        "script",
+        "-qec",
+        "/bin/bash",
+        "/dev/null", // Use script to create PTY
       ]);
 
       // Log any errors from the spawn process
-      shell.on('error', (err) => {
-        console.error('   Docker spawn error:', err);
+      shell.on("error", (err) => {
+        console.error("   Docker spawn error:", err);
       });
 
       // Log stderr for debugging
-      shell.stderr.on('data', (data) => {
-        console.error('   Docker stderr:', data.toString());
+      shell.stderr.on("data", (data) => {
+        console.error("   Docker stderr:", data.toString());
       });
 
       return shell;
-
     } catch (error) {
       // Docker not available - use local shell (DEV ONLY)
-      console.log('   ⚠️  Docker not available, using local shell (DEV ONLY)');
-      console.log('   ⚠️  This is NOT secure for production!');
+      console.log("   ⚠️  Docker not available, using local shell (DEV ONLY)");
+      console.log("   ⚠️  This is NOT secure for production!");
 
-      const shell = platform === 'win32'
-        ? spawn('cmd.exe')
-        : spawn('/bin/bash', ['-i']);
+      const shell =
+        platform === "win32" ? spawn("cmd.exe") : spawn("/bin/bash", ["-i"]);
 
       return shell;
     }
@@ -201,7 +225,7 @@ export class TerminalServer {
   getActiveSessions() {
     return {
       count: this.sessions.size,
-      sessions: Array.from(this.sessions.keys())
+      sessions: Array.from(this.sessions.keys()),
     };
   }
 }

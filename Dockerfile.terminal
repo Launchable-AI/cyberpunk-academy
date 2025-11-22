@@ -34,7 +34,8 @@ RUN mkdir -p documents downloads scripts && \
 
 # Set custom PS1 prompt (cyberpunk style) and welcome message
 # Note: .bashrc won't load in non-interactive mode, so we set PS1 via env var in docker run
-RUN echo 'echo "🔐 Terminal initialized. Type help for commands."' >> ~/.bashrc && \
+# RUN echo 'echo "🔐 Terminal initialized. Type help for commands."' >> ~/.bashrc && \
+RUN echo 'echo "🔐  Dougie Two-Shoes Work Station. Stay out!"' >> ~/.bashrc && \
     echo 'alias ll="ls -lah"' >> ~/.bashrc
 
 # Start bash
