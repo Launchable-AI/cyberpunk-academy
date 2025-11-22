@@ -697,7 +697,7 @@ export default class SceneLoader {
                 console.log(`    Frame count: ${charData.frameCount || 8}`);
                 console.log(`    Directions data:`, charData.directions);
 
-                const frameCount = charData.frameCount || 8;
+                let frameCount = charData.frameCount || 8;
                 // Extract base path by removing the direction folder at the end
                 const basePath = charData.directions?.down
                     ? charData.directions.down.replace(/\/frames\/(down|up|left|right)\/?$/, '/frames/')
