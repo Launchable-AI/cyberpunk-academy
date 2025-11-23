@@ -206,6 +206,11 @@ document.addEventListener('DOMContentLoaded', () => {
             <div style="color: #ff00ff; font-weight: bold; font-size: 16px; margin-bottom: 15px; text-shadow: 0 0 10px #ff00ff;">
                 TERMINAL SKILLS
             </div>
+            <button onclick="openVisualSkillTree()" style="width: 100%; margin-bottom: 20px; padding: 15px; background: linear-gradient(135deg, #00ffff 0%, #00ff00 100%); color: #000; border: none; font-family: 'Courier New', monospace; font-weight: bold; font-size: 14px; cursor: pointer; border-radius: 5px; box-shadow: 0 0 20px rgba(0, 255, 255, 0.6); transition: all 0.3s;"
+                    onmouseover="this.style.transform='scale(1.05)'; this.style.boxShadow='0 0 30px rgba(0, 255, 0, 0.8)';"
+                    onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='0 0 20px rgba(0, 255, 255, 0.6)';">
+                🌐 VIEW SKILL TREE
+            </button>
             <div style="margin-bottom: 20px; padding: 10px; background: rgba(0, 255, 255, 0.1); border: 1px solid #00ffff; border-radius: 5px;">
                 <div style="color: #00ffff; font-size: 12px;">Commands Learned: ${stats.unlockedCount}/${stats.totalCommands}</div>
                 <div style="color: #00ff00; font-size: 12px; margin-top: 3px;">Total XP: ${stats.totalXP}</div>
@@ -366,4 +371,18 @@ document.addEventListener('DOMContentLoaded', () => {
         div.textContent = text;
         return div.innerHTML;
     }
+
+    // Visual Skill Tree
+    window.openVisualSkillTree = async function() {
+        const { skillTreeUI } = await import('./ui/SkillTreeUI.js');
+        skillTreeUI.show();
+    };
+
+    window.showCommandDetails = async function(commandName) {
+        const { skillTree } = await import('./systems/SkillTree.js');
+        const commandDef = skillTree.commandDefinitions[commandName];
+        if (!commandDef) return;
+
+        alert(`${commandDef.icon} ${commandDef.displayName}\n\n${commandDef.description}\n\nUsage: ${commandDef.usage}\n\nExamples:\n${commandDef.examples.join('\n')}`);
+    };
 });

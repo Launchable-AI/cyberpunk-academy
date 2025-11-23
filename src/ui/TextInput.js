@@ -80,7 +80,49 @@ export default class TextInput {
         // Initialize paste handler
         PasteHandler.init(this);
 
-        this.elements = [this.portraitBg, this.playerPortrait, this.bg, this.promptText, this.inputText, this.cursor];
+        // Close button (cyberpunk styled) - same as DialogueBox
+        this.closeButtonBg = this.scene.add.rectangle(0, 0, 32, 32, 0x1a0000, 0.9);
+        this.closeButtonBg.setStrokeStyle(2, 0xff0000);
+        this.closeButtonBg.setDepth(1006);
+        this.closeButtonBg.setVisible(false);
+        this.closeButtonBg.setInteractive({ useHandCursor: true });
+
+        this.closeButton = this.scene.add.text(0, 0, '✕', {
+            font: 'bold 20px monospace',
+            fill: '#ff0000',
+            stroke: '#000000',
+            strokeThickness: 2
+        });
+        this.closeButton.setOrigin(0.5);
+        this.closeButton.setDepth(1007);
+        this.closeButton.setVisible(false);
+
+        // Click handlers for both background and text
+        const closeHandler = () => {
+            this.cancel();
+            if (this.scene.conversationManager) {
+                this.scene.conversationManager.endConversation();
+            }
+        };
+
+        this.closeButtonBg.on('pointerdown', closeHandler);
+        this.closeButton.setInteractive({ useHandCursor: true });
+        this.closeButton.on('pointerdown', closeHandler);
+
+        // Hover effects
+        this.closeButtonBg.on('pointerover', () => {
+            this.closeButtonBg.setFillStyle(0x330000);
+            this.closeButtonBg.setStrokeStyle(2, 0xff6666);
+            this.closeButton.setStyle({ fill: '#ff6666' });
+        });
+
+        this.closeButtonBg.on('pointerout', () => {
+            this.closeButtonBg.setFillStyle(0x1a0000);
+            this.closeButtonBg.setStrokeStyle(2, 0xff0000);
+            this.closeButton.setStyle({ fill: '#ff0000' });
+        });
+
+        this.elements = [this.portraitBg, this.playerPortrait, this.bg, this.promptText, this.inputText, this.cursor, this.closeButton, this.closeButtonBg];
     }
 
     setupKeyboardInput() {
@@ -196,6 +238,12 @@ export default class TextInput {
         this.inputText.setPosition(x + 100, y + 10);
         this.inputText.setWordWrapWidth(inputWidth - 110);
         this.cursor.setPosition(x + 100, y + 10);
+
+        // Position close button (X) in top-right corner of input box
+        const closeX = x + inputWidth - 20;
+        const closeY = y + 20;
+        this.closeButtonBg.setPosition(closeX, closeY);
+        this.closeButton.setPosition(closeX, closeY);
 
         // Set scroll factors to match parent dialogue
         this.elements.forEach(el => {
