@@ -870,6 +870,12 @@
     let dragStartPos = null;
     let dragStartRect = null;
 
+    // Zoom and pan state
+    let zoomLevel = 1.0;
+    let panOffset = { x: 0, y: 0 };
+    let isPanning = false;
+    let panStartPos = null;
+
     // Undo/redo history for inpainting
     let inpaintHistory = []; // Stack of previous scene states
     let inpaintRedoStack = []; // Stack for redo
@@ -1008,12 +1014,19 @@
     function renderScene() {
       if (!sceneImage) return;
 
-      // Draw scene image
+      // Clear canvases
       sceneCtx.clearRect(0, 0, sceneCanvas.width, sceneCanvas.height);
-      sceneCtx.drawImage(sceneImage, 0, 0);
-
-      // Draw mask overlay if enabled
       gridCtx.clearRect(0, 0, gridOverlay.width, gridOverlay.height);
+
+      // Apply zoom/pan transform to scene
+      sceneCtx.save();
+      applyZoomTransform(sceneCtx);
+      sceneCtx.drawImage(sceneImage, 0, 0);
+      sceneCtx.restore();
+
+      // Apply zoom/pan transform to grid overlay
+      gridCtx.save();
+      applyZoomTransform(gridCtx);
 
       if (showMask && maskImageData) {
         // Draw mask with transparency
@@ -1421,6 +1434,9 @@
           gridCtx.stroke();
         }
       }
+
+      // Restore grid context after zoom/pan transform
+      gridCtx.restore();
     }
 
     // Toggle mask overlay visibility
@@ -1909,9 +1925,22 @@
     // Mouse handlers for painting on mask
     gridOverlay.addEventListener('mousedown', (e) => {
       const rect = gridOverlay.getBoundingClientRect();
-      const x = Math.floor(e.clientX - rect.left);
-      const y = Math.floor(e.clientY - rect.top);
+      const screenX = Math.floor(e.clientX - rect.left);
+      const screenY = Math.floor(e.clientY - rect.top);
 
+      // Middle mouse button or Ctrl+click = pan
+      if (e.button === 1 || (e.button === 0 && e.ctrlKey)) {
+        isPanning = true;
+        panStartPos = { x: screenX, y: screenY };
+        gridOverlay.style.cursor = 'grab';
+        e.preventDefault();
+        return;
+      }
+
+      // Convert to world coordinates
+      const worldPos = screenToWorld(screenX, screenY);
+      const x = worldPos.x;
+      const y = worldPos.y;
 
       // Inpainting mode - check for resize handles first
       if (inpaintingMode) {
@@ -2049,12 +2078,41 @@
       }
     });
 
+    // Mouse wheel zoom
+    gridOverlay.addEventListener('wheel', (e) => {
+      e.preventDefault();
+
+      const delta = e.deltaY;
+      if (delta < 0) {
+        // Scroll up = zoom in
+        zoomLevel = Math.min(zoomLevel * 1.1, 5.0);
+      } else {
+        // Scroll down = zoom out
+        zoomLevel = Math.max(zoomLevel / 1.1, 0.25);
+      }
+
+      updateZoomDisplay();
+      renderScene();
+    });
+
     gridOverlay.addEventListener('mousemove', (e) => {
       const rect = gridOverlay.getBoundingClientRect();
-      cursorPos = {
-        x: Math.floor(e.clientX - rect.left),
-        y: Math.floor(e.clientY - rect.top)
-      };
+      const screenX = Math.floor(e.clientX - rect.left);
+      const screenY = Math.floor(e.clientY - rect.top);
+
+      // Handle panning
+      if (isPanning && panStartPos) {
+        const dx = screenX - panStartPos.x;
+        const dy = screenY - panStartPos.y;
+        panOffset.x += dx;
+        panOffset.y += dy;
+        panStartPos = { x: screenX, y: screenY };
+        renderScene();
+        return;
+      }
+
+      // Convert screen coordinates to world coordinates (accounting for zoom/pan)
+      cursorPos = screenToWorld(screenX, screenY);
 
       // Resizing existing inpaint rectangle
       if (resizingHandle && inpaintRect) {
@@ -2248,6 +2306,14 @@
     });
 
     gridOverlay.addEventListener('mouseup', (e) => {
+      // Finish panning
+      if (isPanning) {
+        isPanning = false;
+        panStartPos = null;
+        gridOverlay.style.cursor = 'default';
+        return;
+      }
+
       // Finish resizing
       if (resizingHandle) {
         resizingHandle = null;
@@ -2752,6 +2818,9 @@
         return;
       }
 
+      // Capture the current rendered scene (includes inpainting)
+      const renderedSceneUrl = sceneCanvas.toDataURL('image/png');
+
       // Convert edited mask to data URL if modified
       let savedMaskUrl = sceneImageData.maskUrl;
       if (maskImageData) {
@@ -2764,7 +2833,11 @@
       }
 
       // Update existing scene
-      scenes[sceneIndex].data.scene.maskUrl = savedMaskUrl;
+      // Use the current sceneImageData which includes inpainted URL if it was inpainted
+      scenes[sceneIndex].data.scene = {
+        ...sceneImageData,
+        maskUrl: savedMaskUrl
+      };
       scenes[sceneIndex].data.maskUrl = savedMaskUrl;
       scenes[sceneIndex].data.spawnPoint = spawnPoint || scenes[sceneIndex].data.spawnPoint;
       scenes[sceneIndex].data.playerCharacter = playerCharacter;
@@ -3689,6 +3762,66 @@
       setTimeout(() => {
         loadSceneFromLibrary(sceneIdToLoad);
       }, 100);
+    }
+
+    // Zoom and pan functions
+    window.zoomIn = function() {
+      zoomLevel = Math.min(zoomLevel * 1.2, 5.0); // Max 5x zoom
+      updateZoomDisplay();
+      renderScene();
+    }
+
+    window.zoomOut = function() {
+      zoomLevel = Math.max(zoomLevel / 1.2, 0.25); // Min 0.25x zoom
+      updateZoomDisplay();
+      renderScene();
+    }
+
+    window.resetZoom = function() {
+      zoomLevel = 1.0;
+      panOffset = { x: 0, y: 0 };
+      updateZoomDisplay();
+      renderScene();
+    }
+
+    function updateZoomDisplay() {
+      // Zoom display removed - keeping function for compatibility
+      // User can see zoom level by the visual size of the canvas
+    }
+
+    function applyZoomTransform(ctx) {
+      // Apply pan offset first
+      ctx.translate(panOffset.x, panOffset.y);
+      // Then apply zoom (centered on canvas)
+      const centerX = ctx.canvas.width / 2;
+      const centerY = ctx.canvas.height / 2;
+      ctx.translate(centerX, centerY);
+      ctx.scale(zoomLevel, zoomLevel);
+      ctx.translate(-centerX, -centerY);
+    }
+
+    function screenToWorld(screenX, screenY) {
+      // Convert screen coordinates to world coordinates accounting for zoom/pan
+      const centerX = gridOverlay.width / 2;
+      const centerY = gridOverlay.height / 2;
+
+      // Reverse the transformations
+      let x = screenX - panOffset.x;
+      let y = screenY - panOffset.y;
+
+      // Reverse translate to center
+      x -= centerX;
+      y -= centerY;
+
+      // Reverse scale
+      x /= zoomLevel;
+      y /= zoomLevel;
+
+      // Reverse translate from center
+      x += centerX;
+      y += centerY;
+
+      return { x, y };
     }
 
     // Character configuration modal functions

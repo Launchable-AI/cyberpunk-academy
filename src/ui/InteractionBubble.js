@@ -84,7 +84,11 @@ export default class InteractionBubble {
         const isShortLabel = actionLabel.length <= 6; // "Talk", "Use", etc.
 
         if (isShortLabel) {
-            // Centered layout for short labels
+            // Centered layout for short labels (keep origin centered)
+            this.icon.setOrigin(0.5);
+            this.labelText.setOrigin(0.5);
+            this.keyText.setOrigin(0.5);
+
             this.icon.setText(icon);
             this.icon.setPosition(x - 25, y);
 
@@ -96,8 +100,16 @@ export default class InteractionBubble {
             this.keyText.setPosition(x + 10, y + 8);
         } else {
             // Left-aligned layout for longer labels
-            const iconX = x - width / 2 + 30;
-            const textX = x - width / 2 + 65;
+            // Keep all elements centered for consistency
+            this.icon.setOrigin(0.5);
+            this.labelText.setOrigin(0.5);
+            this.keyText.setOrigin(0.5);
+
+            // Center the entire content group within the bubble
+            // Icon is ~24px, text is ~80px, total content ~110px
+            // Offset from bubble center to center the group
+            const iconX = x - 35; // Icon left of center
+            const textX = x + 5; // Text right of center
 
             this.icon.setText(icon);
             this.icon.setPosition(iconX, y);
