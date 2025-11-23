@@ -17,9 +17,14 @@ export default class DialogueBox {
         this.isTyping = false;
         this.isVisible = false;
 
+        // Expand/collapse state (set before creating UI)
+        this.isExpanded = true; // Default to expanded
+        this.normalHeight = 150;
+        this.expandedHeight = 300;
+
         // Scrolling
         this.scrollOffset = 0;
-        this.maxVisibleLines = 4; // Reduced to prevent cutoff
+        this.maxVisibleLines = 12; // Default to expanded (12 lines)
         this.autoScrolling = true; // Auto-scroll during streaming
 
         // Callbacks
@@ -71,6 +76,31 @@ export default class DialogueBox {
         });
         this.nameText.setDepth(1003);
         this.nameText.setVisible(false);
+
+        // Trust display (hearts/bar)
+        this.trustContainer = this.scene.add.container(boxX + 400, boxY + 12);
+        this.trustContainer.setDepth(1003);
+        this.trustContainer.setVisible(false);
+
+        // Trust bar background
+        this.trustBarBg = this.scene.add.rectangle(0, 0, 100, 12, 0x000000);
+        this.trustBarBg.setStrokeStyle(1, 0x00ffff);
+        this.trustBarBg.setOrigin(0, 0);
+
+        // Trust bar fill (green)
+        this.trustBarFill = this.scene.add.rectangle(2, 2, 96, 8, 0x00ff00);
+        this.trustBarFill.setOrigin(0, 0);
+
+        // Trust text
+        this.trustText = this.scene.add.text(50, 6, '50%', {
+            font: 'bold 10px monospace',
+            fill: '#ffffff',
+            stroke: '#000000',
+            strokeThickness: 2
+        });
+        this.trustText.setOrigin(0.5);
+
+        this.trustContainer.add([this.trustBarBg, this.trustBarFill, this.trustText]);
 
         // Dialogue text (scrollable)
         this.textObject = this.scene.add.text(boxX + 140, boxY + 40, '', {
@@ -157,6 +187,45 @@ export default class DialogueBox {
             this.closeButton.setStyle({ fill: '#ff0000' });
         });
 
+        // Expand button (for long messages)
+        this.expandButtonBg = this.scene.add.rectangle(0, 0, 32, 32, 0x001a1a, 0.9);
+        this.expandButtonBg.setStrokeStyle(2, 0x00ffff);
+        this.expandButtonBg.setDepth(1004);
+        this.expandButtonBg.setVisible(false);
+        this.expandButtonBg.setInteractive({ useHandCursor: true });
+
+        this.expandButton = this.scene.add.text(0, 0, '⛶', {
+            font: 'bold 18px monospace',
+            fill: '#00ffff',
+            stroke: '#000000',
+            strokeThickness: 2
+        });
+        this.expandButton.setOrigin(0.5);
+        this.expandButton.setDepth(1005);
+        this.expandButton.setVisible(false);
+
+        // Click handlers for expand button
+        const expandHandler = () => {
+            this.toggleExpand();
+        };
+
+        this.expandButtonBg.on('pointerdown', expandHandler);
+        this.expandButton.setInteractive({ useHandCursor: true });
+        this.expandButton.on('pointerdown', expandHandler);
+
+        // Hover effects
+        this.expandButtonBg.on('pointerover', () => {
+            this.expandButtonBg.setFillStyle(0x003333);
+            this.expandButtonBg.setStrokeStyle(2, 0x00ff00);
+            this.expandButton.setStyle({ fill: '#00ff00' });
+        });
+
+        this.expandButtonBg.on('pointerout', () => {
+            this.expandButtonBg.setFillStyle(0x001a1a);
+            this.expandButtonBg.setStrokeStyle(2, 0x00ffff);
+            this.expandButton.setStyle({ fill: '#00ffff' });
+        });
+
         // Store all elements for easy show/hide
         this.elements = [
             this.bgBox,
@@ -168,7 +237,10 @@ export default class DialogueBox {
             this.scrollDownArrow,
             this.closeButton,
             this.closeButtonBg,
-            this.loadingSpinner
+            this.expandButton,
+            this.expandButtonBg,
+            this.loadingSpinner,
+            this.trustContainer
         ];
     }
 
@@ -198,7 +270,9 @@ export default class DialogueBox {
 
         // Use 70% of viewport width, clamped between min and max
         const width = Math.max(minWidth, Math.min(viewportWidth * 0.7, maxWidth));
-        const height = 140;
+
+        // Use expanded height if currently expanded, otherwise normal
+        const height = this.isExpanded ? this.expandedHeight : this.normalHeight;
 
         // Position in WORLD space, centered above the player
         const player = this.scene.player;
@@ -230,10 +304,11 @@ export default class DialogueBox {
         const textWidth = width - 160;
         this.textObject.setWordWrapWidth(textWidth);
 
-        // Update and position mask
+        // Update and position mask (adjust height based on expanded state)
+        const maskHeight = height - 55; // Dynamic based on current height
         this.textMaskShape.clear();
         this.textMaskShape.fillStyle(0xffffff);
-        this.textMaskShape.fillRect(boxX + 140, boxY + 40, textWidth, 85);
+        this.textMaskShape.fillRect(boxX + 140, boxY + 40, textWidth, maskHeight);
         this.textObject.setMask(this.textMask);
 
         // Position scroll arrows
@@ -254,6 +329,14 @@ export default class DialogueBox {
         this.closeButtonBg.setScrollFactor(1);
         this.closeButton.setPosition(closeX, closeY);
         this.closeButton.setScrollFactor(1);
+
+        // Position expand button (⬇) next to close button
+        const expandX = boxX + width - 60;
+        const expandY = boxY + 20;
+        this.expandButtonBg.setPosition(expandX, expandY);
+        this.expandButtonBg.setScrollFactor(1);
+        this.expandButton.setPosition(expandX, expandY);
+        this.expandButton.setScrollFactor(1);
 
         // Update name and portrait
         this.nameText.setText(characterName.toUpperCase());
@@ -306,12 +389,23 @@ export default class DialogueBox {
 
         // Show all elements except special ones
         this.elements.forEach(el => {
-            if (el === this.closeButton || el === this.loadingSpinner) {
+            if (el === this.closeButton || el === this.closeButtonBg ||
+                el === this.loadingSpinner || el === this.expandButton ||
+                el === this.expandButtonBg) {
+                el.setVisible(false);
+            } else if (el === this.trustContainer) {
+                // Trust container will be shown when updateTrust() is called
                 el.setVisible(false);
             } else {
                 el.setVisible(true);
             }
         });
+
+        // Show close and expand buttons (always visible in dialogue)
+        this.closeButton.setVisible(true);
+        this.closeButtonBg.setVisible(true);
+        this.expandButton.setVisible(true);
+        this.expandButtonBg.setVisible(true);
 
         console.log('📦 Dialogue elements after show:', {
             bgBoxVisible: this.bgBox?.visible,
@@ -369,6 +463,13 @@ export default class DialogueBox {
         const lines = this.textObject.getWrappedText(this.currentText);
         const maxScroll = Math.max(0, lines.length - this.maxVisibleLines);
 
+        console.log('updateTextDisplay:', {
+            totalLines: lines.length,
+            maxVisibleLines: this.maxVisibleLines,
+            isExpanded: this.isExpanded,
+            scrollOffset: this.scrollOffset
+        });
+
         // Clamp scroll offset to valid range
         this.scrollOffset = Math.max(0, Math.min(maxScroll, this.scrollOffset));
 
@@ -378,6 +479,8 @@ export default class DialogueBox {
             const endLine = startLine + this.maxVisibleLines;
             const visibleLines = lines.slice(startLine, endLine);
             this.textObject.setText(visibleLines.join('\n'));
+
+            console.log(`  Showing lines ${startLine}-${endLine} of ${lines.length}`);
 
             // Always show both arrows when there's scrollable content
             this.scrollUpArrow.setVisible(this.scrollOffset > 0);
@@ -524,7 +627,9 @@ export default class DialogueBox {
 
         // Show full text immediately
         this.currentText = this.targetText;
-        this.textObject.setText(this.currentText);
+
+        // Use updateTextDisplay to properly handle scrolling/wrapping
+        this.updateTextDisplay();
     }
 
     /**
@@ -540,9 +645,100 @@ export default class DialogueBox {
         }
     }
 
+    /**
+     * Update trust display
+     * @param {number} trustLevel - Trust level (0-100)
+     * @param {number} delta - Change amount (optional, for animation)
+     */
+    updateTrust(trustLevel, delta = 0) {
+        // Update bar fill width (96px max)
+        const fillWidth = (trustLevel / 100) * 96;
+        this.trustBarFill.setDisplaySize(fillWidth, 8);
+
+        // Update bar color based on trust level
+        let color;
+        if (trustLevel >= 80) color = 0x00ff00; // Green - Trusted
+        else if (trustLevel >= 60) color = 0x00ffff; // Cyan - Friendly
+        else if (trustLevel >= 40) color = 0xffff00; // Yellow - Neutral
+        else if (trustLevel >= 20) color = 0xff8800; // Orange - Suspicious
+        else color = 0xff0000; // Red - Hostile
+
+        this.trustBarFill.setFillStyle(color);
+
+        // Update text
+        this.trustText.setText(`${trustLevel}%`);
+
+        // Show delta if provided (floating text animation)
+        if (delta !== 0) {
+            const deltaText = this.scene.add.text(
+                this.trustContainer.x + 50,
+                this.trustContainer.y - 10,
+                delta > 0 ? `+${delta}` : `${delta}`,
+                {
+                    font: 'bold 14px monospace',
+                    fill: delta > 0 ? '#00ff00' : '#ff0000',
+                    stroke: '#000000',
+                    strokeThickness: 3
+                }
+            );
+            deltaText.setDepth(1004);
+            deltaText.setOrigin(0.5);
+
+            // Animate delta text floating up and fading
+            this.scene.tweens.add({
+                targets: deltaText,
+                y: deltaText.y - 30,
+                alpha: 0,
+                duration: 1500,
+                ease: 'Cubic.easeOut',
+                onComplete: () => deltaText.destroy()
+            });
+        }
+
+        this.trustContainer.setVisible(true);
+    }
+
+    /**
+     * Toggle expanded/collapsed state
+     */
+    toggleExpand() {
+        this.isExpanded = !this.isExpanded;
+
+        const height = this.isExpanded ? this.expandedHeight : this.normalHeight;
+        const maxLines = this.isExpanded ? 12 : 4;
+
+        // Update box height
+        this.bgBox.setDisplaySize(this.bgBox.displayWidth, height);
+
+        // Update max visible lines
+        this.maxVisibleLines = maxLines;
+
+        // Update button icon (minimize vs maximize)
+        this.expandButton.setText(this.isExpanded ? '▬' : '⛶');
+
+        // Update mask height for text
+        const player = this.scene.player;
+        const width = this.bgBox.displayWidth;
+        const boxX = player.x - width / 2;
+        const boxY = player.y - 180;
+        const textWidth = width - 160;
+        const maskHeight = height - 55; // Adjust mask to new height
+
+        this.textMaskShape.clear();
+        this.textMaskShape.fillStyle(0xffffff);
+        this.textMaskShape.fillRect(boxX + 140, boxY + 40, textWidth, maskHeight);
+
+        // Reposition scroll arrows
+        this.scrollDownArrow.setY(boxY + height - 50);
+
+        console.log(`Dialogue ${this.isExpanded ? 'expanded' : 'collapsed'} - max lines: ${maxLines}`);
+    }
+
     hide() {
         console.log('DialogueBox: hiding');
         this.elements.forEach(el => el.setVisible(false));
+        this.trustContainer.setVisible(false);
+        // Don't reset isExpanded - keep user's preference across conversations
         this.isVisible = false;
 
         if (this.typewriterTimer) {

@@ -1,3 +1,5 @@
+import { missionContextInjector } from '../systems/MissionContextInjector.js';
+
 /**
  * OpenRouterService - LLM-powered NPC conversations
  * Uses Netlify function proxy for secure API key handling
@@ -14,9 +16,9 @@ export default class OpenRouterService {
     /**
      * Get NPC response using LLM with mystery quest context
      */
-    async getNPCResponse(characterData, userMessage, conversationHistory = [], questContext = {}, testMode = false) {
-        // Load system prompt from localStorage (user-editable)
-        let systemPrompt = this.loadSystemPrompt(characterData, questContext);
+    async getNPCResponse(characterData, userMessage, conversationHistory = [], questContext = {}, testMode = false, npcId = null) {
+        // Load system prompt with mission context injection
+        let systemPrompt = this.loadSystemPrompt(characterData, questContext, npcId);
 
         // Test mode: force long response
         if (testMode) {
@@ -211,33 +213,47 @@ export default class OpenRouterService {
 
     /**
      * Load system prompt from character data or localStorage fallback
+     * Injects mission-specific context dynamically
      */
-    loadSystemPrompt(characterData, questContext) {
+    loadSystemPrompt(characterData, questContext, npcId = null) {
+        let basePrompt = '';
+
         // Priority 1: Use character's configured systemPrompt (from scene generator)
         if (characterData.systemPrompt) {
             console.log('Using configured system prompt for', characterData.name);
-            return characterData.systemPrompt;
+            basePrompt = characterData.systemPrompt;
         }
 
-        // Priority 2: Load from localStorage
-        const prompts = JSON.parse(localStorage.getItem('hacker-academy-system-prompts') || '[]');
-        const defaultPrompt = prompts.find(p => p.isDefault) || prompts[0];
+        else {
+            // Priority 2: Load from localStorage
+            const prompts = JSON.parse(localStorage.getItem('hacker-academy-system-prompts') || '[]');
+            const defaultPrompt = prompts.find(p => p.isDefault) || prompts[0];
 
-        if (!defaultPrompt) {
-            // Priority 3: Fallback to hardcoded if no prompts configured
-            return this.createMysteryPrompt(characterData, questContext);
+            if (!defaultPrompt) {
+                // Priority 3: Fallback to hardcoded if no prompts configured
+                basePrompt = this.createMysteryPrompt(characterData, questContext);
+            } else {
+                // Replace placeholders with actual data
+                basePrompt = defaultPrompt.template
+                    .replace(/\{name\}/g, characterData.name || 'Unknown')
+                    .replace(/\{title\}/g, characterData.title || '')
+                    .replace(/\{backstory\}/g, characterData.backstory || '')
+                    .replace(/\{personality\}/g, characterData.personality || '')
+                    .replace(/\{trustLevel\}/g, questContext.trustLevel || 0)
+                    .replace(/\{codeword\}/g, characterData.codeword || 'NONE');
+            }
         }
 
-        // Replace placeholders with actual data
-        let filledPrompt = defaultPrompt.template
-            .replace(/\{name\}/g, characterData.name || 'Unknown')
-            .replace(/\{title\}/g, characterData.title || '')
-            .replace(/\{backstory\}/g, characterData.backstory || '')
-            .replace(/\{personality\}/g, characterData.personality || '')
-            .replace(/\{trustLevel\}/g, questContext.trustLevel || 0)
-            .replace(/\{codeword\}/g, characterData.codeword || 'NONE');
+        // Inject mission-specific context
+        if (npcId) {
+            const withContext = missionContextInjector.injectContext(basePrompt, npcId, characterData);
+            if (withContext !== basePrompt) {
+                console.log('📋 Injected mission context for', npcId);
+            }
+            return withContext;
+        }
 
-        return filledPrompt;
+        return basePrompt;
     }
 
     /**
@@ -326,5 +342,129 @@ Remember: You're helping save the free internet, but you have to be careful who 
      */
     getHistory() {
         return this.conversationHistory;
+    }
+
+    /**
+     * Evaluate trust change based on player's message
+     * Returns a number like +5, -3, 0, etc.
+     */
+    async evaluateTrustChange(characterData, playerMessage, npcResponse, currentTrust) {
+        const systemPrompt = `You are a trust evaluator for an NPC conversation system.
+
+CONTEXT:
+- NPC: ${characterData.name}
+- Role: ${characterData.role || 'NPC'}
+- Current Trust Level: ${currentTrust}/100
+- Personality: ${characterData.personality || 'Neutral'}
+
+YOUR JOB:
+Analyze the player's message and determine if it should increase, decrease, or maintain the NPC's trust in the player.
+
+PLAYER'S MESSAGE:
+"${playerMessage}"
+
+NPC'S RESPONSE:
+"${npcResponse}"
+
+EVALUATION CRITERIA:
+Increase trust (+1 to +10) if player:
+- Shows respect and courtesy
+- Asks thoughtful questions
+- Demonstrates competence
+- Aligns with NPC's values
+- Offers help or information
+- Builds genuine rapport
+
+Decrease trust (-1 to -10) if player:
+- Is rude or dismissive
+- Pushes too hard too fast
+- Lies or seems deceptive
+- Goes against NPC's values
+- Demands without building relationship
+- Seems suspicious
+
+No change (0) if:
+- Small talk or neutral conversation
+- Polite but unmemorable
+- No significant impact on relationship
+
+IMPORTANT RULES:
+- Trust changes should be gradual (usually -3 to +3)
+- Larger changes (±5 to ±10) only for major moments
+- Consider current trust level (easier to gain at low trust, harder at high trust)
+- Be consistent with NPC's personality
+
+RESPONSE FORMAT:
+Return ONLY a number (with + or - sign).
+Examples: "+2", "-1", "0", "+5", "-3"
+
+Nothing else. Just the number.`;
+
+        try {
+            const messages = [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: 'Evaluate the trust change.' }
+            ];
+
+            const response = await fetch(this.apiEndpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    messages,
+                    model: 'nvidia/llama-3.1-nemotron-70b-instruct',
+                    reasoningEffort: 'low' // Fast evaluation
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`Trust evaluation failed: ${response.status}`);
+            }
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let fullResponse = '';
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                const chunk = decoder.decode(value);
+                const lines = chunk.split('\n');
+
+                for (const line of lines) {
+                    if (line.startsWith('data: ')) {
+                        const data = line.slice(6);
+                        if (data === '[DONE]') continue;
+
+                        try {
+                            const parsed = JSON.parse(data);
+                            const content = parsed.choices?.[0]?.delta?.content;
+                            if (content) {
+                                fullResponse += content;
+                            }
+                        } catch (e) {
+                            // Skip invalid JSON
+                        }
+                    }
+                }
+            }
+
+            // Parse the response (should be like "+3" or "-2")
+            const trimmed = fullResponse.trim();
+            const match = trimmed.match(/([+-]?\d+)/);
+
+            if (match) {
+                const trustChange = parseInt(match[1]);
+                console.log(`Trust evaluation: ${trustChange} (from: "${trimmed}")`);
+                return trustChange;
+            }
+
+            console.warn('Could not parse trust change from:', trimmed);
+            return 0; // Default to no change
+
+        } catch (error) {
+            console.error('Trust evaluation error:', error);
+            return 0; // Default to no change on error
+        }
     }
 }

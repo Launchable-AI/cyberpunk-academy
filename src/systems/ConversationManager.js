@@ -3,6 +3,11 @@ import OpenRouterService from '../services/OpenRouterService.js';
 import ConversationHistory from './ConversationHistory.js';
 import { MysteryData } from '../data/MysteryQuest.js';
 import PersonalityProfiles from '../data/PersonalityProfiles.js';
+import { trustManager } from './TrustManager.js';
+import { missionContextInjector } from './MissionContextInjector.js';
+
+// Export for global access
+export { missionContextInjector };
 
 /**
  * ConversationManager - Handles turn-based conversations
@@ -129,7 +134,14 @@ export default class ConversationManager {
         console.log('\n========== PLAYER TURN ==========');
         console.log('Turn count:', this.turnCount);
         console.log('Current NPC:', this.currentNPC?.npcName);
-        console.log('Conversation active:', this.active);
+        console.log('Conversation active:', this.conversationActive);
+
+        // Update trust display
+        const npcId = this.currentNPC.npcId || this.currentNPC.characterId;
+        const currentTrust = trustManager.getTrust(npcId, this.currentCharacterData.initialRelationship || 30);
+        if (this.dialogueBox && this.dialogueBox.updateTrust) {
+            this.dialogueBox.updateTrust(currentTrust, 0);
+        }
 
         // Position input box below dialogue, centered on player
         const player = this.scene.player;
@@ -223,8 +235,10 @@ export default class ConversationManager {
             // Clear callback
             this.openRouter.setChunkCallback(null);
 
-            // Save conversation turn
-            this.conversationHistory.addTurn(this.currentNPC.npcType, userInput, response);
+            // Save conversation turn (use npcId for persistence)
+            const npcKey = this.currentNPC.npcId || this.currentNPC.npcType || this.currentNPC.characterId;
+            this.conversationHistory.addTurn(npcKey, userInput, response);
+            this.conversationHistory.autoCompact(npcKey);
 
             // Don't hide/re-show - streaming already displayed it
             this.dialogueBox.finishTypewriter();
@@ -247,8 +261,10 @@ export default class ConversationManager {
             // Use hardcoded
             response = this.generateNPCResponse(userInput);
 
-            // Save turn
-            this.conversationHistory.addTurn(this.currentNPC.npcType, userInput, response);
+            // Save turn (use npcId for persistence)
+            const npcKey = this.currentNPC.npcId || this.currentNPC.npcType || this.currentNPC.characterId;
+            this.conversationHistory.addTurn(npcKey, userInput, response);
+            this.conversationHistory.autoCompact(npcKey);
         }
 
         // Show NPC response (for non-streaming)
@@ -292,16 +308,31 @@ export default class ConversationManager {
             console.log('   History messages:', history.length);
             console.log('   Test mode:', testMode);
 
+            // Get npcId for mission context injection and trust
+            const npcId = this.currentNPC.npcId || this.currentNPC.characterId;
+
             const response = await this.openRouter.getNPCResponse(
                 characterData,
                 userInput,
                 history,
                 questContext,
-                testMode
+                testMode,
+                npcId // Pass npcId for mission context
             );
 
-            // Parse and apply trust changes
-            const { cleanResponse, trustDelta } = this.parseTrustChange(response);
+            // Get current trust level
+            const currentTrust = trustManager.getTrust(npcId, this.currentCharacterData.initialRelationship || 30);
+
+            // Evaluate trust change asynchronously (separate LLM call)
+            console.log('🤝 Evaluating trust change...');
+            const trustDelta = await this.openRouter.evaluateTrustChange(
+                characterData,
+                userInput,
+                response,
+                currentTrust
+            );
+
+            const cleanResponse = response;
 
             // Check if NPC locked player out
             if (cleanResponse.toUpperCase().includes('LOCKED') ||
@@ -367,22 +398,30 @@ export default class ConversationManager {
      * Apply trust change to current NPC
      */
     applyTrustChange(delta) {
-        const currentTrust = this.questManager.getCharacterFlag(this.currentNPC.npcType, 'trustLevel') || 0;
-        const newTrust = Math.max(0, Math.min(currentTrust + delta, 3));
+        const npcId = this.currentNPC.npcId || this.currentNPC.characterId;
+        const initialTrust = this.currentCharacterData.initialRelationship || 30;
 
-        this.questManager.setCharacterFlag(this.currentNPC.npcType, 'trustLevel', newTrust);
+        // Update trust using TrustManager
+        const result = trustManager.adjustTrust(npcId, delta, initialTrust);
 
-        console.log(`💖 Trust updated: ${currentTrust} → ${newTrust}`);
+        console.log(`💖 Trust updated: ${result.oldTrust} → ${result.newTrust} (${result.delta >= 0 ? '+' : ''}${result.delta})`);
 
-        // Update trust indicator if it exists
-        if (this.scene.trustIndicator) {
-            this.scene.trustIndicator.setTrustLevel(newTrust);
+        // Update dialogue box trust display
+        if (this.dialogueBox && this.dialogueBox.updateTrust) {
+            this.dialogueBox.updateTrust(result.newTrust, result.delta);
+        }
+
+        // Also update old quest system for compatibility
+        if (this.questManager && this.currentNPC.npcType) {
+            this.questManager.setCharacterFlag(this.currentNPC.npcType, 'trustLevel', Math.floor(result.newTrust / 33)); // Convert to 0-3 scale
         }
 
         // Show notification
-        const deltaText = delta > 0 ? `+${delta}` : delta;
-        const color = delta > 0 ? '#00ff00' : delta < 0 ? '#ff0000' : '#ffff00';
-        this.scene.hud.setStatus(`Trust ${deltaText}`, color);
+        const deltaText = result.delta > 0 ? `+${result.delta}` : result.delta;
+        const color = result.delta > 0 ? '#00ff00' : result.delta < 0 ? '#ff0000' : '#ffff00';
+        if (this.scene.hud) {
+            this.scene.hud.setStatus(`Trust ${deltaText}`, color);
+        }
     }
 
     /**

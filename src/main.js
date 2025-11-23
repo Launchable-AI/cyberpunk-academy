@@ -115,6 +115,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Get ALL conversation keys from the Map
         const conversations = conversationManager.conversationHistory.conversations;
+
+        console.log('📚 Rendering chat log...');
+        console.log('   Conversations:', conversations);
+        console.log('   Size:', conversations?.size);
+
         if (!conversations || conversations.size === 0) {
             container.innerHTML = '<p style="color: #888;">No conversations yet. Talk to NPCs!</p>';
             return;
@@ -123,12 +128,14 @@ document.addEventListener('DOMContentLoaded', () => {
         let html = '';
 
         // Iterate through all conversations
-        conversations.forEach((history, npcId) => {
+        conversations.forEach((history, npcKey) => {
             if (!history || history.length === 0) return;
 
-            // Get character data from spawned characters
-            const npcSprite = scene.sceneLoader?.spawnedCharacters?.find(c => c.characterId === npcId);
-            let npcName = npcSprite?.characterName || npcId;
+            // Get character data from spawned characters (try multiple ID fields)
+            const npcSprite = scene.sceneLoader?.spawnedCharacters?.find(c =>
+                c.npcId === npcKey || c.characterId === npcKey || c.npcType === npcKey
+            );
+            let npcName = npcSprite?.npcName || npcSprite?.characterName || npcKey;
 
             // Clean up character ID if it's still showing the raw ID
             if (npcName.startsWith('char_')) {
