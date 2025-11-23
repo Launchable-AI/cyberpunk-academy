@@ -744,6 +744,8 @@
     let exitRectEnd = null;
     let selectedExit = null; // For editing
     let draggingExit = false; // Track if dragging an exit zone
+    let selectedTerminal = null; // For editing terminals
+    let draggingTerminal = false; // Track if dragging a terminal
     let resizingExit = false; // Track if resizing an exit zone handle
     let cursorPos = null; // {x, y} for brush preview
     let characterFrames = {}; // Store loaded frame images by character ID
@@ -1526,7 +1528,12 @@
             displayName = char.userPrompt || char.prompt || 'Unnamed Character';
           }
 
-          item.textContent = displayName;
+          item.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span>${displayName}</span>
+              <button onclick="event.stopPropagation(); openCharacterConfig('${char.id}', '${displayName}')" style="background: #ff00ff; color: #fff; border: none; padding: 3px 8px; font-size: 11px; cursor: pointer; border-radius: 3px;">⚙️ CONFIG</button>
+            </div>
+          `;
 
           item.onclick = () => selectCharacterForPlacement({
             id: char.id,
@@ -1688,7 +1695,10 @@
         `;
         item.innerHTML = `
           <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span>💻 ${term.name}</span>
+            <div>
+              <span>💻 ${term.name}</span>
+              <div style="font-size: 10px; color: #00ffff; margin-top: 2px;">${term.type || term.id}</div>
+            </div>
             <span style="font-size: 10px; color: #888;">(${term.x}, ${term.y})</span>
           </div>
         `;
@@ -1852,6 +1862,19 @@
       return -1;
     }
 
+    // Helper: Find which terminal is at the point (returns index or -1)
+    function getTerminalAtPoint(x, y) {
+      const clickRadius = 20; // Hit area around terminal marker
+      for (let i = terminals.length - 1; i >= 0; i--) {
+        const term = terminals[i];
+        const dist = Math.sqrt((x - term.x) ** 2 + (y - term.y) ** 2);
+        if (dist < clickRadius) {
+          return i;
+        }
+      }
+      return -1;
+    }
+
     // Get which resize handle (if any) is at the given point for selected exit
     function getExitResizeHandle(x, y) {
       if (selectedExit === null || selectedExit >= exits.length) return null;
@@ -1937,6 +1960,15 @@
         }
       }
 
+      // Check if clicking on a terminal to drag it
+      const terminalIndex = getTerminalAtPoint(x, y);
+      if (terminalIndex !== -1 && !placingExit && !settingSpawn && !placingCharacter && !placingTerminal && maskEditMode === 'view') {
+        selectedTerminal = terminalIndex;
+        draggingTerminal = true;
+        renderScene();
+        return;
+      }
+
       // Check if clicking on an existing exit zone to drag it
       const exitIndex = getExitAtPoint(x, y);
       if (exitIndex !== -1 && !placingExit && !settingSpawn && !placingCharacter && !placingTerminal) {
@@ -1996,28 +2028,13 @@
 
       // Placing terminal mode
       if (placingTerminal) {
-        const terminalName = prompt('Terminal name:', 'Terminal');
-        if (!terminalName) {
-          placingTerminal = false;
-          return;
-        }
+        // Store position for modal callback
+        window.pendingTerminalPosition = { x, y };
 
-        const terminal = {
-          id: `term_${Date.now()}`,
-          name: terminalName,
-          x: x,
-          y: y
-        };
+        // Show custom modal
+        showTerminalModal();
 
-        terminals.push(terminal);
         placingTerminal = false;
-
-        updateTerminalList();
-        autoSaveTerminals();
-        renderScene();
-        showNotification(`${terminal.name} placed at (${x}, ${y})`, 'success', 2000);
-        console.log('Terminal placed:', terminal);
-
         return;
       }
 
@@ -2044,6 +2061,15 @@
         const x = Math.max(0, Math.min(cursorPos.x, gridOverlay.width - 1));
         const y = Math.max(0, Math.min(cursorPos.y, gridOverlay.height - 1));
         resizeInpaintRect(resizingHandle, x, y);
+        renderScene();
+        return;
+      }
+
+      // Dragging terminal
+      if (draggingTerminal && selectedTerminal !== null) {
+        terminals[selectedTerminal].x = cursorPos.x;
+        terminals[selectedTerminal].y = cursorPos.y;
+        gridOverlay.style.cursor = 'move';
         renderScene();
         return;
       }
@@ -2153,14 +2179,20 @@
 
       // Update cursor style when hovering over exit zones
       // Set cursor based on current mode
-      if (placingExit) {
+      if (placingExit || (maskEditMode !== 'view' && !inpaintingMode)) {
         gridOverlay.style.cursor = 'crosshair';
       } else if (!settingSpawn && !placingCharacter && !placingTerminal && !inpaintingMode) {
-        const hoverExit = getExitAtPoint(cursorPos.x, cursorPos.y);
-        if (hoverExit !== -1) {
+        // Check if hovering over terminal
+        const hoverTerminal = getTerminalAtPoint(cursorPos.x, cursorPos.y);
+        if (hoverTerminal !== -1) {
           gridOverlay.style.cursor = 'move';
         } else {
-          gridOverlay.style.cursor = 'default';
+          const hoverExit = getExitAtPoint(cursorPos.x, cursorPos.y);
+          if (hoverExit !== -1) {
+            gridOverlay.style.cursor = 'move';
+          } else {
+            gridOverlay.style.cursor = 'default';
+          }
         }
       }
 
@@ -2225,6 +2257,15 @@
         document.getElementById('inpaint-status').textContent = isTooSmall
           ? `⚠️ Too small: ${width}×${height} - need 20×20 minimum`
           : `✓ Region ${width}×${height} - ready to inpaint!`;
+        renderScene();
+        return;
+      }
+
+      // Finish dragging terminal
+      if (draggingTerminal) {
+        draggingTerminal = false;
+        autoSaveTerminals();
+        updateTerminalList();
         renderScene();
         return;
       }
@@ -3650,6 +3691,154 @@
       }, 100);
     }
 
+    // Character configuration modal functions
+    let selectedCharacterForConfig = null;
+
+    window.openCharacterConfig = function(charId, charName) {
+      selectedCharacterForConfig = charId;
+
+      // Find character in spawned characters to load existing config
+      const spawnedChar = spawnedCharacters.find(c => c.id === charId);
+
+      // Populate modal
+      document.getElementById('char-config-name').value = charName;
+      document.getElementById('char-config-id').value = spawnedChar?.npcId || '';
+      document.getElementById('char-config-role').value = spawnedChar?.role || '';
+      document.getElementById('char-config-prompt').value = spawnedChar?.systemPrompt || '';
+      document.getElementById('char-config-relationship').value = spawnedChar?.initialRelationship || 30;
+
+      // Show modal
+      document.getElementById('character-config-modal').style.display = 'flex';
+    }
+
+    window.cancelCharacterConfig = function() {
+      document.getElementById('character-config-modal').style.display = 'none';
+      selectedCharacterForConfig = null;
+    }
+
+    window.saveCharacterConfig = function() {
+      if (!selectedCharacterForConfig) return;
+
+      const npcId = document.getElementById('char-config-id').value.trim();
+      const role = document.getElementById('char-config-role').value.trim();
+      const systemPrompt = document.getElementById('char-config-prompt').value.trim();
+      const relationship = parseInt(document.getElementById('char-config-relationship').value) || 30;
+
+      if (!npcId) {
+        alert('Character ID is required');
+        return;
+      }
+
+      // Find and update the character in spawnedCharacters
+      const charIndex = spawnedCharacters.findIndex(c => c.id === selectedCharacterForConfig);
+      if (charIndex !== -1) {
+        spawnedCharacters[charIndex].npcId = npcId;
+        spawnedCharacters[charIndex].role = role;
+        spawnedCharacters[charIndex].systemPrompt = systemPrompt;
+        spawnedCharacters[charIndex].initialRelationship = relationship;
+
+        console.log('Character config updated:', spawnedCharacters[charIndex]);
+      }
+
+      // Save to scene
+      if (sceneIndex !== null && scenes[sceneIndex]) {
+        scenes[sceneIndex].data.characters = spawnedCharacters;
+        saveScenesToLibrary();
+      }
+
+      // Close modal
+      document.getElementById('character-config-modal').style.display = 'none';
+      selectedCharacterForConfig = null;
+
+      showNotification(`Character config saved for ${npcId}`, 'success', 2000);
+    }
+
+    // Terminal placement modal functions
+    window.showTerminalModal = function() {
+      const modal = document.getElementById('terminal-modal');
+      modal.style.display = 'flex';
+      document.getElementById('terminal-name-input').focus();
+    }
+
+    window.cancelTerminalPlacement = function() {
+      const modal = document.getElementById('terminal-modal');
+      modal.style.display = 'none';
+      window.pendingTerminalPosition = null;
+    }
+
+    window.confirmTerminalPlacement = function() {
+      if (!window.pendingTerminalPosition) return;
+
+      const name = document.getElementById('terminal-name-input').value.trim();
+      const type = document.getElementById('terminal-type-select').value;
+
+      if (!name) {
+        alert('Please enter a terminal name');
+        return;
+      }
+
+      const { x, y } = window.pendingTerminalPosition;
+
+      const terminal = {
+        id: type, // Use the terminal type as ID (e.g., 'vex_terminal')
+        name: name, // Display name (e.g., 'Vex\'s Workstation')
+        x: x,
+        y: y,
+        type: type // Store type explicitly
+      };
+
+      terminals.push(terminal);
+
+      // Clear modal
+      document.getElementById('terminal-name-input').value = '';
+      document.getElementById('terminal-type-select').value = 'dougie_terminal';
+      document.getElementById('terminal-modal').style.display = 'none';
+      window.pendingTerminalPosition = null;
+
+      updateTerminalList();
+      autoSaveTerminals();
+      renderScene();
+      showNotification(`${terminal.name} (${type}) placed at (${x}, ${y})`, 'success', 2000);
+      console.log('Terminal placed:', terminal);
+    }
+
+    // Global keyboard handler for Escape key
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        // Close terminal modal if open
+        const terminalModal = document.getElementById('terminal-modal');
+        if (terminalModal && terminalModal.style.display === 'flex') {
+          cancelTerminalPlacement();
+          return;
+        }
+
+        // Exit terminal placement mode
+        if (placingTerminal) {
+          placingTerminal = false;
+          showNotification('Terminal placement cancelled', 'info', 2000);
+          return;
+        }
+
+        // Exit exit placement mode
+        if (placingExit) {
+          placingExit = false;
+          exitRectStart = null;
+          exitRectEnd = null;
+          pendingExitLabel = null;
+          renderScene();
+          showNotification('Exit placement cancelled', 'info', 2000);
+          return;
+        }
+
+        // Exit inpainting mode
+        if (maskEditMode !== 'view') {
+          setMaskEditMode('view');
+          showNotification('Inpainting mode disabled', 'info', 2000);
+          return;
+        }
+      }
+    });
+
     console.log('✓ Scene Generator ready');
   </script>
 
@@ -3668,6 +3857,85 @@
       <div style="display: flex; gap: 15px; justify-content: flex-end;">
         <button onclick="closePromptDialog()" style="background: #666; padding: 10px 30px;">Cancel</button>
         <button onclick="confirmPromptDialog()" style="background: #00ffff; color: #000; padding: 10px 30px;">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Character Configuration Modal -->
+  <div id="character-config-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.95); z-index: 10001; align-items: center; justify-content: center;">
+    <div style="background: #0a0a1a; border: 3px solid #ff00ff; padding: 30px; border-radius: 10px; max-width: 700px; width: 90%; max-height: 90vh; overflow-y: auto; box-shadow: 0 0 40px rgba(255,0,255,0.6);">
+      <h2 style="color: #ff00ff; margin: 0 0 20px 0; text-shadow: 0 0 10px #ff00ff;">👤 Configure Character</h2>
+
+      <div style="margin-bottom: 15px;">
+        <label style="color: #00ff00; display: block; margin-bottom: 5px; font-weight: bold;">Character Name:</label>
+        <input id="char-config-name" type="text" readonly style="width: 100%; padding: 10px; background: rgba(255,255,255,0.05); border: 2px solid #666; color: #888; font-family: 'Courier New', monospace; font-size: 14px;" />
+      </div>
+
+      <div style="margin-bottom: 15px;">
+        <label style="color: #00ff00; display: block; margin-bottom: 5px; font-weight: bold;">Character ID:</label>
+        <input id="char-config-id" type="text" placeholder="e.g., vex, dougie, patch" style="width: 100%; padding: 10px; background: rgba(0,255,255,0.1); border: 2px solid #00ffff; color: #00ffff; font-family: 'Courier New', monospace; font-size: 14px;" />
+        <div style="color: #888; font-size: 11px; margin-top: 5px;">Used to link NPC to terminal and missions (e.g., vex_terminal)</div>
+      </div>
+
+      <div style="margin-bottom: 15px;">
+        <label style="color: #00ff00; display: block; margin-bottom: 5px; font-weight: bold;">Role/Title:</label>
+        <input id="char-config-role" type="text" placeholder="e.g., Mentor & Leader of The Collective" style="width: 100%; padding: 10px; background: rgba(0,255,255,0.1); border: 2px solid #00ffff; color: #00ffff; font-family: 'Courier New', monospace; font-size: 14px;" />
+      </div>
+
+      <div style="margin-bottom: 15px;">
+        <label style="color: #00ff00; display: block; margin-bottom: 5px; font-weight: bold;">
+          AI System Prompt:
+          <span style="color: #888; font-weight: normal; font-size: 11px;">(Controls personality, knowledge, dialogue style)</span>
+        </label>
+        <textarea id="char-config-prompt" placeholder="Paste the character's system prompt here (e.g., from src/data/characters.js)" style="width: 100%; height: 300px; padding: 10px; background: rgba(0,255,255,0.1); border: 2px solid #00ffff; color: #00ffff; font-family: 'Courier New', monospace; font-size: 12px; resize: vertical; line-height: 1.4;"></textarea>
+        <div style="color: #ffff00; font-size: 11px; margin-top: 5px;">💡 Tip: Copy system prompt from src/data/characters.js</div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <label style="color: #00ff00; display: block; margin-bottom: 5px; font-weight: bold;">Initial Relationship:</label>
+        <input id="char-config-relationship" type="number" min="0" max="100" value="30" style="width: 100px; padding: 10px; background: rgba(0,255,255,0.1); border: 2px solid #00ffff; color: #00ffff; font-family: 'Courier New', monospace; font-size: 14px;" />
+        <span style="color: #888; font-size: 12px; margin-left: 10px;">/ 100 (0=hostile, 50=neutral, 100=trusted)</span>
+      </div>
+
+      <div style="color: #888; font-size: 12px; margin-bottom: 20px; padding: 10px; background: rgba(0,255,255,0.1); border: 1px solid #00ffff;">
+        ℹ️ This configuration will be saved with the scene and loaded when the NPC is spawned. The system prompt controls how the AI behaves in conversations.
+      </div>
+
+      <div style="display: flex; gap: 10px;">
+        <button onclick="cancelCharacterConfig()" style="flex: 1; background: #ff0000; color: #fff; border: none; padding: 12px; font-family: 'Courier New', monospace; font-weight: bold; cursor: pointer; font-size: 14px;">CANCEL</button>
+        <button onclick="saveCharacterConfig()" style="flex: 1; background: #ff00ff; color: #fff; border: none; padding: 12px; font-family: 'Courier New', monospace; font-weight: bold; cursor: pointer; font-size: 14px;">SAVE CONFIG</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Terminal Placement Modal -->
+  <div id="terminal-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.9); z-index: 10000; align-items: center; justify-content: center;">
+    <div style="background: #0a0a1a; border: 3px solid #00ffff; padding: 30px; border-radius: 10px; max-width: 500px; box-shadow: 0 0 40px rgba(0,255,255,0.6);">
+      <h2 style="color: #00ffff; margin: 0 0 20px 0; text-shadow: 0 0 10px #00ffff;">💻 Configure Terminal</h2>
+
+      <div style="margin-bottom: 20px;">
+        <label style="color: #00ff00; display: block; margin-bottom: 5px; font-weight: bold;">Display Name:</label>
+        <input id="terminal-name-input" type="text" placeholder="e.g., Vex's Workstation" style="width: 100%; padding: 10px; background: rgba(0,255,255,0.1); border: 2px solid #00ffff; color: #00ffff; font-family: 'Courier New', monospace; font-size: 14px;" />
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <label style="color: #00ff00; display: block; margin-bottom: 5px; font-weight: bold;">Terminal Type:</label>
+        <select id="terminal-type-select" style="width: 100%; padding: 10px; background: #0a0a1a; border: 2px solid #00ffff; color: #00ffff; font-family: 'Courier New', monospace; font-size: 14px; cursor: pointer;">
+          <option value="dougie_terminal" style="background: #0a0a1a; color: #00ffff;">dougie_terminal (Dougie Two-Shoes)</option>
+          <option value="vex_terminal" style="background: #0a0a1a; color: #00ffff;">vex_terminal (Vex - Mission 1.1)</option>
+          <option value="patch_terminal" style="background: #0a0a1a; color: #00ffff;">patch_terminal (Patch - Mission 1.2)</option>
+          <option value="ghost_terminal" style="background: #0a0a1a; color: #00ffff;">ghost_terminal (Ghost - Chapter 2)</option>
+          <option value="nova_terminal" style="background: #0a0a1a; color: #00ffff;">nova_terminal (Nova - Chapter 3)</option>
+        </select>
+      </div>
+
+      <div style="color: #888; font-size: 12px; margin-bottom: 20px; padding: 10px; background: rgba(255,255,0,0.1); border: 1px solid #ffff00;">
+        ⚠️ Each terminal type loads different files and user accounts. Choose based on which NPC owns this terminal.
+      </div>
+
+      <div style="display: flex; gap: 10px;">
+        <button onclick="cancelTerminalPlacement()" style="flex: 1; background: #ff0000; color: #fff; border: none; padding: 12px; font-family: 'Courier New', monospace; font-weight: bold; cursor: pointer; font-size: 14px;">CANCEL</button>
+        <button onclick="confirmTerminalPlacement()" style="flex: 1; background: #00ff00; color: #000; border: none; padding: 12px; font-family: 'Courier New', monospace; font-weight: bold; cursor: pointer; font-size: 14px;">PLACE TERMINAL</button>
       </div>
     </div>
   </div>

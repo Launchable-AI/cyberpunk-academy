@@ -689,11 +689,8 @@ export default class GameScene extends Phaser.Scene {
             if (distance < interactionDistance) {
                 this.nearbyTerminal = terminal;
 
-                // Show bubble above terminal
+                // Show bubble above terminal (no bottom text prompt for terminals)
                 this.interactionBubble.show(terminal, 'Use Terminal', '🖥️', 'SPACE');
-
-                this.interactionPrompt.setText(`[E] Access ${terminal.name || 'Terminal'}`);
-                this.interactionPrompt.setVisible(true);
                 return;
             }
         }

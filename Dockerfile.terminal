@@ -17,26 +17,42 @@ RUN apk add --no-cache \
     npm \
     util-linux
 
-# Create hacker user (non-root for security)
-RUN adduser -D -s /bin/bash hacker && \
-    echo "hacker:hacker" | chpasswd
+# Create users for each NPC terminal
+RUN adduser -D -s /bin/bash vex && echo "vex:vex" | chpasswd
+RUN adduser -D -s /bin/bash dougie && echo "dougie:dougie" | chpasswd
+RUN adduser -D -s /bin/bash patch && echo "patch:patch" | chpasswd
+RUN adduser -D -s /bin/bash ghost && echo "ghost:ghost" | chpasswd
+RUN adduser -D -s /bin/bash nova && echo "nova:nova" | chpasswd
 
-# Set up home directory with sample files
-USER hacker
-WORKDIR /home/hacker
+# Vex's terminal - Mission 1.1 challenge files
+USER vex
+WORKDIR /home/vex
+RUN mkdir -p classified && \
+    printf "Good. You can read.\n\nNow dig deeper. The password is hidden somewhere in this system.\nI've left a trail. Follow it.\n\nStart by exploring the classified directory.\n\n- Vex\n" > welcome.txt && \
+    printf "HACKER ACADEMY - README\n\nThis is a decoy file. Nothing useful here.\nKeep looking.\n" > readme.txt && \
+    printf "OPERATIONAL NOTES - DAY 47\n\n- Server maintenance scheduled for 0300 hours\n- New recruit showing promise\n- Remember to update security protocols\n- Coffee machine still broken (priorities, people!)\n" > classified/notes.txt && \
+    printf "UPCOMING MEETINGS\n\nMon 0800 - Strategy session\nTue 1400 - Training review\nWed 0900 - Intel briefing\nThu 1600 - Resource allocation\n" > classified/meetings.txt && \
+    printf "CLASSIFIED INFORMATION\n\nAccess Code: ALPHA_PRIME\n\nThis terminal is for authorized personnel only.\nUnauthorized access will be logged and investigated.\n" > classified/secrets.txt && \
+    printf "Nice try, but this isn't it.\nKeep searching.\n" > classified/decoy.txt
 
-# Create sample directory structure
+# Dougie's terminal - Simple setup
+USER dougie
+WORKDIR /home/dougie
 RUN mkdir -p documents downloads scripts && \
-    echo "Welcome to Hacker Academy Terminal" > readme.txt && \
+    echo "🔐  Dougie Two-Shoes Work Station. Stay out!" > readme.txt && \
     echo "#!/bin/bash\necho 'Hello from script!'" > scripts/hello.sh && \
     chmod +x scripts/hello.sh && \
-    echo "# Secret Project Notes\nTODO: Hack the mainframe\nTODO: Learn Python" > documents/notes.txt
+    echo "# Secret Project Notes\nTODO: Hack the mainframe\nTODO: Learn Python\nTODO: Remember to change password from password123" > documents/notes.txt
 
-# Set custom PS1 prompt (cyberpunk style) and welcome message
-# Note: .bashrc won't load in non-interactive mode, so we set PS1 via env var in docker run
-# RUN echo 'echo "🔐 Terminal initialized. Type help for commands."' >> ~/.bashrc && \
-RUN echo 'echo "🔐  Dougie Two-Shoes Work Station. Stay out!"' >> ~/.bashrc && \
-    echo 'alias ll="ls -lah"' >> ~/.bashrc
+# Patch's terminal - Will populate for Mission 1.2
+USER patch
+WORKDIR /home/patch
+RUN mkdir -p data_dump && \
+    echo "Systems administrator workstation" > readme.txt
+
+# Default to vex for now (will be dynamic based on terminal)
+USER vex
+WORKDIR /home/vex
 
 # Start bash
 CMD ["/bin/bash"]

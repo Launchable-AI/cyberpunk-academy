@@ -1404,8 +1404,9 @@ app.post('/api/terminal/create', async (req, res) => {
       return res.status(503).json({ error: 'Terminal server not initialized' });
     }
 
+    const { terminalId } = req.body;
     const { sessionId } = terminalServer.createSession();
-    const wsUrl = `ws://localhost:${global.serverPort}/ws/terminal?sessionId=${sessionId}`;
+    const wsUrl = `ws://localhost:${global.serverPort}/ws/terminal?sessionId=${sessionId}&terminalId=${terminalId || 'dougie_terminal'}`;
 
     return res.json({
       sessionId,

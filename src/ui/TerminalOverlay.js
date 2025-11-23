@@ -307,7 +307,9 @@ export default class TerminalOverlay {
       const response = await fetch(`${baseUrl}/api/terminal/create`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify({
+          terminalId: this.terminalData.id || 'dougie_terminal'
+        }),
       });
 
       if (!response.ok) {
@@ -329,9 +331,31 @@ export default class TerminalOverlay {
         // this.terminal.writeln("\x1b[32m✓ Connection established\x1b[0m");
         this.terminal.writeln("");
 
+        // Track current line for exit detection
+        let currentLine = '';
+
         // Send user input to shell
         this.terminal.onData((data) => {
           console.log("Terminal input:", data.charCodeAt(0), data);
+
+          // Track typed characters to detect 'exit' command
+          const charCode = data.charCodeAt(0);
+          if (charCode === 13) {
+            // Enter pressed - check if command is 'exit'
+            if (currentLine.trim() === 'exit') {
+              console.log('Exit command detected, closing terminal');
+              // Close after a short delay to let the shell process the command
+              setTimeout(() => this.close(), 500);
+            }
+            currentLine = '';
+          } else if (charCode === 127 || charCode === 8) {
+            // Backspace
+            currentLine = currentLine.slice(0, -1);
+          } else if (charCode >= 32 && charCode < 127) {
+            // Regular character
+            currentLine += data;
+          }
+
           if (this.ws && this.ws.readyState === WebSocket.OPEN) {
             console.log("Sending to WebSocket");
             this.ws.send(data);

@@ -26,18 +26,19 @@ export class TerminalServer {
   async handleConnection(ws, req) {
     const url = new URL(req.url, "http://localhost");
     const sessionId = url.searchParams.get("sessionId");
+    const terminalId = url.searchParams.get("terminalId") || "dougie_terminal";
 
     if (!sessionId) {
       ws.close(1008, "Session ID required");
       return;
     }
 
-    console.log(`🔧 Terminal connection: ${sessionId}`);
+    console.log(`🔧 Terminal connection: ${sessionId} (${terminalId})`);
 
     try {
       // For development: spawn Docker container with bash
       // For production: this will be replaced with E2B SDK
-      const shell = await this.spawnDockerShell(sessionId);
+      const shell = await this.spawnDockerShell(sessionId, terminalId);
 
       this.sessions.set(sessionId, { process: shell, ws });
 
@@ -122,10 +123,48 @@ export class TerminalServer {
   }
 
   /**
+   * Get terminal configuration based on terminal ID
+   */
+  getTerminalConfig(terminalId) {
+    const configs = {
+      'vex_terminal': {
+        user: 'vex',
+        workdir: '/home/vex',
+        ps1: 'PS1=\\[\\033[32m\\]vex@vex-terminal\\[\\033[0m\\]:\\[\\033[34m\\]\\w\\[\\033[0m\\]\\$ '
+      },
+      'dougie_terminal': {
+        user: 'dougie',
+        workdir: '/home/dougie',
+        ps1: 'PS1=\\[\\033[32m\\]dougie@dougie-terminal\\[\\033[0m\\]:\\[\\033[34m\\]\\w\\[\\033[0m\\]\\$ '
+      },
+      'patch_terminal': {
+        user: 'patch',
+        workdir: '/home/patch',
+        ps1: 'PS1=\\[\\033[32m\\]patch@patch-terminal\\[\\033[0m\\]:\\[\\033[34m\\]\\w\\[\\033[0m\\]\\$ '
+      },
+      'ghost_terminal': {
+        user: 'ghost',
+        workdir: '/home/ghost',
+        ps1: 'PS1=\\[\\033[32m\\]ghost@ghost-terminal\\[\\033[0m\\]:\\[\\033[34m\\]\\w\\[\\033[0m\\]\\$ '
+      },
+      'nova_terminal': {
+        user: 'nova',
+        workdir: '/home/nova',
+        ps1: 'PS1=\\[\\033[32m\\]nova@nova-terminal\\[\\033[0m\\]:\\[\\033[34m\\]\\w\\[\\033[0m\\]\\$ '
+      }
+    };
+
+    return configs[terminalId] || configs['dougie_terminal'];
+  }
+
+  /**
    * Spawn a bash shell in Docker container
    * For development purposes - will be replaced with E2B
    */
-  async spawnDockerShell(sessionId) {
+  async spawnDockerShell(sessionId, terminalId = 'dougie_terminal') {
+    // Map terminal ID to user and working directory
+    const terminalConfig = this.getTerminalConfig(terminalId);
+
     // Check if running in Docker-capable environment
     const platform = os.platform();
 
@@ -142,7 +181,7 @@ export class TerminalServer {
       });
 
       // Docker is available - spawn container
-      console.log("   Using Docker container");
+      console.log(`   Using Docker container for user: ${terminalConfig.user}`);
       const containerName = `terminal-${sessionId}`;
 
       // Use 'script' to create a pseudo-TTY for proper bash behavior
@@ -162,7 +201,11 @@ export class TerminalServer {
         "-e",
         "TERM=xterm-256color", // Set terminal type
         "-e",
-        "PS1=\\[\\033[32m\\]hacker@academy\\[\\033[0m\\]:\\[\\033[34m\\]\\w\\[\\033[0m\\]\\$ ", // Custom prompt
+        terminalConfig.ps1, // Dynamic prompt based on terminal
+        "-w",
+        terminalConfig.workdir, // Set working directory
+        "-u",
+        terminalConfig.user, // Run as specific user
         "hacker-academy-terminal", // Our custom image
         "script",
         "-qec",

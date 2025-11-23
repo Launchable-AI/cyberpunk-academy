@@ -697,7 +697,6 @@ export default class SceneLoader {
                 console.log(`    Frame count: ${charData.frameCount || 8}`);
                 console.log(`    Directions data:`, charData.directions);
 
-                let frameCount = charData.frameCount || 8;
                 // Extract base path by removing the direction folder at the end
                 const basePath = charData.directions?.down
                     ? charData.directions.down.replace(/\/frames\/(down|up|left|right)\/?$/, '/frames/')
@@ -713,16 +712,22 @@ export default class SceneLoader {
                 };
                 this.scene.load.on('loaderror', errorHandler);
 
-                // Load frames for all 4 directions
+                // Dynamically detect frame count by trying to load frames until we hit a 404
+                // Start with specified frameCount or reasonable default
+                let maxFramesToTry = charData.frameCount || 20;
                 const directions = ['down', 'right', 'left', 'up'];
+
+                console.log(`    Attempting to load up to ${maxFramesToTry} frames per direction...`);
+
+                // Load frames for all 4 directions
                 for (const dir of directions) {
                     const animKey = `${charData.id}-${dir}`;
 
                     // Skip if animation already created
                     if (this.scene.anims.exists(animKey)) continue;
 
-                    // Load all frame images for this direction
-                    for (let i = 1; i <= frameCount; i++) {
+                    // Try to load frames (loader will track errors)
+                    for (let i = 1; i <= maxFramesToTry; i++) {
                         const frameKey = `${charData.id}-${dir}-${i}`;
                         if (!this.scene.textures.exists(frameKey)) {
                             const framePath = `${basePath}${dir}/frame_${i.toString().padStart(4, '0')}_transparent.png`;
@@ -732,7 +737,7 @@ export default class SceneLoader {
                 }
 
                 // ALWAYS wait for loader to complete
-                const totalFrames = frameCount * 4;
+                const totalFrames = maxFramesToTry * 4;
                 if (this.scene.load.totalToLoad > 0) {
                     // Wait for any pending loads first
                     if (this.scene.load.isLoading()) {
@@ -744,7 +749,7 @@ export default class SceneLoader {
 
                     // Start our load
                     if (this.scene.load.totalToLoad > 0) {
-                        console.log(`  Loading ${totalFrames} frames for ${charData.name}...`);
+                        console.log(`  Loading up to ${totalFrames} frames for ${charData.name}...`);
                         await new Promise(resolve => {
                             this.scene.load.once('complete', resolve);
                             this.scene.load.start();
@@ -758,37 +763,37 @@ export default class SceneLoader {
                     console.error(`  ❌ ${loadErrors.length} file(s) failed to load:`, loadErrors);
                 }
 
-                // Verify all textures loaded before creating animations
-                let missingFrames = 0;
-                let actualFrameCount = 0;
+                // Count how many frames actually loaded per direction
+                const framesPerDirection = {};
                 for (const dir of directions) {
-                    for (let i = 1; i <= frameCount; i++) {
+                    framesPerDirection[dir] = 0;
+                    for (let i = 1; i <= maxFramesToTry; i++) {
                         const frameKey = `${charData.id}-${dir}-${i}`;
-                        if (!this.scene.textures.exists(frameKey)) {
-                            console.error(`  ❌ Missing texture: ${frameKey}`);
-                            missingFrames++;
-                        } else {
-                            // Check if it's the missing texture placeholder
+                        if (this.scene.textures.exists(frameKey)) {
                             const texture = this.scene.textures.get(frameKey);
-                            if (texture.key === '__MISSING') {
-                                console.error(`  ❌ Texture failed to load: ${frameKey}`);
-                                missingFrames++;
+                            if (texture.key !== '__MISSING') {
+                                framesPerDirection[dir]++;
                             } else {
-                                actualFrameCount++;
+                                break; // Stop counting when we hit missing frames
                             }
+                        } else {
+                            break; // Stop when frames don't exist
                         }
                     }
                 }
 
-                if (missingFrames > 0) {
-                    console.warn(`  ⚠️  ${missingFrames}/${totalFrames} frames failed to load for ${charData.name}`);
-                    console.warn(`  ⚠️  Using ${actualFrameCount} valid frames instead`);
-                    // Adjust frameCount to only use frames that actually loaded
-                    frameCount = Math.floor(actualFrameCount / 4);
-                    console.log(`  ✓ Adjusted frame count to ${frameCount} frames per direction`);
-                } else {
-                    console.log(`  ✓ Verified ${totalFrames} frames for ${charData.name}`);
+                // Use the minimum frame count across all directions
+                const frameCount = Math.min(...Object.values(framesPerDirection));
+                const actualFrameCount = frameCount * 4;
+
+                if (frameCount === 0) {
+                    console.error(`  ❌ No valid frames found for ${charData.name}`);
+                    this.scene.load.off('loaderror', errorHandler);
+                    return;
                 }
+
+                console.log(`  ✓ Detected frame counts:`, framesPerDirection);
+                console.log(`  ✓ Using ${frameCount} frames per direction (${actualFrameCount} total)`)
 
                 // Create Phaser animations for each direction
                 for (const dir of directions) {

@@ -59,30 +59,56 @@ export default class InteractionBubble {
      * @param {String} actionLabel - e.g., "Talk", "Use", "Examine"
      * @param {String} icon - Emoji icon (default: 💬)
      * @param {String} keyLabel - Key to press (default: 'SPACE')
+     * @param {Number} width - Bubble width (default: auto-sized based on label)
      */
-    show(target, actionLabel = 'Talk', icon = '💬', keyLabel = 'SPACE') {
+    show(target, actionLabel = 'Talk', icon = '💬', keyLabel = 'SPACE', width = null) {
         this.currentTarget = target;
         this.isVisible = true;
+
+        // Auto-size bubble based on action label length if width not provided
+        if (!width) {
+            width = actionLabel.length > 6 ? 140 : 100;
+        }
+
+        // Store width for update method
+        this.currentWidth = width;
 
         // Position above target
         const x = target.x;
         const y = target.y - (target.displayHeight || target.height || 60) / 2 - 40;
 
-        // Draw bubble
-        this.drawBubble(x, y, actionLabel);
+        // Draw bubble with specified width
+        this.drawBubble(x, y, actionLabel, width);
 
-        // Position icon on left
-        this.icon.setText(icon);
-        this.icon.setPosition(x - 45, y);
+        // Different layouts for short vs long labels
+        const isShortLabel = actionLabel.length <= 6; // "Talk", "Use", etc.
 
-        // Update and position label text (top row, larger)
-        this.labelText.setText(actionLabel);
-        this.labelText.setPosition(x + 15, y - 6);
+        if (isShortLabel) {
+            // Centered layout for short labels
+            this.icon.setText(icon);
+            this.icon.setPosition(x - 25, y);
 
-        // Update and position key text (bottom row, smaller)
-        this.keyText.setText(keyLabel);
-        this.keyText.setFontSize(10);
-        this.keyText.setPosition(x + 15, y + 8);
+            this.labelText.setText(actionLabel);
+            this.labelText.setPosition(x + 10, y - 6);
+
+            this.keyText.setText(keyLabel);
+            this.keyText.setFontSize(10);
+            this.keyText.setPosition(x + 10, y + 8);
+        } else {
+            // Left-aligned layout for longer labels
+            const iconX = x - width / 2 + 30;
+            const textX = x - width / 2 + 65;
+
+            this.icon.setText(icon);
+            this.icon.setPosition(iconX, y);
+
+            this.labelText.setText(actionLabel);
+            this.labelText.setPosition(textX, y - 6);
+
+            this.keyText.setText(keyLabel);
+            this.keyText.setFontSize(10);
+            this.keyText.setPosition(textX, y + 8);
+        }
 
         // Show elements
         this.elements.forEach(el => el.setVisible(true));
@@ -116,11 +142,10 @@ export default class InteractionBubble {
         });
     }
 
-    drawBubble(x, y, actionLabel) {
+    drawBubble(x, y, actionLabel, width = 140) {
         this.bubble.clear();
 
-        // Wider bubble for better text display
-        const width = 140;
+        // Bubble dimensions
         const height = 42;
         const bubbleX = x - width / 2;
         const bubbleY = y - height / 2;
@@ -173,8 +198,8 @@ export default class InteractionBubble {
             const x = this.currentTarget.x;
             const y = this.currentTarget.y - (this.currentTarget.displayHeight || this.currentTarget.height || 60) / 2 - 40;
 
-            // Redraw bubble at new position
-            this.drawBubble(x, y, this.labelText.text);
+            // Redraw bubble at new position with stored width
+            this.drawBubble(x, y, this.labelText.text, this.currentWidth || 140);
 
             // Note: Text positions will update via tweens
         }
