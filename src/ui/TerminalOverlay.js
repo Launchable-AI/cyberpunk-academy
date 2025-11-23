@@ -5,6 +5,7 @@
 
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { skillTree } from "../systems/SkillTree.js";
 
 export default class TerminalOverlay {
   constructor(scene) {
@@ -338,15 +339,27 @@ export default class TerminalOverlay {
         this.terminal.onData((data) => {
           console.log("Terminal input:", data.charCodeAt(0), data);
 
-          // Track typed characters to detect 'exit' command
+          // Track typed characters to detect commands
           const charCode = data.charCodeAt(0);
           if (charCode === 13) {
-            // Enter pressed - check if command is 'exit'
-            if (currentLine.trim() === 'exit') {
+            // Enter pressed - process the command
+            const command = currentLine.trim();
+
+            // Check if command is 'exit'
+            if (command === 'exit') {
               console.log('Exit command detected, closing terminal');
-              // Close after a short delay to let the shell process the command
               setTimeout(() => this.close(), 500);
             }
+
+            // Record command in skill tree
+            if (command) {
+              const result = skillTree.recordCommand(command);
+              if (result && result.unlocked) {
+                // Show notification for new skill
+                this.showSkillUnlockNotification(result.command);
+              }
+            }
+
             currentLine = '';
           } else if (charCode === 127 || charCode === 8) {
             // Backspace
@@ -487,6 +500,22 @@ export default class TerminalOverlay {
           this.terminal.writeln("");
         }
         break;
+    }
+  }
+
+  /**
+   * Show skill unlock notification
+   */
+  showSkillUnlockNotification(commandDef) {
+    // Use scene's notification system if available
+    if (this.scene.showNotification) {
+      this.scene.showNotification(
+        `New Skill: ${commandDef.displayName}`,
+        'success'
+      );
+    } else {
+      // Fallback to console
+      console.log(`🎓 ${commandDef.icon} ${commandDef.displayName} - ${commandDef.description}`);
     }
   }
 

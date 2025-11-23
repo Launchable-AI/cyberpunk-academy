@@ -647,6 +647,11 @@ export default class GameScene extends Phaser.Scene {
             this.fpsText.setText('FPS: ' + Math.round(this.game.loop.actualFps));
         }
 
+        // Update dialogue box (handles keyboard scrolling)
+        if (this.dialogueBox) {
+            this.dialogueBox.update();
+        }
+
         // Don't move if dialogue is active
         if (!this.dialogueBox.isActive()) {
             this.handlePlayerMovement();

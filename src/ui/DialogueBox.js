@@ -27,6 +27,9 @@ export default class DialogueBox {
     this.maxVisibleLines = 12; // Default to expanded (12 lines)
     this.autoScrolling = true; // Auto-scroll during streaming
 
+    // Keyboard controls
+    this.cursors = null;
+
     // Callbacks
     this.onComplete = null;
 
@@ -494,6 +497,11 @@ export default class DialogueBox {
 
     console.log("Dialogue box shown, elements visible");
 
+    // Set up keyboard controls
+    if (!this.cursors) {
+      this.cursors = this.scene.input.keyboard.createCursorKeys();
+    }
+
     // Start typewriter effect
     this.startTypewriter();
   }
@@ -886,5 +894,20 @@ export default class DialogueBox {
 
   isActive() {
     return this.isVisible;
+  }
+
+  /**
+   * Update method to handle keyboard input
+   * Should be called from scene's update loop
+   */
+  update() {
+    if (!this.isVisible || !this.cursors) return;
+
+    // Handle up/down arrow keys for scrolling
+    if (Phaser.Input.Keyboard.JustDown(this.cursors.up)) {
+      this.scroll(-1);
+    } else if (Phaser.Input.Keyboard.JustDown(this.cursors.down)) {
+      this.scroll(1);
+    }
   }
 }

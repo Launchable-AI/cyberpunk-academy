@@ -194,30 +194,69 @@ document.addEventListener('DOMContentLoaded', () => {
         container.innerHTML = html;
     }
 
-    function renderSkills(scene) {
+    async function renderSkills(scene) {
         const container = document.getElementById('tab-skills');
         if (!container) return;
 
-        const skills = {
-            hacking: { level: 2, maxLevel: 5 },
-            stealth: { level: 1, maxLevel: 5 },
-            combat: { level: 1, maxLevel: 5 },
-            social: { level: 3, maxLevel: 5 }
-        };
+        // Import skill tree
+        const { skillTree } = await import('./systems/SkillTree.js');
+        const stats = skillTree.getStats();
 
-        let html = '<div style="color: #ff00ff; font-weight: bold; font-size: 16px; margin-bottom: 15px;">SKILL PROGRESSION</div>';
-
-        Object.entries(skills).forEach(([name, skill]) => {
-            const progress = (skill.level / skill.maxLevel) * 100;
-            html += `
-                <div style="margin-bottom: 20px;">
-                    <div style="color: #00ffff; font-weight: bold; font-size: 12px; text-transform: uppercase; margin-bottom: 5px;">${name}</div>
-                    <div style="color: #fff; font-size: 11px; margin-bottom: 5px;">Level: ${skill.level}/${skill.maxLevel}</div>
-                    <div style="width: 100%; height: 16px; background: rgba(26, 26, 46, 0.8); border: 1px solid #00ffff; border-radius: 2px; overflow: hidden;">
-                        <div style="width: ${progress}%; height: 100%; background: linear-gradient(90deg, #00ffff, #00ff00); box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);"></div>
-                    </div>
+        let html = `
+            <div style="color: #ff00ff; font-weight: bold; font-size: 16px; margin-bottom: 15px; text-shadow: 0 0 10px #ff00ff;">
+                TERMINAL SKILLS
+            </div>
+            <div style="margin-bottom: 20px; padding: 10px; background: rgba(0, 255, 255, 0.1); border: 1px solid #00ffff; border-radius: 5px;">
+                <div style="color: #00ffff; font-size: 12px;">Commands Learned: ${stats.unlockedCount}/${stats.totalCommands}</div>
+                <div style="color: #00ff00; font-size: 12px; margin-top: 3px;">Total XP: ${stats.totalXP}</div>
+                <div style="width: 100%; height: 12px; background: rgba(0, 0, 0, 0.5); border: 1px solid #00ffff; border-radius: 2px; overflow: hidden; margin-top: 8px;">
+                    <div style="width: ${stats.progressPercent}%; height: 100%; background: linear-gradient(90deg, #00ffff, #00ff00); box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);"></div>
                 </div>
+            </div>
+        `;
+
+        // Categories
+        const categories = [
+            { id: 'navigation', name: 'Navigation', icon: '🧭' },
+            { id: 'file_operations', name: 'File Operations', icon: '📁' },
+            { id: 'text_processing', name: 'Text Processing', icon: '📝' },
+            { id: 'permissions', name: 'Permissions', icon: '🔐' },
+            { id: 'system', name: 'System', icon: '⚙️' },
+            { id: 'scripting', name: 'Scripting', icon: '📜' }
+        ];
+
+        categories.forEach(cat => {
+            const unlocked = skillTree.getUnlockedByCategory(cat.id);
+            const total = skillTree.getCommandsByCategory(cat.id);
+            const xp = stats.categories[cat.id];
+
+            html += `
+                <div style="margin-bottom: 20px; background: rgba(26, 26, 46, 0.6); border: 1px solid #00ffff; border-radius: 5px; padding: 12px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <div style="color: #00ffff; font-weight: bold; font-size: 13px;">${cat.icon} ${cat.name}</div>
+                        <div style="color: #00ff00; font-size: 11px;">${xp} XP</div>
+                    </div>
+                    <div style="color: #888; font-size: 11px; margin-bottom: 8px;">${unlocked.length}/${total.length} commands</div>
             `;
+
+            // Show unlocked commands
+            if (unlocked.length > 0) {
+                unlocked.forEach(cmd => {
+                    const usageCount = skillTree.skills.commandUsageCount[cmd.name] || 0;
+                    html += `
+                        <div style="margin: 5px 0; padding: 8px; background: rgba(0, 255, 0, 0.1); border-left: 3px solid #00ff00; cursor: pointer;"
+                             onclick="showCommandDetails('${cmd.name}')"
+                             onmouseover="this.style.background='rgba(0, 255, 0, 0.2)'"
+                             onmouseout="this.style.background='rgba(0, 255, 0, 0.1)'">
+                            <div style="color: #00ff00; font-weight: bold; font-size: 12px;">${cmd.icon} ${cmd.displayName}</div>
+                            <div style="color: #aaa; font-size: 10px; margin-top: 2px;">${cmd.description}</div>
+                            <div style="color: #666; font-size: 9px; margin-top: 3px;">Used ${usageCount} times</div>
+                        </div>
+                    `;
+                });
+            }
+
+            html += '</div>';
         });
 
         container.innerHTML = html;
