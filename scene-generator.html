@@ -685,8 +685,8 @@
       <button onclick="setSpawnPoint()" class="secondary">📍 Set Player Spawn</button>
       <div id="spawn-info" class="info-text"></div>
 
-      <h3>Place Characters</h3>
-      <button onclick="placeCharacter()" class="secondary">👤 Place Character</button>
+      <h3>Place NPCs</h3>
+      <button onclick="placeCharacter()" class="secondary">👤 Place NPC</button>
       <div id="character-list" class="list-container"></div>
 
       <button onclick="toggleCharacterPreview()" id="char-preview-toggle" class="secondary">
@@ -746,6 +746,8 @@
     let draggingExit = false; // Track if dragging an exit zone
     let selectedTerminal = null; // For editing terminals
     let draggingTerminal = false; // Track if dragging a terminal
+    let selectedCharacter = null; // For editing/dragging placed characters
+    let draggingCharacter = false; // Track if dragging a character
     let resizingExit = false; // Track if resizing an exit zone handle
     let cursorPos = null; // {x, y} for brush preview
     let characterFrames = {}; // Store loaded frame images by character ID
@@ -1523,17 +1525,26 @@
           return;
         }
 
-        // No frame loading needed - just display character list!
+        // Store all characters globally for modal access
+        window.allAvailableCharacters = availableCharacters;
+
+        // Display first 10 characters with thumbnails
         list.innerHTML = '';
-        availableCharacters.forEach(char => {
+        const displayCount = Math.min(availableCharacters.length, 10);
+
+        for (let i = 0; i < displayCount; i++) {
+          const char = availableCharacters[i];
           const item = document.createElement('div');
           item.style.cssText = `
-            padding: 5px;
+            padding: 8px;
             margin-bottom: 5px;
             background: #001a33;
             border: 1px solid #00ffff;
             cursor: pointer;
             transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
           `;
 
           // Show character name (avoid showing raw IDs)
@@ -1544,12 +1555,44 @@
             displayName = char.userPrompt || char.prompt || 'Unnamed Character';
           }
 
-          item.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span>${displayName}</span>
-              <button onclick="event.stopPropagation(); openCharacterConfig('${char.id}', '${displayName}')" style="background: #ff00ff; color: #fff; border: none; padding: 3px 8px; font-size: 11px; cursor: pointer; border-radius: 3px;">⚙️ CONFIG</button>
-            </div>
-          `;
+          // Add thumbnail if portrait exists
+          const thumbnailUrl = char.assets?.portrait?.localPath
+            ? `/assets/characters/${char.id}/${char.assets.portrait.localPath}`
+            : null;
+
+          if (thumbnailUrl) {
+            const thumbnail = document.createElement('img');
+            thumbnail.src = thumbnailUrl;
+            thumbnail.style.cssText = `
+              width: 40px;
+              height: 40px;
+              object-fit: cover;
+              border: 1px solid #00ffff;
+              border-radius: 3px;
+            `;
+            item.appendChild(thumbnail);
+          } else {
+            // Placeholder if no thumbnail
+            const placeholder = document.createElement('div');
+            placeholder.textContent = '👤';
+            placeholder.style.cssText = `
+              width: 40px;
+              height: 40px;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              background: rgba(0, 255, 255, 0.1);
+              border: 1px solid #00ffff;
+              border-radius: 3px;
+              font-size: 24px;
+            `;
+            item.appendChild(placeholder);
+          }
+
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = displayName;
+          nameSpan.style.cssText = 'flex: 1; color: #00ffff;';
+          item.appendChild(nameSpan);
 
           item.onclick = () => selectCharacterForPlacement({
             id: char.id,
@@ -1568,7 +1611,17 @@
             item.style.background = '#001a33';
           };
           list.appendChild(item);
-        });
+        }
+
+        // Add "Show All" button if there are more than 10 characters
+        if (availableCharacters.length > 10) {
+          const showAllBtn = document.createElement('button');
+          showAllBtn.textContent = `📋 Show All (${availableCharacters.length} sprites)`;
+          showAllBtn.className = 'secondary';
+          showAllBtn.style.cssText = 'width: 100%; margin-top: 10px;';
+          showAllBtn.onclick = () => showAllCharactersModal();
+          list.appendChild(showAllBtn);
+        }
 
       } catch (error) {
         list.innerHTML = '<div style="color: #ff0000;">Failed to load characters</div>';
@@ -1891,6 +1944,19 @@
       return -1;
     }
 
+    // Helper: Find which placed character is at the point (returns index or -1)
+    function getCharacterAtPoint(x, y) {
+      const clickRadius = 30; // Hit area around character
+      for (let i = characters.length - 1; i >= 0; i--) {
+        const char = characters[i];
+        const dist = Math.sqrt((x - char.x) ** 2 + (y - char.y) ** 2);
+        if (dist < clickRadius) {
+          return i;
+        }
+      }
+      return -1;
+    }
+
     // Get which resize handle (if any) is at the given point for selected exit
     function getExitResizeHandle(x, y) {
       if (selectedExit === null || selectedExit >= exits.length) return null;
@@ -1989,6 +2055,21 @@
         }
       }
 
+      // Check if clicking on a placed character
+      const characterIndex = getCharacterAtPoint(x, y);
+      if (characterIndex !== -1 && !placingExit && !settingSpawn && !placingCharacter && !placingTerminal && maskEditMode === 'view') {
+        if (e.shiftKey) {
+          // Shift+click = drag character
+          selectedCharacter = characterIndex;
+          draggingCharacter = true;
+          renderScene();
+        } else {
+          // Normal click = configure
+          openCharacterConfigByIndex(characterIndex);
+        }
+        return;
+      }
+
       // Check if clicking on a terminal to drag it
       const terminalIndex = getTerminalAtPoint(x, y);
       if (terminalIndex !== -1 && !placingExit && !settingSpawn && !placingCharacter && !placingTerminal && maskEditMode === 'view') {
@@ -2032,8 +2113,11 @@
         const charId = selectedCharacterForPlacement.id;
         const frameCount = selectedCharacterForPlacement.frames?.down?.count || 8;
 
+        const instanceId = `${charId}_${Date.now()}`; // Unique instance ID
+
         const character = {
-          id: charId,
+          instanceId: instanceId, // Unique ID for this placed instance
+          id: charId, // Sprite ID
           name: selectedCharacterForPlacement.name,
           x: x,
           y: y,
@@ -2046,11 +2130,13 @@
         selectedCharacterForPlacement = null;
 
         renderScene();
-        showNotification(`${character.name} placed at (${x}, ${y})`, 'success', 2000);
         console.log('Character placed:', character);
 
         // Auto-save characters
         autoSaveCharacters();
+
+        // Immediately open config modal for the new character instance
+        openCharacterConfigByIndex(characters.length - 1);
 
         return;
       }
@@ -2119,6 +2205,15 @@
         const x = Math.max(0, Math.min(cursorPos.x, gridOverlay.width - 1));
         const y = Math.max(0, Math.min(cursorPos.y, gridOverlay.height - 1));
         resizeInpaintRect(resizingHandle, x, y);
+        renderScene();
+        return;
+      }
+
+      // Dragging character
+      if (draggingCharacter && selectedCharacter !== null) {
+        characters[selectedCharacter].x = cursorPos.x;
+        characters[selectedCharacter].y = cursorPos.y;
+        gridOverlay.style.cursor = 'move';
         renderScene();
         return;
       }
@@ -2240,16 +2335,22 @@
       if (placingExit || (maskEditMode !== 'view' && !inpaintingMode)) {
         gridOverlay.style.cursor = 'crosshair';
       } else if (!settingSpawn && !placingCharacter && !placingTerminal && !inpaintingMode) {
-        // Check if hovering over terminal
-        const hoverTerminal = getTerminalAtPoint(cursorPos.x, cursorPos.y);
-        if (hoverTerminal !== -1) {
-          gridOverlay.style.cursor = 'move';
+        // Check if hovering over character
+        const hoverCharacter = getCharacterAtPoint(cursorPos.x, cursorPos.y);
+        if (hoverCharacter !== -1) {
+          gridOverlay.style.cursor = 'pointer';
         } else {
-          const hoverExit = getExitAtPoint(cursorPos.x, cursorPos.y);
-          if (hoverExit !== -1) {
+          // Check if hovering over terminal
+          const hoverTerminal = getTerminalAtPoint(cursorPos.x, cursorPos.y);
+          if (hoverTerminal !== -1) {
             gridOverlay.style.cursor = 'move';
           } else {
-            gridOverlay.style.cursor = 'default';
+            const hoverExit = getExitAtPoint(cursorPos.x, cursorPos.y);
+            if (hoverExit !== -1) {
+              gridOverlay.style.cursor = 'move';
+            } else {
+              gridOverlay.style.cursor = 'default';
+            }
           }
         }
       }
@@ -2323,6 +2424,14 @@
         document.getElementById('inpaint-status').textContent = isTooSmall
           ? `⚠️ Too small: ${width}×${height} - need 20×20 minimum`
           : `✓ Region ${width}×${height} - ready to inpaint!`;
+        renderScene();
+        return;
+      }
+
+      // Finish dragging character
+      if (draggingCharacter) {
+        draggingCharacter = false;
+        autoSaveCharacters();
         renderScene();
         return;
       }
@@ -2844,6 +2953,11 @@
       scenes[sceneIndex].data.characters = characters.map(char => ({
         id: char.id,
         name: char.name,
+        npcName: char.npcName || char.name, // Display name for NPC
+        npcId: char.npcId, // NPC identifier (e.g., 'vex', 'dougie')
+        role: char.role, // NPC role/title
+        systemPrompt: char.systemPrompt, // AI conversation prompt
+        initialRelationship: char.initialRelationship || 30,
         x: char.x,
         y: char.y,
         frameCount: char.frameCount,
@@ -2874,7 +2988,7 @@
       localStorage.setItem('hacker-academy-scenes', JSON.stringify(scenes));
       clearUnsavedChanges();
 
-      showNotification(`✓ "${scenes[sceneIndex].name}" saved!`, 'success', 3000);
+      showNotification(`"${scenes[sceneIndex].name}" saved!`, 'success', 3000);
       console.log('Scene updated:', scenes[sceneIndex].name);
     }
 
@@ -3824,66 +3938,216 @@
       return { x, y };
     }
 
+    // All characters modal functions
+    let currentCharacterPage = 0;
+    const charactersPerPage = 50;
+
+    window.showAllCharactersModal = function() {
+      currentCharacterPage = 0;
+      renderCharacterPage();
+      document.getElementById('all-characters-modal').style.display = 'flex';
+    }
+
+    window.closeAllCharactersModal = function() {
+      document.getElementById('all-characters-modal').style.display = 'none';
+    }
+
+    window.nextCharacterPage = function() {
+      const totalPages = Math.ceil(window.allAvailableCharacters.length / charactersPerPage);
+      if (currentCharacterPage < totalPages - 1) {
+        currentCharacterPage++;
+        renderCharacterPage();
+      }
+    }
+
+    window.prevCharacterPage = function() {
+      if (currentCharacterPage > 0) {
+        currentCharacterPage--;
+        renderCharacterPage();
+      }
+    }
+
+    function renderCharacterPage() {
+      const grid = document.getElementById('all-characters-grid');
+      const allChars = window.allAvailableCharacters || [];
+      const totalPages = Math.ceil(allChars.length / charactersPerPage);
+      const startIdx = currentCharacterPage * charactersPerPage;
+      const endIdx = Math.min(startIdx + charactersPerPage, allChars.length);
+
+      grid.innerHTML = '';
+
+      for (let i = startIdx; i < endIdx; i++) {
+        const char = allChars[i];
+        let displayName = char.name || char.userPrompt || 'Unnamed';
+        if (displayName.startsWith('char_') || displayName === char.id) {
+          displayName = char.userPrompt || char.prompt || 'Unnamed';
+        }
+
+        const card = document.createElement('div');
+        card.style.cssText = `
+          background: #001a33;
+          border: 2px solid #00ffff;
+          padding: 10px;
+          text-align: center;
+          cursor: pointer;
+          transition: all 0.2s;
+          border-radius: 5px;
+        `;
+
+        const thumbnailUrl = char.assets?.portrait?.localPath
+          ? `/assets/characters/${char.id}/${char.assets.portrait.localPath}`
+          : null;
+
+        if (thumbnailUrl) {
+          const img = document.createElement('img');
+          img.src = thumbnailUrl;
+          img.style.cssText = `
+            width: 100%;
+            height: 120px;
+            object-fit: cover;
+            border: 1px solid #00ffff;
+            border-radius: 3px;
+            margin-bottom: 8px;
+          `;
+          card.appendChild(img);
+        } else {
+          const placeholder = document.createElement('div');
+          placeholder.textContent = '👤';
+          placeholder.style.cssText = `
+            width: 100%;
+            height: 120px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 255, 255, 0.1);
+            border: 1px solid #00ffff;
+            border-radius: 3px;
+            font-size: 48px;
+            margin-bottom: 8px;
+          `;
+          card.appendChild(placeholder);
+        }
+
+        const name = document.createElement('div');
+        name.textContent = displayName;
+        name.style.cssText = 'color: #00ffff; font-size: 12px; font-weight: bold; overflow: hidden; text-overflow: ellipsis;';
+        card.appendChild(name);
+
+        card.onclick = () => {
+          selectCharacterForPlacement({
+            id: char.id,
+            name: displayName,
+            directory: char.directory,
+            frames: char.assets?.frames,
+            portrait: thumbnailUrl
+          });
+          closeAllCharactersModal();
+        };
+
+        card.onmouseenter = () => {
+          card.style.borderColor = '#00ff00';
+          card.style.background = '#002a44';
+          card.style.transform = 'scale(1.05)';
+        };
+        card.onmouseleave = () => {
+          card.style.borderColor = '#00ffff';
+          card.style.background = '#001a33';
+          card.style.transform = 'scale(1)';
+        };
+
+        grid.appendChild(card);
+      }
+
+      // Update pagination info
+      document.getElementById('char-page-info').textContent = `Page ${currentCharacterPage + 1} of ${totalPages}`;
+      document.getElementById('char-prev-btn').disabled = currentCharacterPage === 0;
+      document.getElementById('char-next-btn').disabled = currentCharacterPage >= totalPages - 1;
+    }
+
     // Character configuration modal functions
-    let selectedCharacterForConfig = null;
+    let selectedCharacterIndexForConfig = null;
 
-    window.openCharacterConfig = function(charId, charName) {
-      selectedCharacterForConfig = charId;
+    window.openCharacterConfigByIndex = function(index) {
+      if (index < 0 || index >= characters.length) return;
 
-      // Find character in spawned characters to load existing config
-      const spawnedChar = spawnedCharacters.find(c => c.id === charId);
+      selectedCharacterIndexForConfig = index;
+      const char = characters[index];
 
       // Populate modal
-      document.getElementById('char-config-name').value = charName;
-      document.getElementById('char-config-id').value = spawnedChar?.npcId || '';
-      document.getElementById('char-config-role').value = spawnedChar?.role || '';
-      document.getElementById('char-config-prompt').value = spawnedChar?.systemPrompt || '';
-      document.getElementById('char-config-relationship').value = spawnedChar?.initialRelationship || 30;
+      document.getElementById('char-config-name').value = char.npcName || char.name || 'Unnamed';
+      document.getElementById('char-config-id').value = char.npcId || '';
+      document.getElementById('char-config-role').value = char.role || '';
+      document.getElementById('char-config-prompt').value = char.systemPrompt || '';
+      document.getElementById('char-config-relationship').value = char.initialRelationship || 30;
 
       // Show modal
       document.getElementById('character-config-modal').style.display = 'flex';
+      document.getElementById('char-config-id').focus();
     }
 
     window.cancelCharacterConfig = function() {
       document.getElementById('character-config-modal').style.display = 'none';
-      selectedCharacterForConfig = null;
+      selectedCharacterIndexForConfig = null;
+    }
+
+    window.deleteCharacter = function() {
+      if (selectedCharacterIndexForConfig === null) return;
+
+      const char = characters[selectedCharacterIndexForConfig];
+      const charName = char.npcName || char.name || 'this character';
+
+      if (confirm(`Delete ${charName}?`)) {
+        characters.splice(selectedCharacterIndexForConfig, 1);
+
+        // Auto-save
+        autoSaveCharacters();
+        if (currentSceneId) {
+          updateExistingScene();
+        }
+
+        renderScene();
+
+        // Close modal
+        document.getElementById('character-config-modal').style.display = 'none';
+        selectedCharacterIndexForConfig = null;
+
+        showNotification(`🗑️ ${charName} deleted`, 'success', 2000);
+      }
     }
 
     window.saveCharacterConfig = function() {
-      if (!selectedCharacterForConfig) return;
+      if (selectedCharacterIndexForConfig === null) return;
 
       const npcId = document.getElementById('char-config-id').value.trim();
+      const npcName = document.getElementById('char-config-name').value.trim();
       const role = document.getElementById('char-config-role').value.trim();
       const systemPrompt = document.getElementById('char-config-prompt').value.trim();
       const relationship = parseInt(document.getElementById('char-config-relationship').value) || 30;
 
       if (!npcId) {
-        alert('Character ID is required');
+        alert('Character ID is required (e.g., vex, dougie, patch)');
         return;
       }
 
-      // Find and update the character in spawnedCharacters
-      const charIndex = spawnedCharacters.findIndex(c => c.id === selectedCharacterForConfig);
-      if (charIndex !== -1) {
-        spawnedCharacters[charIndex].npcId = npcId;
-        spawnedCharacters[charIndex].role = role;
-        spawnedCharacters[charIndex].systemPrompt = systemPrompt;
-        spawnedCharacters[charIndex].initialRelationship = relationship;
+      // Update the character at the selected index
+      characters[selectedCharacterIndexForConfig].npcId = npcId;
+      characters[selectedCharacterIndexForConfig].npcName = npcName; // Display name for NPC
+      characters[selectedCharacterIndexForConfig].role = role;
+      characters[selectedCharacterIndexForConfig].systemPrompt = systemPrompt;
+      characters[selectedCharacterIndexForConfig].initialRelationship = relationship;
 
-        console.log('Character config updated:', spawnedCharacters[charIndex]);
-      }
+      console.log('Character config updated:', characters[selectedCharacterIndexForConfig]);
 
-      // Save to scene
-      if (sceneIndex !== null && scenes[sceneIndex]) {
-        scenes[sceneIndex].data.characters = spawnedCharacters;
-        saveScenesToLibrary();
+      // Auto-save to current scene
+      if (currentSceneId) {
+        updateExistingScene();
       }
 
       // Close modal
       document.getElementById('character-config-modal').style.display = 'none';
-      selectedCharacterForConfig = null;
+      selectedCharacterIndexForConfig = null;
 
-      showNotification(`Character config saved for ${npcId}`, 'success', 2000);
+      showNotification(`✓ ${npcName} (${npcId}) config saved`, 'success', 2000);
     }
 
     // Terminal placement modal functions
@@ -3994,14 +4258,35 @@
     </div>
   </div>
 
+  <!-- All Characters Browser Modal -->
+  <div id="all-characters-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.95); z-index: 10002; align-items: center; justify-content: center;">
+    <div style="background: #0a0a1a; border: 3px solid #00ffff; padding: 30px; border-radius: 10px; max-width: 900px; width: 90%; max-height: 90vh; overflow-y: auto; box-shadow: 0 0 40px rgba(0,255,255,0.6);">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 style="color: #00ffff; margin: 0; text-shadow: 0 0 10px #00ffff;">👤 Browse All Sprites</h2>
+        <button onclick="closeAllCharactersModal()" style="background: #ff0000; color: #fff; border: none; padding: 8px 16px; cursor: pointer; font-family: 'Courier New', monospace; font-weight: bold;">✕ CLOSE</button>
+      </div>
+
+      <div id="all-characters-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 20px;">
+        <!-- Characters will be populated here -->
+      </div>
+
+      <div style="display: flex; justify-content: center; align-items: center; gap: 15px;">
+        <button onclick="prevCharacterPage()" id="char-prev-btn" style="background: #00ffff; color: #000; border: none; padding: 10px 20px; cursor: pointer; font-family: 'Courier New', monospace; font-weight: bold;">◀ PREV</button>
+        <span id="char-page-info" style="color: #00ffff; font-family: 'Courier New', monospace; font-weight: bold;">Page 1 of 1</span>
+        <button onclick="nextCharacterPage()" id="char-next-btn" style="background: #00ffff; color: #000; border: none; padding: 10px 20px; cursor: pointer; font-family: 'Courier New', monospace; font-weight: bold;">NEXT ▶</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Character Configuration Modal -->
   <div id="character-config-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.95); z-index: 10001; align-items: center; justify-content: center;">
     <div style="background: #0a0a1a; border: 3px solid #ff00ff; padding: 30px; border-radius: 10px; max-width: 700px; width: 90%; max-height: 90vh; overflow-y: auto; box-shadow: 0 0 40px rgba(255,0,255,0.6);">
       <h2 style="color: #ff00ff; margin: 0 0 20px 0; text-shadow: 0 0 10px #ff00ff;">👤 Configure Character</h2>
 
       <div style="margin-bottom: 15px;">
-        <label style="color: #00ff00; display: block; margin-bottom: 5px; font-weight: bold;">Character Name:</label>
-        <input id="char-config-name" type="text" readonly style="width: 100%; padding: 10px; background: rgba(255,255,255,0.05); border: 2px solid #666; color: #888; font-family: 'Courier New', monospace; font-size: 14px;" />
+        <label style="color: #00ff00; display: block; margin-bottom: 5px; font-weight: bold;">NPC Display Name:</label>
+        <input id="char-config-name" type="text" placeholder="e.g., Vex" style="width: 100%; padding: 10px; background: rgba(0,255,255,0.1); border: 2px solid #00ffff; color: #00ffff; font-family: 'Courier New', monospace; font-size: 14px;" />
+        <div style="color: #888; font-size: 11px; margin-top: 5px;">The name players will see when talking to this NPC</div>
       </div>
 
       <div style="margin-bottom: 15px;">
@@ -4035,7 +4320,8 @@
       </div>
 
       <div style="display: flex; gap: 10px;">
-        <button onclick="cancelCharacterConfig()" style="flex: 1; background: #ff0000; color: #fff; border: none; padding: 12px; font-family: 'Courier New', monospace; font-weight: bold; cursor: pointer; font-size: 14px;">CANCEL</button>
+        <button onclick="deleteCharacter()" style="flex: 1; background: #ff0000; color: #fff; border: none; padding: 12px; font-family: 'Courier New', monospace; font-weight: bold; cursor: pointer; font-size: 14px;">🗑️ DELETE</button>
+        <button onclick="cancelCharacterConfig()" style="flex: 1; background: #666; color: #fff; border: none; padding: 12px; font-family: 'Courier New', monospace; font-weight: bold; cursor: pointer; font-size: 14px;">CANCEL</button>
         <button onclick="saveCharacterConfig()" style="flex: 1; background: #ff00ff; color: #fff; border: none; padding: 12px; font-family: 'Courier New', monospace; font-weight: bold; cursor: pointer; font-size: 14px;">SAVE CONFIG</button>
       </div>
     </div>

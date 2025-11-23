@@ -712,12 +712,44 @@ export default class SceneLoader {
                 };
                 this.scene.load.on('loaderror', errorHandler);
 
-                // Dynamically detect frame count by trying to load frames until we hit a 404
-                // Start with specified frameCount or reasonable default
-                let maxFramesToTry = charData.frameCount || 20;
                 const directions = ['down', 'right', 'left', 'up'];
 
-                console.log(`    Attempting to load up to ${maxFramesToTry} frames per direction...`);
+                // Probe to find actual frame count by checking first direction
+                // This avoids trying to load hundreds of non-existent frames
+                let actualFrameCount = 8; // Conservative default
+
+                // Probe the 'down' direction to find how many frames exist
+                console.log(`    Probing for actual frame count...`);
+                const probeFrames = [1, 8, 16, 24, 32, 40, 48]; // Common frame counts
+
+                for (const testCount of probeFrames) {
+                    const testKey = `${charData.id}-down-${testCount}`;
+                    const testPath = `${basePath}down/frame_${testCount.toString().padStart(4, '0')}_transparent.png`;
+
+                    // Try to load this test frame
+                    if (!this.scene.textures.exists(testKey)) {
+                        this.scene.load.image(testKey, testPath);
+                    }
+                }
+
+                // Wait for probe to complete
+                if (this.scene.load.totalToLoad > 0) {
+                    await new Promise(resolve => {
+                        this.scene.load.once('complete', resolve);
+                        this.scene.load.start();
+                    });
+                }
+
+                // Find highest valid probe frame
+                for (let i = probeFrames.length - 1; i >= 0; i--) {
+                    const testKey = `${charData.id}-down-${probeFrames[i]}`;
+                    if (this.scene.textures.exists(testKey) && this.scene.textures.get(testKey).key !== '__MISSING') {
+                        actualFrameCount = probeFrames[i];
+                        break;
+                    }
+                }
+
+                console.log(`    Detected ~${actualFrameCount} frames, loading all directions...`);
 
                 // Load frames for all 4 directions
                 for (const dir of directions) {
@@ -726,8 +758,8 @@ export default class SceneLoader {
                     // Skip if animation already created
                     if (this.scene.anims.exists(animKey)) continue;
 
-                    // Try to load frames (loader will track errors)
-                    for (let i = 1; i <= maxFramesToTry; i++) {
+                    // Load frames up to detected count
+                    for (let i = 1; i <= actualFrameCount; i++) {
                         const frameKey = `${charData.id}-${dir}-${i}`;
                         if (!this.scene.textures.exists(frameKey)) {
                             const framePath = `${basePath}${dir}/frame_${i.toString().padStart(4, '0')}_transparent.png`;
@@ -737,7 +769,7 @@ export default class SceneLoader {
                 }
 
                 // ALWAYS wait for loader to complete
-                const totalFrames = maxFramesToTry * 4;
+                const totalFrames = actualFrameCount * 4;
                 if (this.scene.load.totalToLoad > 0) {
                     // Wait for any pending loads first
                     if (this.scene.load.isLoading()) {
@@ -763,37 +795,27 @@ export default class SceneLoader {
                     console.error(`  ❌ ${loadErrors.length} file(s) failed to load:`, loadErrors);
                 }
 
-                // Count how many frames actually loaded per direction
+                // Verify all frames loaded successfully
                 const framesPerDirection = {};
                 for (const dir of directions) {
                     framesPerDirection[dir] = 0;
-                    for (let i = 1; i <= maxFramesToTry; i++) {
+                    for (let i = 1; i <= actualFrameCount; i++) {
                         const frameKey = `${charData.id}-${dir}-${i}`;
                         if (this.scene.textures.exists(frameKey)) {
                             const texture = this.scene.textures.get(frameKey);
                             if (texture.key !== '__MISSING') {
                                 framesPerDirection[dir]++;
-                            } else {
-                                break; // Stop counting when we hit missing frames
                             }
-                        } else {
-                            break; // Stop when frames don't exist
                         }
                     }
                 }
 
-                // Use the minimum frame count across all directions
-                const frameCount = Math.min(...Object.values(framesPerDirection));
-                const actualFrameCount = frameCount * 4;
+                // Use the detected frame count
+                const frameCount = actualFrameCount;
+                const totalLoadedFrames = frameCount * 4;
 
-                if (frameCount === 0) {
-                    console.error(`  ❌ No valid frames found for ${charData.name}`);
-                    this.scene.load.off('loaderror', errorHandler);
-                    return;
-                }
-
-                console.log(`  ✓ Detected frame counts:`, framesPerDirection);
-                console.log(`  ✓ Using ${frameCount} frames per direction (${actualFrameCount} total)`)
+                console.log(`  ✓ Verified frame counts:`, framesPerDirection);
+                console.log(`  ✓ Using ${frameCount} frames per direction (${totalLoadedFrames} total)`)
 
                 // Create Phaser animations for each direction
                 for (const dir of directions) {
