@@ -102,17 +102,9 @@ export default class ConversationManager {
             this.scene.trustIndicator.show(this.currentCharacterData.name, trustLevel);
         }
 
-        // NPC speaks first (greeting)
-        const greeting = this.currentCharacterData.greetings[
-            Math.floor(Math.random() * this.currentCharacterData.greetings.length)
-        ];
-
-        this.showNPCDialogue(
-            greeting,
-            this.currentCharacterData.name,
-            this.currentCharacterData.portrait,
-            () => this.playerTurn()
-        );
+        // Player speaks first (traditional RPG style)
+        // Go directly to player turn
+        this.playerTurn();
     }
 
     /**
@@ -487,8 +479,25 @@ export default class ConversationManager {
 
         const characterName = npc.npcName || 'Stranger';
 
-        // Check if this is a story NPC with full personality data
-        if (npc.storyNPCData && npc.storyNPCData.personality) {
+        // Check if NPC has systemPrompt configured directly (from scene generator)
+        if (npc.systemPrompt) {
+            this.currentCharacterData = {
+                name: characterName,
+                portrait: null, // Will be set below
+                role: npc.role || 'NPC',
+                systemPrompt: npc.systemPrompt,
+                initialRelationship: npc.initialRelationship || 30,
+                personality: npc.role || 'Helpful NPC',
+                knowledge: [],
+                secrets: [],
+                greetings: [
+                    `Hello. I'm ${characterName}.`,
+                    `Hey there.`,
+                    `Greetings.`
+                ],
+                traits: []
+            };
+        } else if (npc.storyNPCData && npc.storyNPCData.personality) {
             // Use story NPC personality (from auto-generation or manual)
             const personality = npc.storyNPCData.personality;
             this.currentCharacterData = {
@@ -576,17 +585,9 @@ export default class ConversationManager {
             this.scene.trustIndicator.show(this.currentCharacterData.name, 0);
         }
 
-        // NPC speaks first (greeting)
-        const greeting = this.currentCharacterData.greetings[
-            Math.floor(Math.random() * this.currentCharacterData.greetings.length)
-        ];
-
-        this.showNPCDialogue(
-            greeting,
-            this.currentCharacterData.name,
-            this.currentCharacterData.portrait,
-            () => this.playerTurn()
-        );
+        // Player speaks first (traditional RPG style)
+        // Go directly to player turn
+        this.playerTurn();
     }
 
     /**

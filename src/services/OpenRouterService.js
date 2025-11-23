@@ -210,14 +210,21 @@ export default class OpenRouterService {
     }
 
     /**
-     * Load system prompt from localStorage and fill in placeholders
+     * Load system prompt from character data or localStorage fallback
      */
     loadSystemPrompt(characterData, questContext) {
+        // Priority 1: Use character's configured systemPrompt (from scene generator)
+        if (characterData.systemPrompt) {
+            console.log('Using configured system prompt for', characterData.name);
+            return characterData.systemPrompt;
+        }
+
+        // Priority 2: Load from localStorage
         const prompts = JSON.parse(localStorage.getItem('hacker-academy-system-prompts') || '[]');
         const defaultPrompt = prompts.find(p => p.isDefault) || prompts[0];
 
         if (!defaultPrompt) {
-            // Fallback to hardcoded if no prompts configured
+            // Priority 3: Fallback to hardcoded if no prompts configured
             return this.createMysteryPrompt(characterData, questContext);
         }
 

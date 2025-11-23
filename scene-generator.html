@@ -4137,6 +4137,8 @@
       characters[selectedCharacterIndexForConfig].initialRelationship = relationship;
 
       console.log('Character config updated:', characters[selectedCharacterIndexForConfig]);
+      console.log('System prompt length:', systemPrompt.length);
+      console.log('System prompt preview:', systemPrompt.substring(0, 100));
 
       // Auto-save to current scene
       if (currentSceneId) {

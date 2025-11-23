@@ -720,7 +720,7 @@ export default class SceneLoader {
 
                 // Probe the 'down' direction to find how many frames exist
                 console.log(`    Probing for actual frame count...`);
-                const probeFrames = [1, 8, 16, 24, 32, 40, 48]; // Common frame counts
+                const probeFrames = [1, 8, 16, 24, 32, 40, 48, 64, 80, 100, 120]; // Common frame counts
 
                 for (const testCount of probeFrames) {
                     const testKey = `${charData.id}-down-${testCount}`;
@@ -848,8 +848,14 @@ export default class SceneLoader {
 
                 sprite.setDepth(10);
                 sprite.characterData = charData;
-                sprite.npcName = charData.name || 'Unknown';
+                sprite.npcName = charData.npcName || charData.name || 'Unknown';
                 sprite.characterId = charData.id;
+
+                // Copy NPC configuration from scene data (if configured in scene generator)
+                sprite.npcId = charData.npcId; // NPC identifier (e.g., 'vex', 'dougie')
+                sprite.role = charData.role; // NPC role/title
+                sprite.systemPrompt = charData.systemPrompt; // AI system prompt
+                sprite.initialRelationship = charData.initialRelationship || 30;
 
                 // Scale character using configured scale
                 const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
