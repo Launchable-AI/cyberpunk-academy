@@ -150,14 +150,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 portraitUrl = npcSprite.characterData.portrait;
             }
             // Try direct portrait path from assets/characters
-            else if (npcId.startsWith('char_')) {
-                portraitUrl = `/assets/characters/${npcId}/portrait.png`;
+            else if (npcKey.startsWith('char_')) {
+                portraitUrl = `/assets/characters/${npcKey}/portrait.png`;
             }
 
-            console.log('📸 Chat entry - ID:', npcId, 'Name:', npcName, 'Portrait:', portraitUrl, 'Sprite:', npcSprite);
+            console.log('📸 Chat entry - ID:', npcKey, 'Name:', npcName, 'Portrait:', portraitUrl, 'Sprite:', npcSprite);
 
             html += `
                 <div style="margin-bottom: 15px; padding: 12px; background: rgba(26, 26, 46, 0.6); border: 2px solid #00ffff; border-radius: 4px; cursor: pointer; transition: all 0.2s;"
+                     onclick="showChatHistoryModal('${npcKey}', '${npcName.replace(/'/g, "\\'")}', '${portraitUrl || ''}')"
                      onmouseover="this.style.borderColor='#00ff00'; this.style.background='rgba(42, 42, 62, 0.7)';"
                      onmouseout="this.style.borderColor='#00ffff'; this.style.background='rgba(26, 26, 46, 0.6)';">
                     <div style="display: flex; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.3);">
@@ -254,4 +255,76 @@ document.addEventListener('DOMContentLoaded', () => {
     // Make functions globally accessible for the game to call
     window.toggleCharacterMenu = toggleCharacterMenu;
     window.refreshMenuContent = refreshMenuContent;
+
+    // Chat History Modal Functions
+    window.showChatHistoryModal = function(npcKey, npcName, portraitUrl) {
+        const scene = game.scene.getScene('GameScene');
+        if (!scene?.conversationManager?.conversationHistory) return;
+
+        const history = scene.conversationManager.conversationHistory.getHistory(npcKey);
+        if (!history || history.length === 0) return;
+
+        // Set header info
+        document.getElementById('chat-modal-name').textContent = npcName;
+        document.getElementById('chat-modal-stats').textContent = `${history.length} messages • ${new Date(history[0].timestamp).toLocaleDateString()}`;
+
+        // Set portrait
+        const portraitDiv = document.getElementById('chat-modal-portrait');
+        if (portraitUrl) {
+            portraitDiv.innerHTML = `<img src="${portraitUrl}" style="width: 100%; height: 100%; object-fit: cover;">`;
+        } else {
+            portraitDiv.innerHTML = '<div style="display: flex; align-items: center; justify-content: center; height: 100%; font-size: 28px;">👤</div>';
+        }
+
+        // Render chat messages
+        const container = document.getElementById('chat-messages-container');
+        let html = '';
+
+        history.forEach((turn, index) => {
+            // Player message
+            html += `
+                <div style="margin-bottom: 20px; display: flex; justify-content: flex-end;">
+                    <div style="max-width: 70%; background: linear-gradient(135deg, rgba(0, 255, 255, 0.2) 0%, rgba(0, 255, 255, 0.1) 100%); border: 2px solid #00ffff; border-radius: 8px; padding: 12px; box-shadow: 0 0 15px rgba(0, 255, 255, 0.3);">
+                        <div style="color: #00ffff; font-size: 10px; font-weight: bold; margin-bottom: 5px; text-transform: uppercase;">YOU</div>
+                        <div style="color: #ffffff; font-size: 13px; line-height: 1.5; font-family: 'Courier New', monospace;">${escapeHtml(turn.player)}</div>
+                        <div style="color: #666; font-size: 9px; margin-top: 5px; text-align: right;">${new Date(turn.timestamp).toLocaleTimeString()}</div>
+                    </div>
+                </div>
+            `;
+
+            // NPC message
+            html += `
+                <div style="margin-bottom: 20px; display: flex; justify-content: flex-start; gap: 10px;">
+                    <div style="width: 40px; height: 40px; border: 2px solid #ff00ff; border-radius: 5px; overflow: hidden; background: rgba(255, 0, 255, 0.1); flex-shrink: 0;">
+                        ${portraitUrl ? `<img src="${portraitUrl}" style="width: 100%; height: 100%; object-fit: cover;">` : '<div style="display: flex; align-items: center; justify-content: center; height: 100%; font-size: 24px;">👤</div>'}
+                    </div>
+                    <div style="max-width: 65%; background: linear-gradient(135deg, rgba(255, 0, 255, 0.2) 0%, rgba(255, 0, 255, 0.1) 100%); border: 2px solid #ff00ff; border-radius: 8px; padding: 12px; box-shadow: 0 0 15px rgba(255, 0, 255, 0.3);">
+                        <div style="color: #ff00ff; font-size: 10px; font-weight: bold; margin-bottom: 5px; text-transform: uppercase;">${npcName}</div>
+                        <div style="color: #ffffff; font-size: 13px; line-height: 1.5; font-family: 'Courier New', monospace; white-space: pre-wrap;">${escapeHtml(turn.npc)}</div>
+                        <div style="color: #666; font-size: 9px; margin-top: 5px;">${new Date(turn.timestamp).toLocaleTimeString()}</div>
+                    </div>
+                </div>
+            `;
+        });
+
+        container.innerHTML = html;
+
+        // Scroll to bottom
+        setTimeout(() => {
+            container.scrollTop = container.scrollHeight;
+        }, 100);
+
+        // Show modal
+        document.getElementById('chat-history-modal').style.display = 'flex';
+    };
+
+    window.closeChatHistoryModal = function() {
+        document.getElementById('chat-history-modal').style.display = 'none';
+    };
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
 });

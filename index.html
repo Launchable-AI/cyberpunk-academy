@@ -249,6 +249,29 @@
         .menu-content::-webkit-scrollbar-thumb:hover {
             background: #00ff00;
         }
+
+        /* Chat History Modal Scrollbar */
+        #chat-messages-container::-webkit-scrollbar {
+            width: 12px;
+        }
+
+        #chat-messages-container::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.5);
+            border-left: 1px solid #00ffff;
+        }
+
+        #chat-messages-container::-webkit-scrollbar-thumb {
+            background: linear-gradient(180deg, #00ffff 0%, #00aaaa 100%);
+            border-radius: 6px;
+            border: 1px solid #00ffff;
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+        }
+
+        #chat-messages-container::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(180deg, #00ff00 0%, #00cc00 100%);
+            border-color: #00ff00;
+            box-shadow: 0 0 15px rgba(0, 255, 0, 0.7);
+        }
     </style>
 </head>
 <body>
@@ -287,6 +310,30 @@
                 <div id="tab-inventory" class="tab-content">
                     <p style="color: #888;">Inventory content</p>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chat History Modal -->
+    <div id="chat-history-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.95); z-index: 12000; align-items: center; justify-content: center;">
+        <div style="background: linear-gradient(135deg, #0a0a1a 0%, #0f0f1e 100%); border: 3px solid #00ffff; padding: 0; border-radius: 10px; width: 90%; max-width: 800px; height: 85vh; display: flex; flex-direction: column; box-shadow: 0 0 50px rgba(0, 255, 255, 0.7);">
+            <!-- Header -->
+            <div style="background: linear-gradient(135deg, #1a1a2e 0%, #0a0a1a 100%); padding: 20px; border-bottom: 2px solid #00ffff; display: flex; align-items: center; justify-content: space-between; border-radius: 10px 10px 0 0;">
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <div id="chat-modal-portrait" style="width: 50px; height: 50px; border: 2px solid #ff00ff; border-radius: 5px; overflow: hidden; background: rgba(255, 0, 255, 0.1);">
+                        <!-- Portrait will be set by JS -->
+                    </div>
+                    <div>
+                        <div id="chat-modal-name" style="color: #00ffff; font-size: 18px; font-weight: bold; text-shadow: 0 0 10px #00ffff;">NPC Name</div>
+                        <div id="chat-modal-stats" style="color: #888; font-size: 11px; margin-top: 3px;">Conversation History</div>
+                    </div>
+                </div>
+                <button onclick="closeChatHistoryModal()" style="background: #ff0000; color: #fff; border: none; padding: 8px 16px; cursor: pointer; font-family: 'Courier New', monospace; font-weight: bold; font-size: 14px; border-radius: 5px;">✕ CLOSE</button>
+            </div>
+
+            <!-- Chat Messages Container -->
+            <div id="chat-messages-container" style="flex: 1; overflow-y: auto; padding: 20px; background: linear-gradient(180deg, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.5) 100%);">
+                <!-- Messages will be populated here -->
             </div>
         </div>
     </div>

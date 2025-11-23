@@ -651,6 +651,8 @@ export default class DialogueBox {
      * @param {number} delta - Change amount (optional, for animation)
      */
     updateTrust(trustLevel, delta = 0) {
+        console.log('💖 Updating trust display:', trustLevel, 'delta:', delta);
+
         // Update bar fill width (96px max)
         const fillWidth = (trustLevel / 100) * 96;
         this.trustBarFill.setDisplaySize(fillWidth, 8);
