@@ -617,6 +617,29 @@
             🎨 Enter Inpainting Mode
           </button>
 
+          <!-- Tool selection - shown when in inpainting mode -->
+          <div id="inpaint-tool-controls" style="display: none;">
+            <label>Selection Tool</label>
+            <select id="inpaint-tool" onchange="updateInpaintTool()">
+              <option value="rectangle" selected>▭ Rectangle</option>
+              <option value="brush">🖌️ Brush</option>
+            </select>
+
+            <div id="inpaint-brush-controls" style="display: none;">
+              <label>Brush Size</label>
+              <select id="inpaint-brush-size">
+                <option value="8">8px</option>
+                <option value="16" selected>16px</option>
+                <option value="32">32px</option>
+                <option value="64">64px</option>
+              </select>
+
+              <button onclick="clearInpaintMask()" class="secondary">
+                🗑️ Clear Mask
+              </button>
+            </div>
+          </div>
+
           <!-- Undo/Redo buttons - always visible -->
           <div class="button-row">
             <button onclick="undoInpaint()" id="undo-inpaint-btn" class="btn-warning" disabled>
@@ -827,6 +850,9 @@
     let inpaintRect = null; // {x1, y1, x2, y2} for selected region
     let resizingHandle = null; // 'nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', or null
     let draggingRegion = false;
+    let inpaintTool = 'rectangle'; // 'rectangle' or 'brush'
+    let inpaintBrushMask = null; // ImageData for brush-painted mask
+    let isInpaintBrushDrawing = false;
     let dragStartPos = null;
     let dragStartRect = null;
 
@@ -1031,8 +1057,8 @@
         gridCtx.setLineDash([]);
       }
 
-      // Draw inpainting selection preview while dragging
-      if (inpaintingMode && rectStart && rectEnd) {
+      // Draw inpainting selection preview while dragging (rectangle mode)
+      if (inpaintingMode && inpaintTool === 'rectangle' && rectStart && rectEnd) {
         const x1 = Math.min(rectStart.x, rectEnd.x);
         const y1 = Math.min(rectStart.y, rectEnd.y);
         const x2 = Math.max(rectStart.x, rectEnd.x);
@@ -1050,8 +1076,44 @@
         gridCtx.setLineDash([]);
       }
 
+      // Draw inpainting brush mask overlay
+      if (inpaintingMode && inpaintTool === 'brush' && inpaintBrushMask) {
+        // Create a temporary canvas to draw the mask with color
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = inpaintBrushMask.width;
+        tempCanvas.height = inpaintBrushMask.height;
+        const tempCtx = tempCanvas.getContext('2d');
+
+        // Draw magenta overlay where mask is white
+        for (let y = 0; y < inpaintBrushMask.height; y += 2) {
+          for (let x = 0; x < inpaintBrushMask.width; x += 2) {
+            const idx = (y * inpaintBrushMask.width + x) * 4;
+            if (inpaintBrushMask.data[idx] > 128) {
+              tempCtx.fillStyle = 'rgba(255, 0, 255, 0.4)';
+              tempCtx.fillRect(x, y, 2, 2);
+            }
+          }
+        }
+
+        gridCtx.drawImage(tempCanvas, 0, 0);
+      }
+
+      // Draw inpainting brush cursor preview
+      if (inpaintingMode && inpaintTool === 'brush' && cursorPos) {
+        const brushSize = parseInt(document.getElementById('inpaint-brush-size')?.value || 16);
+        const radius = Math.floor(brushSize / 2);
+
+        gridCtx.strokeStyle = '#ff00ff';
+        gridCtx.fillStyle = 'rgba(255, 0, 255, 0.2)';
+        gridCtx.lineWidth = 2;
+        gridCtx.beginPath();
+        gridCtx.arc(cursorPos.x, cursorPos.y, radius, 0, Math.PI * 2);
+        gridCtx.fill();
+        gridCtx.stroke();
+      }
+
       // Draw inpainting selection rectangle
-      if (inpaintRect) {
+      if (inpaintRect && inpaintTool === 'rectangle') {
         const { x1, y1, x2, y2 } = inpaintRect;
         const width = x2 - x1;
         const height = y2 - y1;
@@ -1968,7 +2030,22 @@
 
       // Inpainting mode - check for resize handles first
       if (inpaintingMode) {
-        // Check if clicking on a resize handle
+        // Brush tool - start painting
+        if (inpaintTool === 'brush') {
+          isInpaintBrushDrawing = true;
+          paintInpaintMask(x, y);
+
+          // Show prompt controls if we have mask content
+          if (hasBrushMaskContent()) {
+            document.getElementById('inpaint-controls').style.display = 'block';
+            document.getElementById('inpaint-status').textContent = '✓ Area selected! Enter prompt and click Apply';
+          }
+
+          renderScene();
+          return;
+        }
+
+        // Rectangle tool - check for resize handles
         const handle = getResizeHandle(x, y);
         if (handle) {
           resizingHandle = handle;
@@ -1987,7 +2064,7 @@
         // Clear previous selection if clicking outside existing region
         inpaintRect = null;
         document.getElementById('inpaint-controls').style.display = 'none';
-        document.getElementById('inpaint-status').textContent = 'Click and drag to select a region';
+        updateInpaintStatus();
 
         rectStart = { x, y };
         rectEnd = null;
@@ -2314,7 +2391,7 @@
       }
 
       // Update cursor style based on handle hover
-      if (inpaintingMode && inpaintRect && !rectStart) {
+      if (inpaintingMode && inpaintTool === 'rectangle' && inpaintRect && !rectStart) {
         const handle = getResizeHandle(cursorPos.x, cursorPos.y);
         if (handle) {
           const cursorMap = {
@@ -2335,8 +2412,26 @@
         }
       }
 
-      // Inpainting mode - show selection rectangle (use world coordinates)
-      if (inpaintingMode && rectStart) {
+      // Inpainting brush mode - paint and update cursor
+      if (inpaintingMode && inpaintTool === 'brush') {
+        gridOverlay.style.cursor = 'crosshair';
+
+        if (isInpaintBrushDrawing) {
+          paintInpaintMask(cursorPos.x, cursorPos.y);
+
+          // Show prompt controls if we have mask content
+          if (hasBrushMaskContent()) {
+            document.getElementById('inpaint-controls').style.display = 'block';
+            document.getElementById('inpaint-status').textContent = '✓ Area selected! Enter prompt and click Apply';
+          }
+        }
+
+        renderScene();
+        return;
+      }
+
+      // Inpainting rectangle mode - show selection rectangle (use world coordinates)
+      if (inpaintingMode && inpaintTool === 'rectangle' && rectStart) {
         rectEnd = {
           x: Math.max(0, Math.min(Math.floor(cursorPos.x), sceneImage ? sceneImage.width - 1 : gridOverlay.width - 1)),
           y: Math.max(0, Math.min(Math.floor(cursorPos.y), sceneImage ? sceneImage.height - 1 : gridOverlay.height - 1))
@@ -2488,8 +2583,14 @@
         return;
       }
 
-      // Inpainting mode - finalize selection and show prompt controls
-      if (inpaintingMode && rectStart) {
+      // Inpainting brush mode - stop painting
+      if (inpaintingMode && inpaintTool === 'brush') {
+        isInpaintBrushDrawing = false;
+        return;
+      }
+
+      // Inpainting rectangle mode - finalize selection and show prompt controls
+      if (inpaintingMode && inpaintTool === 'rectangle' && rectStart) {
         // Use world coordinates for inpaint selection
         const rect = gridOverlay.getBoundingClientRect();
         const screenX = Math.floor(e.clientX - rect.left);
@@ -2553,6 +2654,7 @@
     gridOverlay.addEventListener('mouseleave', () => {
       cursorPos = null; // Clear cursor preview
       isDrawing = false;
+      isInpaintBrushDrawing = false; // Stop inpaint brush painting
       if (paintTool === 'rectangle' && !inpaintingMode) {
         rectStart = null;
         rectEnd = null;
@@ -3372,10 +3474,17 @@
         placingCharacter = false;
         maskEditMode = 'view';
 
+        // Initialize brush mask for this scene size
+        initInpaintBrushMask();
+
+        // Show tool controls
+        document.getElementById('inpaint-tool-controls').style.display = 'block';
+        updateInpaintTool();
+
         document.getElementById('inpaint-mode-btn').textContent = '🎨 Exit Inpainting Mode';
         document.getElementById('inpaint-mode-btn').style.background = '#ff6600';
-        document.getElementById('inpaint-status').textContent = 'Click and drag to select a region';
-        showNotification('Drag to select the region you want to edit', 'info', 3000);
+        updateInpaintStatus();
+        showNotification('Select tool and paint/drag the region you want to edit', 'info', 3000);
 
         console.log('Inpainting mode activated');
       } else {
@@ -3383,6 +3492,105 @@
         cancelInpainting();
       }
     };
+
+    // Initialize brush mask canvas
+    function initInpaintBrushMask() {
+      if (!sceneImage) return;
+
+      // Create ImageData for the brush mask (black = preserve, white = inpaint)
+      const canvas = document.createElement('canvas');
+      canvas.width = sceneImage.width;
+      canvas.height = sceneImage.height;
+      const ctx = canvas.getContext('2d');
+
+      // Start with all black (preserve everything)
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      inpaintBrushMask = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      console.log('Initialized inpaint brush mask:', canvas.width, 'x', canvas.height);
+    }
+
+    // Update inpaint tool selection
+    window.updateInpaintTool = function() {
+      inpaintTool = document.getElementById('inpaint-tool').value;
+      const brushControls = document.getElementById('inpaint-brush-controls');
+
+      if (inpaintTool === 'brush') {
+        brushControls.style.display = 'block';
+        // Clear rectangle selection when switching to brush
+        inpaintRect = null;
+        rectStart = null;
+        rectEnd = null;
+      } else {
+        brushControls.style.display = 'none';
+        // Clear brush mask when switching to rectangle
+        if (inpaintBrushMask) {
+          initInpaintBrushMask();
+        }
+      }
+
+      updateInpaintStatus();
+      renderScene();
+      console.log('Inpaint tool:', inpaintTool);
+    };
+
+    // Clear the brush mask
+    window.clearInpaintMask = function() {
+      initInpaintBrushMask();
+      document.getElementById('inpaint-controls').style.display = 'none';
+      updateInpaintStatus();
+      renderScene();
+      showNotification('Mask cleared', 'info', 2000);
+    };
+
+    // Update inpaint status text
+    function updateInpaintStatus() {
+      const statusEl = document.getElementById('inpaint-status');
+      if (inpaintTool === 'brush') {
+        statusEl.textContent = 'Paint over the area you want to edit';
+      } else {
+        statusEl.textContent = 'Click and drag to select a region';
+      }
+    }
+
+    // Check if brush mask has any painted pixels
+    function hasBrushMaskContent() {
+      if (!inpaintBrushMask) return false;
+
+      // Check if any pixels are white (painted)
+      for (let i = 0; i < inpaintBrushMask.data.length; i += 4) {
+        if (inpaintBrushMask.data[i] > 128) return true;
+      }
+      return false;
+    }
+
+    // Paint on the inpaint brush mask
+    function paintInpaintMask(x, y) {
+      if (!inpaintBrushMask) return;
+
+      const brushSize = parseInt(document.getElementById('inpaint-brush-size').value);
+      const radius = Math.floor(brushSize / 2);
+
+      // Paint white circle (area to inpaint)
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const px = Math.floor(x) + dx;
+          const py = Math.floor(y) + dy;
+
+          // Check if within circle
+          if (dx*dx + dy*dy > radius*radius) continue;
+
+          if (px >= 0 && px < inpaintBrushMask.width && py >= 0 && py < inpaintBrushMask.height) {
+            const idx = (py * inpaintBrushMask.width + px) * 4;
+            inpaintBrushMask.data[idx] = 255;     // R
+            inpaintBrushMask.data[idx + 1] = 255; // G
+            inpaintBrushMask.data[idx + 2] = 255; // B
+            inpaintBrushMask.data[idx + 3] = 255; // A
+          }
+        }
+      }
+    }
 
     // Apply inpainting to selected region
     window.applyInpainting = function() {
@@ -3393,19 +3601,27 @@
         return;
       }
 
-      if (!inpaintRect) {
-        showNotification('Select a region first by dragging on the canvas', 'warning');
-        return;
-      }
+      // Check if we have a valid selection (rect or brush mask)
+      if (inpaintTool === 'brush') {
+        if (!hasBrushMaskContent()) {
+          showNotification('Paint over the area you want to edit first', 'warning');
+          return;
+        }
+      } else {
+        if (!inpaintRect) {
+          showNotification('Select a region first by dragging on the canvas', 'warning');
+          return;
+        }
 
-      // Check if selection is large enough
-      const width = inpaintRect.x2 - inpaintRect.x1;
-      const height = inpaintRect.y2 - inpaintRect.y1;
+        // Check if selection is large enough
+        const width = inpaintRect.x2 - inpaintRect.x1;
+        const height = inpaintRect.y2 - inpaintRect.y1;
 
-      if (width < 20 || height < 20) {
-        showNotification(`Selection too small (${width}×${height}) - resize to at least 20×20 pixels`, 'error');
-        document.getElementById('inpaint-status').textContent = `⚠️ Too small: ${width}×${height} - need 20×20 minimum`;
-        return;
+        if (width < 20 || height < 20) {
+          showNotification(`Selection too small (${width}×${height}) - resize to at least 20×20 pixels`, 'error');
+          document.getElementById('inpaint-status').textContent = `⚠️ Too small: ${width}×${height} - need 20×20 minimum`;
+          return;
+        }
       }
 
       performInpainting();
@@ -3417,12 +3633,16 @@
       inpaintRect = null;
       rectStart = null;
       rectEnd = null;
+      inpaintBrushMask = null;
+      isInpaintBrushDrawing = false;
 
       document.getElementById('inpaint-mode-btn').textContent = '🎨 Enter Inpainting Mode';
       document.getElementById('inpaint-mode-btn').style.background = '#ff00ff';
       document.getElementById('inpaint-controls').style.display = 'none';
+      document.getElementById('inpaint-tool-controls').style.display = 'none';
       document.getElementById('inpaint-status').textContent = '';
       document.getElementById('inpaint-prompt').value = '';
+      document.getElementById('inpaint-tool').value = 'rectangle';
 
       renderScene();
       console.log('Inpainting mode deactivated');
@@ -3533,15 +3753,25 @@
 
     // Generate mask from selected rectangle
     function generateInpaintMask() {
-      if (!inpaintRect || !sceneImage) return null;
+      if (!sceneImage) return null;
 
-      const { x1, y1, x2, y2 } = inpaintRect;
-
-      // Create mask canvas - black everywhere except white in selected region
+      // Create mask canvas
       const maskCanvas = document.createElement('canvas');
       maskCanvas.width = sceneImage.width;
       maskCanvas.height = sceneImage.height;
       const maskCtx = maskCanvas.getContext('2d');
+
+      // Use brush mask if available and in brush mode
+      if (inpaintTool === 'brush' && inpaintBrushMask) {
+        // Put the brush mask ImageData onto the canvas
+        maskCtx.putImageData(inpaintBrushMask, 0, 0);
+        return maskCanvas.toDataURL('image/png');
+      }
+
+      // Otherwise use rectangle selection
+      if (!inpaintRect) return null;
+
+      const { x1, y1, x2, y2 } = inpaintRect;
 
       // Fill with black (areas to preserve)
       maskCtx.fillStyle = '#000000';
@@ -3558,7 +3788,11 @@
     async function performInpainting() {
       const prompt = document.getElementById('inpaint-prompt').value.trim();
 
-      if (!sceneImage || !inpaintRect || !prompt) {
+      // Check requirements based on tool
+      const hasValidMask = (inpaintTool === 'brush' && hasBrushMaskContent()) ||
+                           (inpaintTool === 'rectangle' && inpaintRect);
+
+      if (!sceneImage || !hasValidMask || !prompt) {
         showNotification('Missing requirements for inpainting', 'error');
         return;
       }
