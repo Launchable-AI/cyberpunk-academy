@@ -3717,12 +3717,29 @@
         return;
       }
 
-      // Save current state back to history
-      saveInpaintState();
-      inpaintHistory.pop(); // Remove the duplicate we just added
+      // Get the redo state first (before any modifications)
+      const redoState = inpaintRedoStack.pop();
+
+      // Save current state back to history (manually, to avoid clearing redo stack)
+      if (sceneImage && sceneImageData) {
+        const canvas = document.createElement('canvas');
+        canvas.width = sceneImage.width;
+        canvas.height = sceneImage.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(sceneImage, 0, 0);
+
+        inpaintHistory.push({
+          imageUrl: canvas.toDataURL('image/png'),
+          imageData: { ...sceneImageData }
+        });
+
+        // Limit history size
+        if (inpaintHistory.length > MAX_HISTORY) {
+          inpaintHistory.shift();
+        }
+      }
 
       // Restore redo state
-      const redoState = inpaintRedoStack.pop();
       const img = new Image();
       img.onload = () => {
         sceneImage = img;
