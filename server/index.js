@@ -85,6 +85,164 @@ app.put("/api/prompts", (req, res) => {
 });
 
 /**
+ * Get all scenes
+ */
+app.get("/api/scenes", (req, res) => {
+  try {
+    const scenesPath = path.join(__dirname, "../data/scenes");
+
+    // Create directory if it doesn't exist
+    if (!fs.existsSync(scenesPath)) {
+      fs.mkdirSync(scenesPath, { recursive: true });
+      return res.json([]);
+    }
+
+    // Read all scene files
+    const files = fs.readdirSync(scenesPath).filter(f => f.endsWith('.json'));
+    const scenes = files.map(file => {
+      const content = fs.readFileSync(path.join(scenesPath, file), 'utf8');
+      return JSON.parse(content);
+    });
+
+    console.log(`✓ Loaded ${scenes.length} scenes`);
+    return res.json(scenes);
+  } catch (error) {
+    console.error("Load scenes error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Save a scene
+ */
+app.post("/api/scenes", (req, res) => {
+  try {
+    const scene = req.body;
+
+    if (!scene.id) {
+      return res.status(400).json({ error: "Scene ID is required" });
+    }
+
+    const scenesPath = path.join(__dirname, "../data/scenes");
+
+    // Create directory if it doesn't exist
+    if (!fs.existsSync(scenesPath)) {
+      fs.mkdirSync(scenesPath, { recursive: true });
+    }
+
+    const filePath = path.join(scenesPath, `${scene.id}.json`);
+    fs.writeFileSync(filePath, JSON.stringify(scene, null, 2));
+
+    console.log(`✓ Scene saved: ${scene.id}`);
+    return res.json({ success: true, id: scene.id });
+  } catch (error) {
+    console.error("Save scene error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Delete a scene
+ */
+app.delete("/api/scenes/:id", (req, res) => {
+  try {
+    const sceneId = req.params.id;
+    const scenesPath = path.join(__dirname, "../data/scenes");
+    const filePath = path.join(scenesPath, `${sceneId}.json`);
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: "Scene not found" });
+    }
+
+    fs.unlinkSync(filePath);
+    console.log(`✓ Scene deleted: ${sceneId}`);
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("Delete scene error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Get all worlds
+ */
+app.get("/api/worlds", (req, res) => {
+  try {
+    const worldsPath = path.join(__dirname, "../data/worlds");
+
+    // Create directory if it doesn't exist
+    if (!fs.existsSync(worldsPath)) {
+      fs.mkdirSync(worldsPath, { recursive: true });
+      return res.json([]);
+    }
+
+    // Read all world files
+    const files = fs.readdirSync(worldsPath).filter(f => f.endsWith('.json'));
+    const worlds = files.map(file => {
+      const content = fs.readFileSync(path.join(worldsPath, file), 'utf8');
+      return JSON.parse(content);
+    });
+
+    console.log(`✓ Loaded ${worlds.length} worlds`);
+    return res.json(worlds);
+  } catch (error) {
+    console.error("Load worlds error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Save a world
+ */
+app.post("/api/worlds", (req, res) => {
+  try {
+    const world = req.body;
+
+    if (!world.id) {
+      return res.status(400).json({ error: "World ID is required" });
+    }
+
+    const worldsPath = path.join(__dirname, "../data/worlds");
+
+    // Create directory if it doesn't exist
+    if (!fs.existsSync(worldsPath)) {
+      fs.mkdirSync(worldsPath, { recursive: true });
+    }
+
+    const filePath = path.join(worldsPath, `${world.id}.json`);
+    fs.writeFileSync(filePath, JSON.stringify(world, null, 2));
+
+    console.log(`✓ World saved: ${world.id}`);
+    return res.json({ success: true, id: world.id });
+  } catch (error) {
+    console.error("Save world error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Delete a world
+ */
+app.delete("/api/worlds/:id", (req, res) => {
+  try {
+    const worldId = req.params.id;
+    const worldsPath = path.join(__dirname, "../data/worlds");
+    const filePath = path.join(worldsPath, `${worldId}.json`);
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: "World not found" });
+    }
+
+    fs.unlinkSync(filePath);
+    console.log(`✓ World deleted: ${worldId}`);
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("Delete world error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
  * Chat endpoint with SSE streaming
  */
 app.post("/api/chat", async (req, res) => {
@@ -241,7 +399,7 @@ app.post("/api/smart-map-generate", async (req, res) => {
     return res.status(500).json({ error: "API key not configured" });
   }
 
-  console.log("🔑 Using API key:", apiKey.substring(0, 20) + "...");
+  // API key loaded from environment
 
   try {
     const { SmartMapGenerator } = await import("./smart-map-generator.js");
@@ -965,25 +1123,31 @@ app.post("/api/inpaint-scene", async (req, res) => {
 
   try {
     console.log("🎨 Inpainting scene region...");
-    console.log("   Prompt:", prompt);
+    console.log("   User Prompt:", prompt);
     console.log(`   Image size: ${Math.round(imageBase64.length / 1024)}kb`);
     console.log(`   Mask size: ${Math.round(maskBase64.length / 1024)}kb`);
+    console.log(`   Guidance: ${guidance || 30}`);
+    console.log(`   Steps: ${numInferenceSteps || 28}`);
 
     const Replicate = (await import("replicate")).default;
     const replicate = new Replicate({ auth: apiKey });
 
-    const output = await replicate.run("black-forest-labs/flux-fill-dev", {
-      input: {
-        image: imageBase64,
-        mask: maskBase64,
-        prompt: prompt,
-        num_outputs: 1,
-        num_inference_steps: numInferenceSteps || 28,
-        guidance: guidance || 30,
-        output_format: "png",
-        output_quality: 100,
-      },
-    });
+    // Log the full input being sent
+    const input = {
+      image: imageBase64,
+      mask: maskBase64,
+      prompt: prompt,
+      num_outputs: 1,
+      num_inference_steps: numInferenceSteps || 28,
+      guidance: guidance || 30,
+      output_format: "png",
+      output_quality: 100,
+    };
+
+    console.log("   Full API input (excluding image/mask data):");
+    console.log("   ", JSON.stringify({ ...input, image: "[base64]", mask: "[base64]" }, null, 2));
+
+    const output = await replicate.run("black-forest-labs/flux-fill-dev", { input });
 
     // Output is an array of URLs
     const inpaintedUrl = Array.isArray(output) ? output[0] : output;

@@ -2,6 +2,7 @@
  * SceneLoader - Loads generated scenes with walkability data
  */
 import { MarchingSquares } from './MarchingSquares.js';
+import { storageService } from '../services/StorageService.js';
 
 export default class SceneLoader {
     constructor(scene, storyManager = null) {
@@ -40,25 +41,111 @@ export default class SceneLoader {
      * Load the most recently saved scene
      */
     async loadLastScene() {
-        const scenesStr = localStorage.getItem('hacker-academy-scenes');
-        if (!scenesStr) return false;
-
         try {
-            const scenes = JSON.parse(scenesStr);
-            if (scenes.length === 0) return false;
+            // Load scenes from storage service (disk or localStorage fallback)
+            const scenes = await storageService.getScenes();
+            if (!scenes || scenes.length === 0) return false;
 
-            const lastScene = scenes[scenes.length - 1];
-            console.log('✓ Loading last scene:', lastScene.name);
+            // Check if there's a specific current scene set (from transition)
+            let currentSceneId = localStorage.getItem('hacker-academy-current-scene');
+
+            // In world mode, check for starting scene if no current scene
+            if (!currentSceneId) {
+                const startSceneId = localStorage.getItem('hacker-academy-start-scene');
+                if (startSceneId) {
+                    currentSceneId = startSceneId;
+                    console.log('✓ Using world starting scene:', startSceneId);
+                }
+            }
+
+            let sceneToLoad = null;
+
+            if (currentSceneId) {
+                sceneToLoad = scenes.find(s => s.id === currentSceneId);
+                if (sceneToLoad) {
+                    console.log('✓ Loading current scene:', sceneToLoad.name, `(${currentSceneId})`);
+                } else {
+                    console.warn('⚠️ Current scene not found:', currentSceneId, '- falling back to last scene');
+                }
+            }
+
+            // Fallback to last scene if no current scene
+            if (!sceneToLoad) {
+                sceneToLoad = scenes[scenes.length - 1];
+                console.log('✓ Loading last scene:', sceneToLoad.name);
+            }
+
+            const lastScene = sceneToLoad;
+
+            // Check if there's a transition spawn point stored (in localStorage to persist across restart)
+            const transitionSpawnStr = localStorage.getItem('hacker-academy-transition-spawn');
+            let transitionSpawnPoint = null;
+            if (transitionSpawnStr) {
+                try {
+                    transitionSpawnPoint = JSON.parse(transitionSpawnStr);
+                    // Clear it after use
+                    localStorage.removeItem('hacker-academy-transition-spawn');
+                } catch (e) {
+                    console.error('Failed to parse transition spawn point:', e);
+                }
+            }
+            const spawnPoint = transitionSpawnPoint || lastScene.data.spawnPoint || { x: 100, y: 100 };
+
+            if (transitionSpawnPoint) {
+                console.log('✓ Using transition spawn point:', transitionSpawnPoint);
+            }
+
+            // Get exits from scene data
+            let exits = lastScene.data.exits || [];
+
+            // Check if we're in world mode (test-world) - if so, merge in the target scene IDs
+            const worldMode = localStorage.getItem('hacker-academy-world-mode') === 'true';
+            const testWorldStr = localStorage.getItem('hacker-academy-test-world');
+
+            console.log('🔍 World mode check:');
+            console.log('   worldMode:', worldMode);
+            console.log('   testWorldStr exists:', !!testWorldStr);
+            console.log('   Current scene ID:', lastScene.id);
+
+            if (worldMode && testWorldStr) {
+                try {
+                    const testWorld = JSON.parse(testWorldStr);
+                    console.log('   World nodes:', testWorld.nodes?.map(n => ({ id: n.id, sceneId: n.sceneId, sceneName: n.sceneName })));
+                    const worldNode = testWorld.nodes.find(n => n.sceneId === lastScene.id);
+                    console.log('   Found world node:', worldNode ? worldNode.sceneName : 'NOT FOUND');
+                    if (worldNode && worldNode.exits) {
+                        console.log('   World node exits:', worldNode.exits);
+                        // Use world-level exits (which have targetSceneId populated)
+                        exits = worldNode.exits;
+                        console.log('✓ Loaded exits from test world');
+                        console.log('  Exits:', exits.map(e => `${e.label} → ${e.targetSceneId || 'not connected'}`));
+                    } else {
+                        console.log('   ⚠️ World node has no exits or node not found');
+                    }
+                } catch (e) {
+                    console.error('Failed to parse test world:', e);
+                }
+            } else {
+                console.log('   ⚠️ Not in world mode or no test world data');
+            }
 
             // Convert scene library format to test scene format
             const testSceneData = {
                 scene: lastScene.data.scene,
                 maskUrl: lastScene.data.maskUrl || lastScene.data.scene.maskUrl,
-                spawnPoint: lastScene.data.spawnPoint || { x: 100, y: 100 },
+                spawnPoint: spawnPoint,
                 useMaskCollision: true,
                 walkability: lastScene.data.walkability,
-                grid: lastScene.data.grid
+                grid: lastScene.data.grid,
+                exits: exits,
+                characters: lastScene.data.characters || [],
+                terminals: lastScene.data.terminals || []
             };
+
+            console.log('📦 Scene data prepared:');
+            console.log('   Characters:', testSceneData.characters.length);
+            console.log('   Terminals:', testSceneData.terminals.length);
+            console.log('   Exits:', testSceneData.exits.length);
 
             this.sceneData = testSceneData;
 
@@ -109,10 +196,8 @@ export default class SceneLoader {
                 this.scene.loadingScreen.updateStatus('Scene ready!');
             }
 
-            // Return spawn point for player positioning
-            const spawnPoint = testSceneData.spawnPoint || { x: 320, y: 240 };
-
-            return { success: true, spawnPoint };
+            // Return spawn point for player positioning (already set above in testSceneData)
+            return { success: true, spawnPoint: testSceneData.spawnPoint };
 
         } catch (error) {
             console.error('Failed to load last scene:', error);
@@ -133,6 +218,67 @@ export default class SceneLoader {
         try {
             this.sceneData = JSON.parse(testSceneStr);
             console.log('✓ Loading test scene:', this.sceneData.scene.prompt);
+
+            // Check if we're in world mode - if so, merge in exit connections from world data
+            const worldMode = localStorage.getItem('hacker-academy-world-mode') === 'true';
+            const testWorldStr = localStorage.getItem('hacker-academy-test-world');
+
+            console.log('🔍 World mode check (test scene):');
+            console.log('   worldMode:', worldMode);
+            console.log('   testWorldStr exists:', !!testWorldStr);
+
+            if (worldMode && testWorldStr) {
+                try {
+                    const testWorld = JSON.parse(testWorldStr);
+                    // Find the node for this scene - need to match by scene URL or ID
+                    const sceneUrl = this.sceneData.scene.url;
+                    console.log('   Looking for scene with URL:', sceneUrl);
+                    console.log('   World nodes:', testWorld.nodes?.map(n => ({ sceneId: n.sceneId, sceneName: n.sceneName })));
+
+                    // Try to find the world node by matching scene data
+                    // The test scene might not have an ID, so we need to find it in the scene library first
+                    const scenes = await storageService.getScenes();
+                    const matchingScene = scenes.find(s => s.data.scene.url === sceneUrl);
+
+                    if (matchingScene) {
+                        console.log('   Found matching scene in library:', matchingScene.name, '(id:', matchingScene.id, ')');
+
+                        // Merge spawn point from library scene (test scene might be stale)
+                        if (matchingScene.data.spawnPoint) {
+                            this.sceneData.spawnPoint = matchingScene.data.spawnPoint;
+                            console.log('✓ Updated spawn point from library:', matchingScene.data.spawnPoint);
+                        }
+
+                        // Merge characters from library scene (test scene might be stale)
+                        if (matchingScene.data.characters && matchingScene.data.characters.length > 0) {
+                            this.sceneData.characters = matchingScene.data.characters;
+                            console.log('✓ Merged', matchingScene.data.characters.length, 'characters from library scene');
+                        }
+
+                        // Merge terminals from library scene
+                        if (matchingScene.data.terminals && matchingScene.data.terminals.length > 0) {
+                            this.sceneData.terminals = matchingScene.data.terminals;
+                            console.log('✓ Merged', matchingScene.data.terminals.length, 'terminals from library scene');
+                        }
+
+                        const worldNode = testWorld.nodes.find(n => n.sceneId === matchingScene.id);
+
+                        if (worldNode && worldNode.exits) {
+                            console.log('   Found world node:', worldNode.sceneName);
+                            console.log('   World node exits:', worldNode.exits);
+                            // Merge world-level exits (which have targetSceneId populated)
+                            this.sceneData.exits = worldNode.exits;
+                            console.log('✓ Merged exits from test world');
+                        } else {
+                            console.log('   ⚠️ World node not found or has no exits');
+                        }
+                    } else {
+                        console.log('   ⚠️ Scene not found in library by URL');
+                    }
+                } catch (e) {
+                    console.error('Failed to merge world exits:', e);
+                }
+            }
 
             if (this.scene.loadingScreen) {
                 this.scene.loadingScreen.updateStatus('Loading scene image...');
@@ -319,14 +465,15 @@ export default class SceneLoader {
             let zone, targetSceneId, spawnPoint;
 
             if (exit.x1 !== undefined && exit.y1 !== undefined && exit.x2 !== undefined && exit.y2 !== undefined) {
-                // NEW rectangle format from Scene Generator
+                // NEW rectangle format from Scene Generator / World Builder
                 zone = {
                     x: exit.x1,
                     y: exit.y1,
                     width: exit.x2 - exit.x1,
                     height: exit.y2 - exit.y1
                 };
-                targetSceneId = exit.targetScene;
+                // World builder uses targetSceneId, scene generator uses targetScene
+                targetSceneId = exit.targetSceneId || exit.targetScene;
                 spawnPoint = exit.spawnPoint || { x: 320, y: 240 }; // Default center spawn
                 console.log(`  Exit zone "${exit.label}": ${zone.width}x${zone.height} → ${targetSceneId || 'not connected'}`);
             } else if (exit.triggerZone) {
@@ -367,15 +514,16 @@ export default class SceneLoader {
                 spawnPoint: spawnPoint
             };
 
-            // Create subtle visual indicator
+            // Create subtle visual indicator (hidden by default, shown with M key debug toggle)
             const debugGraphics = this.scene.add.graphics();
-            debugGraphics.lineStyle(2, 0x00ffff, 0.4);
-            debugGraphics.fillStyle(0x00ffff, 0.15);
+            debugGraphics.lineStyle(2, 0x00ffff, 0.6);
+            debugGraphics.fillStyle(0x00ffff, 0.2);
             debugGraphics.fillRect(zone.x, zone.y, zone.width, zone.height);
             debugGraphics.strokeRect(zone.x, zone.y, zone.width, zone.height);
             debugGraphics.setDepth(5);
+            debugGraphics.setVisible(false); // Hidden by default
 
-            // Add label
+            // Add label (also hidden by default)
             const label = this.scene.add.text(
                 zone.x + zone.width / 2,
                 zone.y - 10,
@@ -390,6 +538,11 @@ export default class SceneLoader {
             );
             label.setOrigin(0.5);
             label.setDepth(6);
+            label.setVisible(false); // Hidden by default
+
+            // Store debug elements for toggle
+            if (!this.scene.exitZoneDebugElements) this.scene.exitZoneDebugElements = [];
+            this.scene.exitZoneDebugElements.push(debugGraphics, label);
 
             // Store zone for collision detection
             if (!this.scene.transitionZones) this.scene.transitionZones = [];
@@ -546,6 +699,13 @@ export default class SceneLoader {
         // Toggle mask overlay
         if (this.maskOverlay) {
             this.maskOverlay.setVisible(this.debugVisible);
+        }
+
+        // Toggle exit zone debug indicators
+        if (this.scene.exitZoneDebugElements) {
+            this.scene.exitZoneDebugElements.forEach(el => {
+                el.setVisible(this.debugVisible);
+            });
         }
 
         console.log(`${'='.repeat(50)}\n`);
@@ -707,7 +867,10 @@ export default class SceneLoader {
                 // Track load errors
                 const loadErrors = [];
                 const errorHandler = (file) => {
-                    console.error(`  ❌ Failed to load file: ${file.key} from ${file.src}`);
+                    // Only log errors for non-probe frames (probe errors are expected)
+                    if (!file.key.includes('-probe-')) {
+                        console.error(`  ❌ Failed to load file: ${file.key} from ${file.src}`);
+                    }
                     loadErrors.push(file.key);
                 };
                 this.scene.load.on('loaderror', errorHandler);
@@ -719,20 +882,24 @@ export default class SceneLoader {
                 let actualFrameCount = 8; // Conservative default
 
                 // Probe the 'down' direction to find how many frames exist
+                // Using binary search approach to minimize failed loads
                 console.log(`    Probing for actual frame count...`);
-                const probeFrames = [1, 8, 16, 24, 32, 40, 48, 64, 80, 100, 120]; // Common frame counts
 
-                for (const testCount of probeFrames) {
-                    const testKey = `${charData.id}-down-${testCount}`;
-                    const testPath = `${basePath}down/frame_${testCount.toString().padStart(4, '0')}_transparent.png`;
-
-                    // Try to load this test frame
-                    if (!this.scene.textures.exists(testKey)) {
-                        this.scene.load.image(testKey, testPath);
-                    }
+                // Start by checking frame 1 exists
+                const frame1Key = `${charData.id}-down-1`;
+                const frame1Path = `${basePath}down/frame_0001_transparent.png`;
+                if (!this.scene.textures.exists(frame1Key)) {
+                    this.scene.load.image(frame1Key, frame1Path);
                 }
 
-                // Wait for probe to complete
+                // Also load frame 16 as a common default
+                const frame16Key = `${charData.id}-down-16`;
+                const frame16Path = `${basePath}down/frame_0016_transparent.png`;
+                if (!this.scene.textures.exists(frame16Key)) {
+                    this.scene.load.image(frame16Key, frame16Path);
+                }
+
+                // Wait for initial probe
                 if (this.scene.load.totalToLoad > 0) {
                     await new Promise(resolve => {
                         this.scene.load.once('complete', resolve);
@@ -740,16 +907,15 @@ export default class SceneLoader {
                     });
                 }
 
-                // Find highest valid probe frame
-                for (let i = probeFrames.length - 1; i >= 0; i--) {
-                    const testKey = `${charData.id}-down-${probeFrames[i]}`;
-                    if (this.scene.textures.exists(testKey) && this.scene.textures.get(testKey).key !== '__MISSING') {
-                        actualFrameCount = probeFrames[i];
-                        break;
-                    }
+                // Check if frame 16 exists - if so, assume 16 frames
+                if (this.scene.textures.exists(frame16Key) && this.scene.textures.get(frame16Key).key !== '__MISSING') {
+                    actualFrameCount = 16;
+                } else if (this.scene.textures.exists(frame1Key) && this.scene.textures.get(frame1Key).key !== '__MISSING') {
+                    // Frame 1 exists but not 16, use character's reported frame count or default to 8
+                    actualFrameCount = charData.frameCount || 8;
                 }
 
-                console.log(`    Detected ~${actualFrameCount} frames, loading all directions...`);
+                console.log(`    Using ${actualFrameCount} frames per direction`);
 
                 // Load frames for all 4 directions
                 for (const dir of directions) {
@@ -840,6 +1006,14 @@ export default class SceneLoader {
 
                 // Create character sprite using first frame
                 const firstFrameKey = `${charData.id}-down-1`;
+
+                // Verify texture exists before creating sprite (avoid green __MISSING placeholder)
+                if (!this.scene.textures.exists(firstFrameKey) || this.scene.textures.get(firstFrameKey).key === '__MISSING') {
+                    console.error(`  ✗ Texture not found for ${charData.name}: ${firstFrameKey}`);
+                    console.log(`    Skipping character - no valid texture`);
+                    continue;
+                }
+
                 const sprite = this.scene.physics.add.sprite(
                     charData.x,
                     charData.y,
@@ -879,7 +1053,7 @@ export default class SceneLoader {
 
                 // Play initial idle frame (first frame of down direction)
                 const idleFrame = `${charData.id}-down-1`;
-                if (this.scene.textures.exists(idleFrame)) {
+                if (this.scene.textures.exists(idleFrame) && this.scene.textures.get(idleFrame).key !== '__MISSING') {
                     sprite.setTexture(idleFrame);
                 }
 
@@ -1030,8 +1204,15 @@ export default class SceneLoader {
                     }
                 }
 
-                // Create sprite
+                // Create sprite - verify texture exists first to avoid green/black boxes
                 const firstFrameKey = `${characterId}-down-1`;
+
+                if (!this.scene.textures.exists(firstFrameKey) || this.scene.textures.get(firstFrameKey).key === '__MISSING') {
+                    console.error(`  ✗ Texture not found for story NPC ${npcData.name}: ${firstFrameKey}`);
+                    console.log(`    Skipping NPC - no valid texture`);
+                    continue;
+                }
+
                 const sprite = this.scene.physics.add.sprite(
                     npcData.location.position.x,
                     npcData.location.position.y,
@@ -1183,11 +1364,10 @@ export default class SceneLoader {
                     }
 
                     const firstFrame = `${sprite.characterId}-${sprite.currentDirection}-1`;
-                    if (this.scene.textures.exists(firstFrame)) {
+                    if (this.scene.textures.exists(firstFrame) && this.scene.textures.get(firstFrame).key !== '__MISSING') {
                         sprite.setTexture(firstFrame);
-                    } else {
-                        console.error(`Idle texture ${firstFrame} does not exist for character ${sprite.npcName}`);
                     }
+                    // Skip setting texture if it doesn't exist or is __MISSING (avoid green/black boxes)
                 } else {
                     // Move in random direction
                     sprite.isIdle = false;

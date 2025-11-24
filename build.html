@@ -247,12 +247,6 @@
                 <div class="nav-item" onclick="loadTool('character-creator')">
                     <span class="nav-icon">🎨</span> <span>Characters</span>
                 </div>
-                <div class="nav-item" onclick="loadTool('stories')">
-                    <span class="nav-icon">📖</span> <span>Stories</span>
-                </div>
-                <div class="nav-item" onclick="loadTool('asset-browser')">
-                    <span class="nav-icon">🖼️</span> <span>Assets</span>
-                </div>
                 <div class="nav-item" onclick="loadTool('world-builder')">
                     <span class="nav-icon">🌍</span> <span>Worlds</span>
                 </div>
@@ -263,10 +257,19 @@
                 <div class="nav-item" onclick="loadTool('settings')">
                     <span class="nav-icon">⚙️</span> <span>Settings</span>
                 </div>
+                <div class="nav-item" onclick="showLearnPage()">
+                    <span class="nav-icon">📚</span> <span>Learn</span>
+                </div>
             </div>
 
             <div class="sidebar-section" style="margin-top: auto; border-top: 2px solid #333;">
                 <div class="sidebar-section-title" style="color: #666;">Legacy Tools</div>
+                <div class="nav-item deprecated" onclick="loadTool('stories')">
+                    <span class="nav-icon">📖</span> <span>Stories</span>
+                </div>
+                <div class="nav-item deprecated" onclick="loadTool('asset-browser')">
+                    <span class="nav-icon">🖼️</span> <span>Assets</span>
+                </div>
                 <div class="nav-item deprecated" onclick="loadTool('map-editor')">
                     <span class="nav-icon">🗺️</span> <span>Map Editor</span>
                 </div>
@@ -322,6 +325,188 @@
                 </div>
             </div>
 
+            <!-- Learn Page -->
+            <div id="learn-page" style="display: none; padding: 40px; max-width: 1000px; margin: 0 auto; color: #00ffff; overflow-y: auto; height: 100%;">
+                <h2 style="color: #ff00ff; text-shadow: 0 0 15px #ff00ff; margin-bottom: 30px;">📚 HOW HACKER ACADEMY WORKS</h2>
+
+                <p style="color: #aaa; font-size: 14px; line-height: 1.6; margin-bottom: 40px;">
+                    Hacker Academy is an educational cyberpunk RPG built with AI-powered content generation pipelines.
+                    This guide explains how each core system works.
+                </p>
+
+                <!-- Scene Generation -->
+                <div style="background: rgba(0, 255, 255, 0.1); border: 2px solid #00ffff; border-radius: 8px; padding: 25px; margin-bottom: 30px;">
+                    <h3 style="color: #00ffff; margin-top: 0;">🎬 Scene Generation Pipeline</h3>
+
+                    <div style="color: #aaa; line-height: 1.8; font-size: 13px;">
+                        <p><strong style="color: #00ff00;">1. Image Generation</strong></p>
+                        <p style="margin-left: 20px;">
+                            • Uses Replicate API with FLUX models<br>
+                            • Model: <a href="https://replicate.com/black-forest-labs/flux-1.1-pro" target="_blank" style="color: #00ffff;">flux-1.1-pro</a><br>
+                            • Text prompt → 1024x1024 scene image<br>
+                            • Cyberpunk aesthetic baked into prompts<br>
+                            • Example: "cyberpunk hacker hideout, neon lighting, server racks"
+                        </p>
+
+                        <p><strong style="color: #00ff00;">2. Mask Generation</strong></p>
+                        <p style="margin-left: 20px;">
+                            • Model: <a href="https://replicate.com/zsxkib/sam2" target="_blank" style="color: #00ffff;">SAM2 (Segment Anything)</a><br>
+                            • Automatic segmentation of walkable vs blocked areas<br>
+                            • White = walkable, Black = blocked (walls, objects)<br>
+                            • Can be edited with inpainting mode
+                        </p>
+
+                        <p><strong style="color: #00ff00;">3. Collision Detection</strong></p>
+                        <p style="margin-left: 20px;">
+                            • Marching Squares algorithm converts mask to physics bodies<br>
+                            • Creates optimized collision polygons<br>
+                            • Phaser.js physics handles player collisions<br>
+                            • Press M in-game to see collision debug visualization
+                        </p>
+
+                        <p><strong style="color: #00ff00;">4. Inpainting</strong></p>
+                        <p style="margin-left: 20px;">
+                            • Model: <a href="https://replicate.com/black-forest-labs/flux-1.1-pro-inpainting" target="_blank" style="color: #00ffff;">flux-1.1-pro-inpainting</a><br>
+                            • Edit existing scenes by painting areas to regenerate<br>
+                            • Seamlessly blends new content with existing<br>
+                            • Perfect for fixing issues or adding details
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Character Generation -->
+                <div style="background: rgba(255, 0, 255, 0.1); border: 2px solid #ff00ff; border-radius: 8px; padding: 25px; margin-bottom: 30px;">
+                    <h3 style="color: #ff00ff; margin-top: 0;">🎨 Character Generation Pipeline</h3>
+
+                    <div style="color: #aaa; line-height: 1.8; font-size: 13px;">
+                        <p><strong style="color: #00ff00;">1. Text to Image</strong></p>
+                        <p style="margin-left: 20px;">
+                            • Model: <a href="https://replicate.com/black-forest-labs/flux-1.1-pro" target="_blank" style="color: #00ffff;">flux-1.1-pro</a><br>
+                            • Text prompt → Single reference image<br>
+                            • Example: "pixel art cyberpunk hacker, hooded, neon visor"<br>
+                            • Creates character design/reference
+                        </p>
+
+                        <p><strong style="color: #00ff00;">2. Image to Animated Sprite</strong></p>
+                        <p style="margin-left: 20px;">
+                            • AI video generation creates 4-directional walk animations<br>
+                            • Generates: walking down, up, left, right<br>
+                            • Creates animated sequences per direction<br>
+                            • Maintains character consistency across poses
+                        </p>
+
+                        <p><strong style="color: #00ff00;">3. Video to Frames</strong></p>
+                        <p style="margin-left: 20px;">
+                            • FFmpeg extracts frames from videos<br>
+                            • Configurable FPS (8fps, 24fps, etc.)<br>
+                            • Each direction → set of PNG frames<br>
+                            • Frame naming: frame_0001_transparent.png, etc.
+                        </p>
+
+                        <p><strong style="color: #00ff00;">4. Background Removal</strong></p>
+                        <p style="margin-left: 20px;">
+                            • <a href="https://sharp.pixelplumbing.com" target="_blank" style="color: #00ffff;">Sharp</a> (Node.js image processing) removes backgrounds<br>
+                            • Creates transparent PNGs<br>
+                            • Ready for Phaser sprite animations<br>
+                            • Automatic batch processing
+                        </p>
+
+                        <p><strong style="color: #00ff00;">5. Animation System</strong></p>
+                        <p style="margin-left: 20px;">
+                            • Phaser dynamically loads frame sequences<br>
+                            • Detects actual frame count (8, 24, 40, 120, etc.)<br>
+                            • Creates smooth walk cycles<br>
+                            • 4-directional movement
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Dialogue System -->
+                <div style="background: rgba(0, 255, 0, 0.1); border: 2px solid #00ff00; border-radius: 8px; padding: 25px; margin-bottom: 30px;">
+                    <h3 style="color: #00ff00; margin-top: 0;">💬 AI Dialogue System</h3>
+
+                    <div style="color: #aaa; line-height: 1.8; font-size: 13px;">
+                        <p><strong style="color: #00ff00;">1. System Prompts</strong></p>
+                        <p style="margin-left: 20px;">
+                            • Each NPC has a character system prompt<br>
+                            • Defines: personality, knowledge, speech patterns<br>
+                            • Configured per NPC instance in Scene Generator<br>
+                            • Example: Vex is stern mentor, Dougie is nervous insider
+                        </p>
+
+                        <p><strong style="color: #00ff00;">2. Mission Context Injection</strong></p>
+                        <p style="margin-left: 20px;">
+                            • Dynamic context appended based on game state<br>
+                            • NPCs know about active missions<br>
+                            • Aware of player discoveries (e.g., finding ALPHA_PRIME)<br>
+                            • Updates in real-time as missions progress
+                        </p>
+
+                        <p><strong style="color: #00ff00;">3. OpenRouter Integration</strong></p>
+                        <p style="margin-left: 20px;">
+                            • <a href="https://openrouter.ai" target="_blank" style="color: #00ffff;">OpenRouter</a> routes to multiple LLM providers<br>
+                            • Default: nvidia/nemotron-nano-9b-v2 (fast, cheap)<br>
+                            • Also supports: Claude Haiku, Sonnet, Grok, Gemma<br>
+                            • SSE streaming for real-time responses
+                        </p>
+
+                        <p><strong style="color: #00ff00;">4. Trust System</strong></p>
+                        <p style="margin-left: 20px;">
+                            • Async LLM evaluation after each dialogue turn<br>
+                            • Analyzes player behavior → adjusts trust (-10 to +10)<br>
+                            • Trust level (0-100) affects NPC responses<br>
+                            • 0 trust = NPC locks out player<br>
+                            • Visual trust bar in dialogue
+                        </p>
+
+                        <p><strong style="color: #00ff00;">5. Conversation Persistence</strong></p>
+                        <p style="margin-left: 20px;">
+                            • All conversations saved to localStorage<br>
+                            • NPCs remember previous conversations<br>
+                            • Auto-compacts after 50 turns (keeps first 5 + last 20)<br>
+                            • View full history in Character Menu → CHATS
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Tech Stack -->
+                <div style="background: rgba(100, 100, 100, 0.1); border: 2px solid #888; border-radius: 8px; padding: 25px;">
+                    <h3 style="color: #888; margin-top: 0;">⚙️ Tech Stack</h3>
+
+                    <div style="color: #aaa; line-height: 1.8; font-size: 13px;">
+                        <p><strong style="color: #00ff00;">Frontend</strong></p>
+                        <p style="margin-left: 20px;">
+                            • Phaser 3 (game engine)<br>
+                            • Vite (build tool)<br>
+                            • Vanilla JS (no framework bloat)
+                        </p>
+
+                        <p><strong style="color: #00ff00;">Backend</strong></p>
+                        <p style="margin-left: 20px;">
+                            • Node.js + Express<br>
+                            • WebSocket (ws library)<br>
+                            • FFmpeg (video processing)<br>
+                            • Sharp (image processing)
+                        </p>
+
+                        <p><strong style="color: #00ff00;">AI Services</strong></p>
+                        <p style="margin-left: 20px;">
+                            • Replicate: FLUX (images), SAM2 (segmentation)<br>
+                            • AI Video Generation (character animations)<br>
+                            • OpenRouter: LLM routing (dialogue, trust eval)
+                        </p>
+
+                        <p><strong style="color: #00ff00;">Storage</strong></p>
+                        <p style="margin-left: 20px;">
+                            • localStorage: Game state, skills, trust, conversations<br>
+                            • Filesystem: Scenes, characters (server/data/)<br>
+                            • Assets: Public folder (/assets/)<br>
+                            • Easy to migrate to cloud storage later
+                        </p>
+                    </div>
+                </div>
+            </div>
+
             <!-- iframe will be inserted here for tools -->
         </div>
     </div>
@@ -336,6 +521,9 @@
                 iframe.remove();
             }
 
+            // Hide learn page
+            document.getElementById('learn-page').style.display = 'none';
+
             // Show welcome screen
             document.getElementById('welcome').style.display = 'flex';
 
@@ -348,7 +536,33 @@
             currentTool = null;
         }
 
+        function showLearnPage() {
+            // Remove iframe if exists
+            const iframe = document.querySelector('iframe');
+            if (iframe) {
+                iframe.remove();
+            }
+
+            // Hide welcome
+            document.getElementById('welcome').style.display = 'none';
+
+            // Show learn page
+            document.getElementById('learn-page').style.display = 'block';
+
+            // Update nav
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('active');
+            });
+
+            currentTool = 'learn';
+        }
+
         function loadTool(toolName, params = {}) {
+            // Hide learn page when loading tools
+            document.getElementById('learn-page').style.display = 'none';
+            document.getElementById('welcome').style.display = 'none';
+
+
             const urls = {
                 'map-editor': 'map-editor.html',
                 'scene-generator': 'scene-generator.html',

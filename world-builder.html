@@ -449,6 +449,125 @@
     .btn-icon {
       font-size: 16px;
     }
+
+    /* Header Actions */
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .header-icons {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.5);
+      padding: 6px 12px;
+      border: 1px solid #00ffff;
+      border-radius: 4px;
+    }
+
+    .icon-divider {
+      width: 1px;
+      height: 24px;
+      background: linear-gradient(to bottom, transparent, #00ffff, transparent);
+      margin: 0 8px;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      margin: 0;
+      background: transparent;
+      border: 2px solid #00ffff;
+      color: #00ffff;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+      position: relative;
+    }
+
+    .icon-btn:hover {
+      background: rgba(0, 255, 255, 0.15);
+      box-shadow: 0 0 15px rgba(0, 255, 255, 0.5), inset 0 0 10px rgba(0, 255, 255, 0.1);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn:active {
+      transform: translateY(1px);
+    }
+
+    .icon-btn .icon-glow {
+      text-shadow: 0 0 8px currentColor;
+    }
+
+    .icon-btn.icon-save {
+      border-color: #00ff00;
+      color: #00ff00;
+    }
+
+    .icon-btn.icon-save:hover {
+      background: rgba(0, 255, 0, 0.15);
+      box-shadow: 0 0 15px rgba(0, 255, 0, 0.5), inset 0 0 10px rgba(0, 255, 0, 0.1);
+    }
+
+    .icon-btn.icon-danger {
+      border-color: #ff0066;
+      color: #ff0066;
+    }
+
+    .icon-btn.icon-danger:hover {
+      background: rgba(255, 0, 102, 0.15);
+      box-shadow: 0 0 15px rgba(255, 0, 102, 0.5), inset 0 0 10px rgba(255, 0, 102, 0.1);
+    }
+
+    .icon-btn.icon-play {
+      border-color: #ffff00;
+      color: #ffff00;
+    }
+
+    .icon-btn.icon-play:hover {
+      background: rgba(255, 255, 0, 0.15);
+      box-shadow: 0 0 15px rgba(255, 255, 0, 0.5), inset 0 0 10px rgba(255, 255, 0, 0.1);
+    }
+
+    /* Tooltip styling */
+    .icon-btn[title] {
+      position: relative;
+    }
+
+    .icon-btn[title]:hover::after {
+      content: attr(title);
+      position: absolute;
+      bottom: -32px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #000;
+      border: 1px solid #00ffff;
+      color: #00ffff;
+      padding: 4px 8px;
+      font-size: 11px;
+      white-space: nowrap;
+      z-index: 1000;
+      text-shadow: 0 0 5px #00ffff;
+    }
+
+    .world-name-display {
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid #333;
+      padding: 6px 12px;
+      font-size: 12px;
+      color: #00ffff;
+      text-shadow: 0 0 5px #00ffff;
+    }
+
+    #header-world-name {
+      font-weight: bold;
+    }
   </style>
 </head>
 <body>
@@ -458,7 +577,28 @@
     <!-- Header -->
     <div id="header">
       <h1>🌍 World Builder</h1>
-      <div>
+      <div class="header-actions">
+        <div class="header-icons">
+          <button onclick="newWorld()" class="icon-btn" title="New World">
+            <span class="icon-glow">⊕</span>
+          </button>
+          <button onclick="saveWorld()" class="icon-btn icon-save" title="Save World">
+            <span class="icon-glow">⬇</span>
+          </button>
+          <button onclick="loadWorld()" class="icon-btn" title="Load World">
+            <span class="icon-glow">⬆</span>
+          </button>
+          <button onclick="deleteCurrentWorld()" class="icon-btn icon-danger" title="Delete World">
+            <span class="icon-glow">✕</span>
+          </button>
+          <div class="icon-divider"></div>
+          <button onclick="testWorld()" class="icon-btn icon-play" title="Test World">
+            <span class="icon-glow">▶</span>
+          </button>
+        </div>
+        <div class="world-name-display">
+          <span id="header-world-name">Unsaved World</span>
+        </div>
         <button onclick="window.location.href='build.html'" class="btn-header">← Back to Hub</button>
       </div>
     </div>
@@ -476,6 +616,19 @@
       <button onclick="refreshScenes()" class="secondary">
         🔄 Refresh Scenes
       </button>
+
+      <h3>Player Character</h3>
+      <div class="info-box">
+        Set the player sprite for this world
+      </div>
+
+      <button onclick="openPlayerCharacterModal()" class="secondary">
+        🎮 Set Player Sprite
+      </button>
+
+      <div id="player-char-info" class="info-text" style="margin-top: 8px; padding: 8px; background: #0a0a0a; border: 1px solid #333; font-size: 11px;">
+        No player character set
+      </div>
     </div>
 
     <!-- Canvas Area -->
@@ -510,14 +663,6 @@
         <button id="set-starting-scene-btn" onclick="setAsStartingScene()" class="secondary">
           ⭐ Set as Starting Scene
         </button>
-
-        <label>Position</label>
-        <div class="coordinate-input">
-          <input type="number" id="prop-scene-x" placeholder="X">
-          <input type="number" id="prop-scene-y" placeholder="Y">
-        </div>
-
-        <button onclick="updateScenePosition()">Update Position</button>
 
         <h3>Exits</h3>
 
@@ -563,43 +708,10 @@
         <button onclick="deleteConnection()" class="danger">Delete Connection</button>
       </div>
 
+      <!-- Recent Worlds -->
       <div class="section-divider">
-        <h3>World Management</h3>
-
-        <div class="world-info-box">
-          <div class="world-info-label">Current World:</div>
-          <div id="current-world-name" class="world-info-value">Unsaved World</div>
-        </div>
-
-        <!-- Recent Worlds -->
-        <div id="recent-worlds-container" style="margin-bottom: 15px;">
-          <label>Recent Worlds</label>
-          <div id="recent-worlds-list"></div>
-        </div>
-
-        <div class="button-grid-2">
-          <button onclick="saveWorld()" class="btn-success btn-compact">
-            <span class="btn-icon">💾</span> Save
-          </button>
-
-          <button onclick="loadWorld()" class="secondary btn-compact">
-            <span class="btn-icon">📂</span> Load
-          </button>
-        </div>
-
-        <div class="button-grid-2">
-          <button onclick="newWorld()" class="secondary btn-compact">
-            <span class="btn-icon">➕</span> New
-          </button>
-
-          <button onclick="deleteCurrentWorld()" class="danger btn-compact">
-            <span class="btn-icon">🗑️</span> Delete
-          </button>
-        </div>
-
-        <button onclick="testWorld()" class="btn-warning btn-compact">
-          <span class="btn-icon">🎮</span> Test World
-        </button>
+        <h3>Recent Worlds</h3>
+        <div id="recent-worlds-list"></div>
       </div>
     </div>
 
@@ -737,6 +849,114 @@
     window.testWorld = () => console.warn('testWorld not yet initialized');
     window.quickLoadWorld = () => console.warn('quickLoadWorld not yet initialized');
     window.setAsStartingScene = () => console.warn('setAsStartingScene not yet initialized');
+
+    // Player Character Selection
+    let selectedPlayerCharacter = null;
+
+    window.openPlayerCharacterModal = async function() {
+      const modal = document.getElementById('player-char-modal');
+      const grid = document.getElementById('character-grid');
+      const loading = document.getElementById('char-loading');
+      const error = document.getElementById('char-error');
+
+      modal.style.display = 'flex';
+      grid.innerHTML = '';
+      loading.style.display = 'block';
+      error.style.display = 'none';
+
+      try {
+        const response = await fetch('http://localhost:3001/api/characters');
+        if (!response.ok) throw new Error('Failed to fetch characters');
+
+        const data = await response.json();
+        const characters = data.characters || [];
+
+        loading.style.display = 'none';
+
+        if (characters.length === 0) {
+          error.textContent = 'No characters available. Create one in Character Creator first!';
+          error.style.display = 'block';
+          return;
+        }
+
+        // Display character cards
+        characters.forEach(char => {
+          const card = document.createElement('div');
+          card.style.cssText = 'background: #0a0a0a; border: 2px solid #333; padding: 10px; cursor: pointer; text-align: center; transition: all 0.2s;';
+
+          // Preview image
+          const img = document.createElement('img');
+          img.src = `/assets/characters/${char.id}/portrait.png`;
+          img.style.cssText = 'width: 100%; height: 100px; object-fit: cover; border: 1px solid #333; margin-bottom: 8px;';
+          img.onerror = () => {
+            img.src = `/assets/characters/${char.id}/down_0.png`;
+          };
+
+          // Character name
+          const name = document.createElement('div');
+          name.textContent = char.name || char.id;
+          name.style.cssText = 'color: #00ffff; font-size: 12px; font-weight: bold; margin-bottom: 4px;';
+
+          // Select button
+          const btn = document.createElement('button');
+          btn.textContent = 'Select';
+          btn.style.cssText = 'width: 100%; padding: 5px; background: #00ffff; color: #000; border: none; cursor: pointer; font-family: "Courier New", monospace; font-size: 11px; margin-top: 5px;';
+          btn.onclick = () => selectPlayerCharacter(char);
+
+          card.appendChild(img);
+          card.appendChild(name);
+          card.appendChild(btn);
+
+          // Hover effect
+          card.onmouseenter = () => {
+            card.style.borderColor = '#00ffff';
+            card.style.boxShadow = '0 0 10px rgba(0, 255, 255, 0.3)';
+          };
+          card.onmouseleave = () => {
+            card.style.borderColor = '#333';
+            card.style.boxShadow = 'none';
+          };
+
+          grid.appendChild(card);
+        });
+
+      } catch (err) {
+        console.error('Failed to load characters:', err);
+        loading.style.display = 'none';
+        error.textContent = 'Failed to load characters. Make sure the server is running.';
+        error.style.display = 'block';
+      }
+    };
+
+    function selectPlayerCharacter(char) {
+      selectedPlayerCharacter = {
+        characterId: char.id,
+        name: char.name || char.id,
+        frameCount: char.assets?.frames?.down?.count || 8
+      };
+
+      // Update world data
+      if (world) {
+        world.playerCharacter = selectedPlayerCharacter;
+        console.log('✓ Player character set:', selectedPlayerCharacter.name);
+      }
+
+      // Update UI
+      document.getElementById('player-char-info').innerHTML = `
+        <strong style="color: #00ff00;">✓ ${selectedPlayerCharacter.name}</strong><br>
+        <span style="color: #888; font-size: 10px;">ID: ${selectedPlayerCharacter.characterId}</span>
+      `;
+
+      // Close modal
+      closePlayerCharacterModal();
+
+      showNotification(`✓ Player character set to ${selectedPlayerCharacter.name}`, 'success');
+      console.log('Player character selected:', selectedPlayerCharacter);
+    }
+
+    window.closePlayerCharacterModal = function() {
+      document.getElementById('player-char-modal').style.display = 'none';
+    };
 
     // Initialize
     window.addEventListener('load', init);
@@ -1330,8 +1550,6 @@
       }
 
       document.getElementById('prop-scene-name').value = selectedNode.sceneName;
-      document.getElementById('prop-scene-x').value = Math.round(selectedNode.x);
-      document.getElementById('prop-scene-y').value = Math.round(selectedNode.y);
 
       // Show/hide starting scene indicator
       const isStarting = world.startingSceneId === selectedNode.sceneId;
@@ -1386,14 +1604,6 @@
       document.getElementById('scene-properties').style.display = 'none';
       document.getElementById('connection-properties').style.display = 'none';
     }
-
-    window.updateScenePosition = () => {
-      if (!selectedNode) return;
-      selectedNode.x = parseInt(document.getElementById('prop-scene-x').value);
-      selectedNode.y = parseInt(document.getElementById('prop-scene-y').value);
-      render();
-      showNotification('Position updated', 'success');
-    };
 
     window.editSceneInGenerator = (sceneId) => {
       console.log('Opening Scene Generator for scene:', sceneId);
@@ -1513,12 +1723,18 @@
         return;
       }
 
-      saveWorldToStorage(name, world);
+      // Include player character in world data
+      const worldData = {
+        ...world,
+        playerCharacter: selectedPlayerCharacter
+      };
+
+      saveWorldToStorage(name, worldData);
       currentWorldName = name;
       updateWorldNameDisplay();
       closeSaveWorldModal();
       showNotification(`World "${name}" saved!`, 'success');
-      console.log('World saved:', name, world);
+      console.log('World saved:', name, worldData);
     };
 
     // Open load world modal
@@ -1600,6 +1816,19 @@
       world = worldEntry.world;
       currentWorldName = name;
 
+      // Load player character if present
+      if (world.playerCharacter) {
+        selectedPlayerCharacter = world.playerCharacter;
+        document.getElementById('player-char-info').innerHTML = `
+          <strong style="color: #00ff00;">✓ ${selectedPlayerCharacter.name}</strong><br>
+          <span style="color: #888; font-size: 10px;">ID: ${selectedPlayerCharacter.characterId}</span>
+        `;
+        console.log('Loaded player character:', selectedPlayerCharacter);
+      } else {
+        selectedPlayerCharacter = null;
+        document.getElementById('player-char-info').textContent = 'No player character set';
+      }
+
       // Update lastAccessed timestamp
       const worldIndex = worlds.findIndex(w => w.name === name);
       if (worldIndex >= 0) {
@@ -1667,15 +1896,12 @@
     };
 
     function updateWorldNameDisplay() {
-      const displayEl = document.getElementById('current-world-name');
-      if (displayEl) {
-        if (currentWorldName) {
-          displayEl.textContent = currentWorldName;
-          displayEl.style.display = 'inline';
-        } else {
-          displayEl.textContent = 'Unsaved World';
-          displayEl.style.display = 'inline';
-        }
+      const name = currentWorldName || 'Unsaved World';
+
+      // Update header display
+      const headerEl = document.getElementById('header-world-name');
+      if (headerEl) {
+        headerEl.textContent = name;
       }
     }
 
@@ -1758,6 +1984,19 @@
 
       world = worldEntry.world;
       currentWorldName = name;
+
+      // Load player character if present
+      if (world.playerCharacter) {
+        selectedPlayerCharacter = world.playerCharacter;
+        document.getElementById('player-char-info').innerHTML = `
+          <strong style="color: #00ff00;">✓ ${selectedPlayerCharacter.name}</strong><br>
+          <span style="color: #888; font-size: 10px;">ID: ${selectedPlayerCharacter.characterId}</span>
+        `;
+        console.log('Loaded player character:', selectedPlayerCharacter);
+      } else {
+        selectedPlayerCharacter = null;
+        document.getElementById('player-char-info').textContent = 'No player character set';
+      }
 
       // Update lastAccessed timestamp
       const worldIndex = worlds.findIndex(w => w.name === name);
@@ -1844,6 +2083,10 @@
       localStorage.setItem('hacker-academy-test-world', JSON.stringify(world));
       localStorage.setItem('hacker-academy-world-mode', 'true');
       localStorage.setItem('hacker-academy-start-scene', world.startingSceneId);
+
+      // Clear any previous scene transition state so we start fresh
+      localStorage.removeItem('hacker-academy-current-scene');
+      localStorage.removeItem('hacker-academy-transition-spawn');
 
       window.open('/', '_blank');
       showNotification('Opening game in world mode...', 'info');
@@ -2207,6 +2450,22 @@
         <button onclick="closeConfirm()" style="background: #666; padding: 10px 30px; border: none; cursor: pointer; font-family: 'Courier New', monospace;">Cancel</button>
         <button onclick="confirmAction()" style="background: #ff0000; padding: 10px 30px; border: none; cursor: pointer; font-family: 'Courier New', monospace; color: #fff;">Confirm</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Player Character Selection Modal -->
+  <div id="player-char-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.9); z-index: 10000; align-items: center; justify-content: center;">
+    <div style="background: #1a1a1a; border: 3px solid #00ffff; padding: 30px; max-width: 600px; max-height: 80vh; overflow-y: auto; position: relative;">
+      <button onclick="closePlayerCharacterModal()" style="position: absolute; top: 15px; right: 15px; background: #1a1a1a; color: #00ffff; border: 2px solid #00ffff; padding: 5px 15px; cursor: pointer; font-family: 'Courier New', monospace; font-size: 14px;">✕ CLOSE</button>
+
+      <h2 style="color: #00ffff; margin-bottom: 20px; margin-top: 10px; text-align: center; text-transform: uppercase;">Select Player Character</h2>
+
+      <div id="character-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 15px; margin-top: 20px;">
+        <!-- Characters will be loaded here -->
+      </div>
+
+      <p id="char-loading" style="color: #888; text-align: center; padding: 40px;">Loading characters...</p>
+      <p id="char-error" style="color: #ff0000; text-align: center; padding: 20px; display: none;"></p>
     </div>
   </div>
 </body>

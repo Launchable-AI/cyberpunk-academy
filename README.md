@@ -1,66 +1,72 @@
 # Hacker Academy
 
-A cyberpunk-themed 2D top-down RPG built with Phaser.js and powered by PixelLab AI for asset generation.
+A cyberpunk-themed 2D top-down RPG built with Phaser.js that combines game development with cybersecurity education. Players take on the role of a hacktavist learning to fight corporate surveillance in a dystopian future.
 
-## Overview
+## Features
 
-Hacker Academy is a retro-styled, cyberpunk web-based game featuring:
-- **Top-down perspective** with 8-directional character movement
-- **Procedurally generated pixel art** using PixelLab AI
-- **Wang tileset system** for seamless terrain transitions
-- **Dynamic NPCs** with basic AI behaviors
-- **Atmospheric cyberpunk night setting**
+- **Dialogue System** - Dynamic NPC conversations powered by LLM (OpenRouter)
+- **Quest System** - Multi-stage missions with objectives and rewards
+- **Terminal Emulator** - In-game terminal for hacking challenges
+- **Skill Tree** - Character progression and ability unlocks
+- **AI Asset Generation** - Character sprites and scenes generated via Replicate/PixelLab
+- **Scene Builder Tools** - Web-based tools for creating game content
 
 ## Tech Stack
 
 - **Game Engine**: Phaser.js 3.90
 - **Build Tool**: Vite 6.4
-- **Asset Generation**: PixelLab AI (MCP Server)
-- **Language**: JavaScript (ES6 modules)
-
-## Project Structure
-
-```
-hacker_academy/
-├── src/
-│   ├── assets/
-│   │   ├── characters/         # Character sprites (8 directions each)
-│   │   │   ├── player/
-│   │   │   ├── corporate-worker/
-│   │   │   └── street-vendor/
-│   │   ├── tilesets/          # Wang tileset for streets
-│   │   │   ├── street-tileset.png
-│   │   │   └── street-tileset.json
-│   │   └── objects/           # Map objects (signs, cars, etc.)
-│   ├── scenes/
-│   │   └── GameScene.js       # Main game scene
-│   ├── AssetManager.js        # Asset loading & management
-│   ├── WangTilesetLoader.js   # Wang tileset rendering
-│   └── main.js                # Game initialization
-├── index.html                  # Entry point
-├── package.json
-├── ASSETS.md                   # Asset tracking document
-└── README.md
-```
+- **Backend**: Express.js 5
+- **LLM Integration**: OpenRouter API
+- **Asset Generation**: Replicate API, PixelLab MCP
+- **Terminal**: xterm.js
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js (v16 or higher)
-- npm or yarn
+- Node.js v18+
+- npm
 
 ### Installation
 
 ```bash
+# Clone the repository
+git clone https://github.com/your-username/hacker-academy.git
+cd hacker-academy
+
 # Install dependencies
 npm install
 
-# Start development server
-npm run dev
+# Copy environment template
+cp .env.example .env.local
 ```
 
-The game will be available at `http://localhost:5174/`
+### API Keys
+
+You'll need API keys for full functionality:
+
+1. **OpenRouter** (required for NPC dialogue)
+   - Sign up at [openrouter.ai](https://openrouter.ai)
+   - Add credits and create an API key
+   - Add to `.env.local`: `OPENROUTER_API_KEY=sk-or-v1-...`
+
+2. **Replicate** (optional, for asset generation)
+   - Sign up at [replicate.com](https://replicate.com)
+   - Create an API token
+   - Add to `.env.local`: `REPLICATE_API_KEY=r8_...`
+
+### Running the Game
+
+```bash
+# Development (frontend + backend)
+npm run dev:all
+
+# Or run separately:
+npm run dev        # Frontend only (port 5173)
+npm run server     # Backend only (port 3001)
+```
+
+Open `http://localhost:5173` in your browser.
 
 ### Building for Production
 
@@ -69,78 +75,59 @@ npm run build
 npm run preview
 ```
 
+## Project Structure
+
+```
+hacker_academy/
+├── src/
+│   ├── scenes/          # Phaser game scenes
+│   ├── systems/         # Game logic (quests, dialogue, story)
+│   ├── ui/              # UI components (dialogue box, terminal, menus)
+│   ├── services/        # API integrations
+│   └── data/            # Static game data (characters, quests)
+├── server/              # Express backend
+├── public/assets/       # Game assets (sprites, tilesets, scenes)
+├── scripts/             # Character creation pipeline
+├── config/              # Prompt templates
+└── *.html               # Builder tools (scene, character, world)
+```
+
 ## Controls
 
-- **WASD** or **Arrow Keys**: Move player character
-- The player character automatically faces the direction of movement with 8-directional sprites
+- **WASD / Arrow Keys** - Move character
+- **E** - Interact with NPCs
+- **Enter** - Advance dialogue
+- **Escape** - Close menus
 
-## Game World
+## Builder Tools
 
-The initial world features:
-- **Bustling cyberpunk street** at night time
-- **Wet asphalt streets** with glowing reflections
-- **Concrete sidewalks** with neon puddles
-- **NPCs**: Corporate workers, street vendors
-- **Environmental objects**: Neon signs, hovering cars
+The project includes web-based tools for content creation:
 
-## Asset Generation
+- `build.html` - Main build hub
+- `character-creator.html` - Generate character sprites
+- `scene-generator.html` - Create game scenes
+- `world-builder.html` - Design world layouts
 
-All visual assets were generated using **PixelLab AI**:
+## Configuration
 
-### Tileset
-- 16-tile Wang tileset (16×16px per tile)
-- Seamless terrain transitions between street and sidewalk
-- Cyberpunk aesthetic with neon puddles and glowing effects
+Environment variables (`.env.local`):
 
-### Characters
-- 8 directional views per character
-- 48×48px canvas size
-- Characters include:
-  - Player: Cyberpunk hacker with neon blue hoodie
-  - NPCs: Corporate worker, street vendor
+| Variable | Description | Required |
+|----------|-------------|----------|
+| `OPENROUTER_API_KEY` | OpenRouter API key for LLM | Yes |
+| `REPLICATE_API_KEY` | Replicate API key for image gen | No |
+| `OPENROUTER_MODEL` | LLM model (default: nemotron) | No |
+| `PORT` | Backend port (default: 3001) | No |
+| `VITE_API_URL` | API endpoint for frontend | No |
 
-### Map Objects
-- Transparent PNG objects for easy compositing
-- Neon RAMEN sign (64×64px)
-- Cyberpunk hovering car (96×64px)
+## Development
 
-See `ASSETS.md` for complete asset tracking and IDs.
+This is an educational demo project. The codebase demonstrates:
 
-## Wang Tileset System
-
-The game uses Wang tilesets for terrain rendering:
-- **Corner-based autotiling** for seamless transitions
-- **16 unique tiles** covering all terrain combinations
-- Efficient rendering with Phaser's texture system
-
-## Future Enhancements
-
-- [ ] Add walking animations for characters
-- [ ] Implement dialogue system
-- [ ] Add interactive objects and NPCs
-- [ ] Create interior scenes (buildings, shops)
-- [ ] Add quest system
-- [ ] Implement inventory and items
-- [ ] Add sound effects and cyberpunk soundtrack
-- [ ] Create more diverse map objects
-- [ ] Implement day/night cycle
-- [ ] Add particle effects (rain, neon glow, etc.)
-
-## Development Notes
-
-### Character System
-- Characters use individual PNG files for each of 8 directions
-- Direction is calculated based on movement angle
-- Texture swapping happens dynamically during movement
-
-### NPC AI
-- Simple wandering behavior with random direction changes
-- Future: Pathfinding, dialogue triggers, schedules
-
-### Performance
-- Wang tileset rendered as static container
-- Character sprites update only when direction changes
-- Optimized for 60 FPS on modern browsers
+- Phaser.js game architecture
+- LLM integration for dynamic dialogue
+- Procedural asset generation
+- Quest and progression systems
 
 ## License
 
@@ -148,6 +135,7 @@ ISC
 
 ## Credits
 
-- **Asset Generation**: PixelLab AI (https://pixellab.ai)
-- **Game Engine**: Phaser.js (https://phaser.io)
-- **Build Tool**: Vite (https://vitejs.dev)
+- **Game Engine**: [Phaser.js](https://phaser.io)
+- **LLM API**: [OpenRouter](https://openrouter.ai)
+- **Asset Generation**: [Replicate](https://replicate.com), [PixelLab](https://pixellab.ai)
+- **Terminal**: [xterm.js](https://xtermjs.org)

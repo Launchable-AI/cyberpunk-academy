@@ -675,11 +675,13 @@
         <button onclick="showLibrary()">📚 Show All Scenes</button>
       </div>
 
+      <!-- DEPRECATED: Player character selection moved to World Builder (worlds are stories)
       <h3>Player Character</h3>
       <button onclick="selectPlayerCharacter()" class="secondary">🎮 Set Player Sprite</button>
       <div id="player-char-info" class="info-text">
         Using default sprite
       </div>
+      -->
 
       <h3>Player Spawn Point</h3>
       <button onclick="setSpawnPoint()" class="secondary">📍 Set Player Spawn</button>
@@ -753,7 +755,8 @@
     let characterFrames = {}; // Store loaded frame images by character ID
     let hasUnsavedChanges = false; // Track if scene has been modified since last save
     let showCharacterSprites = false; // Toggle between dots and actual sprite previews
-    let playerCharacter = null; // Selected character for player sprite
+    // DEPRECATED: Player character now set at world/story level, not scene level
+    // let playerCharacter = null; // Selected character for player sprite
 
 
     // Mark scene as changed
@@ -811,54 +814,9 @@
       renderScene();
     };
 
+    // DEPRECATED: Player character selection moved to World Builder
     // Select player character
-    window.selectPlayerCharacter = async function() {
-      try {
-        // Fetch available characters
-        const response = await fetch('http://localhost:3001/api/characters');
-        if (!response.ok) throw new Error('Failed to fetch characters');
-
-        const data = await response.json();
-        const characters = data.characters || [];
-
-        if (characters.length === 0) {
-          showNotification('No characters available. Create one in Character Creator!', 'warning');
-          return;
-        }
-
-        // Show selection dialog
-        const names = characters.map(c => c.name || c.id).join('\n');
-        const selected = prompt(`Select player character:\n\n${names}\n\nEnter character name:`);
-
-        if (!selected) return;
-
-        // Find character by name
-        const char = characters.find(c =>
-          (c.name || c.id).toLowerCase() === selected.toLowerCase()
-        );
-
-        if (!char) {
-          showNotification('Character not found', 'error');
-          return;
-        }
-
-        // Set as player character
-        playerCharacter = {
-          id: char.id,
-          name: char.name || char.id,
-          frameCount: char.assets?.frames?.down?.count || 8
-        };
-
-        document.getElementById('player-char-info').textContent = `Player: ${playerCharacter.name}`;
-        markSceneChanged();
-        showNotification(`✓ Player set to ${playerCharacter.name}`, 'success', 2000);
-        console.log('Player character set:', playerCharacter);
-
-      } catch (error) {
-        console.error('Failed to select player character:', error);
-        showNotification('Failed to load characters', 'error');
-      }
-    };
+    // window.selectPlayerCharacter = async function() { ... };
 
     let animationFrameId = null; // requestAnimationFrame ID
     let lastFrameTime = 0; // For throttling animation updates
@@ -2377,11 +2335,11 @@
         }
       }
 
-      // Inpainting mode - show selection rectangle
+      // Inpainting mode - show selection rectangle (use world coordinates)
       if (inpaintingMode && rectStart) {
         rectEnd = {
-          x: Math.max(0, Math.min(Math.floor(e.clientX - rect.left), gridOverlay.width - 1)),
-          y: Math.max(0, Math.min(Math.floor(e.clientY - rect.top), gridOverlay.height - 1))
+          x: Math.max(0, Math.min(Math.floor(cursorPos.x), sceneImage ? sceneImage.width - 1 : gridOverlay.width - 1)),
+          y: Math.max(0, Math.min(Math.floor(cursorPos.y), sceneImage ? sceneImage.height - 1 : gridOverlay.height - 1))
         };
         renderScene();
         return;
@@ -2398,9 +2356,10 @@
           paintMask(e);
         }
       } else if (paintTool === 'rectangle' && rectStart) {
+        // Use world coordinates for rectangle tool
         rectEnd = {
-          x: Math.max(0, Math.min(Math.floor(e.clientX - rect.left), gridOverlay.width - 1)),
-          y: Math.max(0, Math.min(Math.floor(e.clientY - rect.top), gridOverlay.height - 1))
+          x: Math.max(0, Math.min(Math.floor(cursorPos.x), maskImageData ? maskImageData.width - 1 : gridOverlay.width - 1)),
+          y: Math.max(0, Math.min(Math.floor(cursorPos.y), maskImageData ? maskImageData.height - 1 : gridOverlay.height - 1))
         };
         renderScene(); // Show preview rectangle
       }
@@ -2531,10 +2490,14 @@
 
       // Inpainting mode - finalize selection and show prompt controls
       if (inpaintingMode && rectStart) {
+        // Use world coordinates for inpaint selection
         const rect = gridOverlay.getBoundingClientRect();
+        const screenX = Math.floor(e.clientX - rect.left);
+        const screenY = Math.floor(e.clientY - rect.top);
+        const worldPos = screenToWorld(screenX, screenY);
         rectEnd = {
-          x: Math.max(0, Math.min(Math.floor(e.clientX - rect.left), gridOverlay.width - 1)),
-          y: Math.max(0, Math.min(Math.floor(e.clientY - rect.top), gridOverlay.height - 1))
+          x: Math.max(0, Math.min(Math.floor(worldPos.x), sceneImage ? sceneImage.width - 1 : gridOverlay.width - 1)),
+          y: Math.max(0, Math.min(Math.floor(worldPos.y), sceneImage ? sceneImage.height - 1 : gridOverlay.height - 1))
         };
 
         // Set inpaint rectangle with normalized coordinates
@@ -2571,10 +2534,14 @@
       if (paintTool === 'brush') {
         isDrawing = false;
       } else if (paintTool === 'rectangle' && rectStart) {
+        // Use world coordinates for rectangle tool
         const rect = gridOverlay.getBoundingClientRect();
+        const screenX = Math.floor(e.clientX - rect.left);
+        const screenY = Math.floor(e.clientY - rect.top);
+        const worldPos = screenToWorld(screenX, screenY);
         rectEnd = {
-          x: Math.max(0, Math.min(Math.floor(e.clientX - rect.left), gridOverlay.width - 1)),
-          y: Math.max(0, Math.min(Math.floor(e.clientY - rect.top), gridOverlay.height - 1))
+          x: Math.max(0, Math.min(Math.floor(worldPos.x), maskImageData ? maskImageData.width - 1 : gridOverlay.width - 1)),
+          y: Math.max(0, Math.min(Math.floor(worldPos.y), maskImageData ? maskImageData.height - 1 : gridOverlay.height - 1))
         };
         fillRectangle();
         rectStart = null;
@@ -2598,8 +2565,13 @@
       e.preventDefault();
 
       const rect = gridOverlay.getBoundingClientRect();
-      const x = Math.floor(e.clientX - rect.left);
-      const y = Math.floor(e.clientY - rect.top);
+      const screenX = Math.floor(e.clientX - rect.left);
+      const screenY = Math.floor(e.clientY - rect.top);
+
+      // Convert to world coordinates for accurate hit detection
+      const worldPos = screenToWorld(screenX, screenY);
+      const x = worldPos.x;
+      const y = worldPos.y;
 
       // Check if clicking on a character marker
       for (let i = characters.length - 1; i >= 0; i--) {
@@ -2624,8 +2596,13 @@
       if (!maskImageData) return;
 
       const rect = gridOverlay.getBoundingClientRect();
-      const x = Math.floor(e.clientX - rect.left);
-      const y = Math.floor(e.clientY - rect.top);
+      const screenX = Math.floor(e.clientX - rect.left);
+      const screenY = Math.floor(e.clientY - rect.top);
+
+      // Convert screen coordinates to world coordinates (accounting for zoom/pan)
+      const worldPos = screenToWorld(screenX, screenY);
+      const x = Math.floor(worldPos.x);
+      const y = Math.floor(worldPos.y);
 
       brushSize = parseInt(document.getElementById('brush-size').value);
       const radius = Math.floor(brushSize / 2);
@@ -2949,7 +2926,8 @@
       };
       scenes[sceneIndex].data.maskUrl = savedMaskUrl;
       scenes[sceneIndex].data.spawnPoint = spawnPoint || scenes[sceneIndex].data.spawnPoint;
-      scenes[sceneIndex].data.playerCharacter = playerCharacter;
+      // DEPRECATED: Player character now set at world level
+      // scenes[sceneIndex].data.playerCharacter = playerCharacter;
       scenes[sceneIndex].data.characters = characters.map(char => ({
         id: char.id,
         name: char.name,
@@ -3018,7 +2996,8 @@
           },
           maskUrl: savedMaskUrl,  // Also at top level for easy access
           spawnPoint: spawnPoint || { x: 100, y: 100 },  // Save spawn point!
-          playerCharacter: playerCharacter,  // Save selected player character
+          // DEPRECATED: Player character now set at world level
+          // playerCharacter: playerCharacter,  // Save selected player character
           useMaskCollision: true,
           // Character placement data
           characters: characters.map(char => ({

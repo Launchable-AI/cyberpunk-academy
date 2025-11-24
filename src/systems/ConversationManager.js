@@ -83,6 +83,33 @@ export default class ConversationManager {
             return;
         }
 
+        // Check if trust is at 0 (hostile lockout)
+        const npcId = npc.npcId || npc.characterId || npc.npcType;
+        const currentTrust = trustManager.getTrust(npcId, this.currentCharacterData.initialRelationship || 30);
+        if (currentTrust <= 0) {
+            // Lock out at 0 trust
+            const characterName = this.currentCharacterData.name;
+
+            this.dialogueBox.show(
+                `${characterName} glares at you with complete distrust and turns away.`,
+                characterName,
+                this.currentCharacterData.portrait,
+                null
+            );
+
+            // Auto-close after 2 seconds
+            this.scene.time.delayedCall(2000, () => {
+                this.dialogueBox.hide();
+            });
+
+            // Set locked flag
+            this.questManager.setCharacterFlag(npc.npcType, 'locked', true);
+            this.questManager.setCharacterFlag(npc.npcType, 'lockReason', 'Trust level reached 0');
+
+            console.log('🚫 NPC locked out due to 0 trust');
+            return;
+        }
+
         this.conversationActive = true;
         this.turnCount = 0;
 
@@ -101,6 +128,9 @@ export default class ConversationManager {
             return;
         }
 
+        // Load conversation history into OpenRouter
+        this.loadConversationHistory(npc.npcType);
+
         // Show trust indicator
         if (this.scene.trustIndicator) {
             const trustLevel = this.questManager.getCharacterFlag(npc.npcType, 'trustLevel') || 0;
@@ -110,6 +140,35 @@ export default class ConversationManager {
         // Player speaks first (traditional RPG style)
         // Go directly to player turn
         this.playerTurn();
+    }
+
+    /**
+     * Load conversation history from persistent storage into OpenRouter
+     */
+    loadConversationHistory(npcKey) {
+        if (!this.openRouter) return;
+
+        // Clear current history first
+        this.openRouter.clearHistory();
+
+        // Get persistent history
+        const history = this.conversationHistory.getHistory(npcKey);
+
+        if (history && history.length > 0) {
+            console.log(`📚 Loading ${history.length} conversation turns with ${npcKey}`);
+
+            // Convert to OpenRouter format and add to history
+            history.forEach(turn => {
+                if (!turn.isCompacted) {
+                    this.openRouter.addToHistory('user', turn.player);
+                    this.openRouter.addToHistory('assistant', turn.npc);
+                }
+            });
+
+            console.log(`✓ Loaded conversation history into OpenRouter`);
+        } else {
+            console.log(`📭 No previous conversation history with ${npcKey}`);
+        }
     }
 
     /**
@@ -202,6 +261,14 @@ export default class ConversationManager {
             // Show dialogue box with loading indicator
             this.showNPCDialogue('', npcData.name, npcData.portrait, null);
             this.dialogueBox.showLoading(); // Show animated "thinking..."
+
+            // Show current trust level in dialogue box
+            const npcId = this.currentNPC.npcId || this.currentNPC.characterId || this.currentNPC.npcType;
+            const currentTrust = trustManager.getTrust(npcId, this.currentCharacterData.initialRelationship || 30);
+            if (this.dialogueBox && this.dialogueBox.updateTrust) {
+                this.dialogueBox.updateTrust(currentTrust, 0);
+            }
+
             isStreaming = true;
 
             // Setup streaming callback to update dialogue in real-time
@@ -210,6 +277,13 @@ export default class ConversationManager {
             let chunkCount = 0;
 
             this.openRouter.setChunkCallback((chunk, fullMessage) => {
+                // Guard: stop streaming if conversation was closed
+                if (!this.conversationActive) {
+                    console.log('⚠️ Conversation closed, ignoring stream chunk');
+                    this.openRouter.setChunkCallback(null);
+                    return;
+                }
+
                 if (!firstTokenTime) {
                     firstTokenTime = Date.now();
                     const latency = firstTokenTime - startTime;
@@ -275,6 +349,13 @@ export default class ConversationManager {
                 this.endConversation();
             }
         });
+
+        // Show current trust level in dialogue box
+        const npcId = this.currentNPC.npcId || this.currentNPC.characterId || this.currentNPC.npcType;
+        const currentTrust = trustManager.getTrust(npcId, this.currentCharacterData.initialRelationship || 30);
+        if (this.dialogueBox && this.dialogueBox.updateTrust) {
+            this.dialogueBox.updateTrust(currentTrust, 0);
+        }
     }
 
     /**
@@ -487,6 +568,8 @@ export default class ConversationManager {
         this.textInput.hide();
 
         if (this.openRouter) {
+            // Clear streaming callback to prevent orphaned streams
+            this.openRouter.setChunkCallback(null);
             this.openRouter.clearHistory();
         }
     }
@@ -619,9 +702,14 @@ export default class ConversationManager {
      * Start AI conversation with spawned character
      */
     startSpawnedCharacterConversation() {
-        // Show trust indicator (always at neutral 0 for spawned characters)
+        // Load conversation history
+        const npcKey = this.currentNPC.npcId || this.currentNPC.characterId;
+        this.loadConversationHistory(npcKey);
+
+        // Show trust indicator
+        const currentTrust = trustManager.getTrust(npcKey, this.currentCharacterData.initialRelationship || 30);
         if (this.scene.trustIndicator) {
-            this.scene.trustIndicator.show(this.currentCharacterData.name, 0);
+            this.scene.trustIndicator.show(this.currentCharacterData.name, Math.floor(currentTrust / 33));
         }
 
         // Player speaks first (traditional RPG style)

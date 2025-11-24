@@ -411,7 +411,7 @@ Nothing else. Just the number.`;
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     messages,
-                    model: 'nvidia/llama-3.1-nemotron-70b-instruct',
+                    model: 'nvidia/nemotron-nano-9b-v2',
                     reasoningEffort: 'low' // Fast evaluation
                 })
             });

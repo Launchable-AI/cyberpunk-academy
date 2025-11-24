@@ -391,6 +391,32 @@ export default class CharacterMenu {
             });
             this.elements.chatContent.add(countText);
 
+            // Delete button (positioned relative to header width)
+            const deleteBtn = this.scene.add.text(200, yOffset + 15, '[DEL]', {
+                font: 'bold 10px monospace',
+                fill: '#ff4444',
+                stroke: '#000000',
+                strokeThickness: 1
+            });
+            deleteBtn.setInteractive({ useHandCursor: true });
+            deleteBtn.on('pointerover', () => {
+                deleteBtn.setScale(1.1);
+                deleteBtn.setStyle({ fill: '#ff0000' });
+            });
+            deleteBtn.on('pointerout', () => {
+                deleteBtn.setScale(1);
+                deleteBtn.setStyle({ fill: '#ff4444' });
+            });
+            deleteBtn.on('pointerdown', () => {
+                // Show confirmation alert
+                const confirmed = window.confirm(`Delete all chat history with ${npcName}?\n\nThis cannot be undone.`);
+                if (confirmed) {
+                    conversationManager.conversationHistory.clearHistory(npcType);
+                    this.renderChatLog(); // Refresh the display
+                }
+            });
+            this.elements.chatContent.add(deleteBtn);
+
             yOffset += 40;
 
             // Show last 2 conversation turns (reduced from 3 to save space)

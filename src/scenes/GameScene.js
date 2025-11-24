@@ -59,11 +59,26 @@ export default class GameScene extends Phaser.Scene {
         // Check if using custom player - if so, skip loading default player assets
         const currentStoryId = localStorage.getItem('hacker-academy-current-story');
         const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
-        const hasCustomPlayer = currentStoryId || settings.defaultPlayerCharacter?.characterId;
+
+        // Also check for player character from World Builder
+        let worldBuilderHasPlayer = false;
+        const worldMode = localStorage.getItem('hacker-academy-world-mode') === 'true';
+        const testWorldStr = localStorage.getItem('hacker-academy-test-world');
+        if (worldMode && testWorldStr) {
+            try {
+                const testWorld = JSON.parse(testWorldStr);
+                worldBuilderHasPlayer = !!testWorld.playerCharacter?.characterId;
+            } catch (e) { /* ignore */ }
+        }
+
+        const hasCustomPlayer = currentStoryId || settings.defaultPlayerCharacter?.characterId || worldBuilderHasPlayer;
 
         // Create asset manager and load all assets
         this.assetManager = new AssetManager(this);
-        this.assetManager.loadAssets(hasCustomPlayer ? { skipPlayer: true } : {});
+        this.assetManager.loadAssets({
+            skipPlayer: hasCustomPlayer,
+            skipBuiltInNPCs: true  // Built-in NPCs don't exist, use custom characters
+        });
 
         // Add load error handler
         this.load.on('loaderror', (file) => {
@@ -163,12 +178,33 @@ export default class GameScene extends Phaser.Scene {
     async loadLegacySceneMode() {
         // Load settings once at the top
         const settings = JSON.parse(localStorage.getItem('hacker-academy-settings') || '{}');
-        const defaultPlayer = settings.defaultPlayerCharacter;
         const characterScale = settings.characterScale || 0.6;
 
-        if (defaultPlayer?.characterId) {
-            console.log('🎮 Using configured default player:', defaultPlayer.characterName);
-            await this.loadCustomPlayerCharacter(defaultPlayer);
+        // Check for player character in world mode first (from World Builder)
+        let playerCharacter = null;
+        const worldMode = localStorage.getItem('hacker-academy-world-mode') === 'true';
+        const testWorldStr = localStorage.getItem('hacker-academy-test-world');
+
+        if (worldMode && testWorldStr) {
+            try {
+                const testWorld = JSON.parse(testWorldStr);
+                if (testWorld.playerCharacter?.characterId) {
+                    playerCharacter = testWorld.playerCharacter;
+                    console.log('🎮 Using player character from World Builder:', playerCharacter.name);
+                }
+            } catch (e) {
+                console.error('Failed to parse test world for player character:', e);
+            }
+        }
+
+        // Fall back to settings default player
+        if (!playerCharacter) {
+            playerCharacter = settings.defaultPlayerCharacter;
+        }
+
+        if (playerCharacter?.characterId) {
+            console.log('🎮 Loading custom player:', playerCharacter.name || playerCharacter.characterName);
+            await this.loadCustomPlayerCharacter(playerCharacter);
         } else {
             // Use built-in default animations
             this.assetManager.createPlayerAnimations();
@@ -178,8 +214,17 @@ export default class GameScene extends Phaser.Scene {
 
         // Always use scenes - check for test scene or last saved scene
         this.sceneLoader = new SceneLoader(this);
-        const hasTestScene = this.sceneLoader.hasTestScene();
-        const hasLastScene = !hasTestScene && this.sceneLoader.hasLastScene();
+
+        // Check if we're in a scene transition (current-scene is set)
+        const currentSceneId = localStorage.getItem('hacker-academy-current-scene');
+        const isTransition = !!currentSceneId;
+
+        // If transitioning, use loadLastScene which respects current-scene
+        // Otherwise check for test scene first
+        const hasTestScene = !isTransition && this.sceneLoader.hasTestScene();
+        const hasLastScene = isTransition || (!hasTestScene && this.sceneLoader.hasLastScene());
+
+        console.log('🎮 Scene loading decision:', { isTransition, currentSceneId, hasTestScene, hasLastScene });
 
         if (!hasTestScene && !hasLastScene) {
             // No scenes available - show message
@@ -210,15 +255,14 @@ export default class GameScene extends Phaser.Scene {
         console.log(`✓ Player scaled ${characterScale}x (from settings)`);
 
         // If custom player was loaded, verify the texture exists
-        if (defaultPlayer?.characterId) {
+        if (playerCharacter?.characterId) {
             const testTexture = 'player-walk-south-0';
-            if (this.textures.exists(testTexture)) {
+            if (this.textures.exists(testTexture) && this.textures.get(testTexture).key !== '__MISSING') {
                 console.log(`✓ Custom player texture verified: ${testTexture}`);
                 // Force refresh the player sprite texture
                 this.player.setTexture(testTexture);
             } else {
-                console.error(`❌ Custom player texture missing: ${testTexture}`);
-                console.log('Available textures:', this.textures.list);
+                console.warn(`⚠️ Custom player texture not available: ${testTexture}`);
             }
         }
 
@@ -310,6 +354,13 @@ export default class GameScene extends Phaser.Scene {
             console.log(`✓ Player scaled ${characterScale}x for scene mode`);
 
             this.sceneLoader.addPlayerCollision(this.player);
+
+            // Fade in after scene loads (handles transition case)
+            this.cameras.main.fadeIn(300, 0, 0, 0);
+            if (isTransition) {
+                console.log('🎬 Fading in after transition to scene:', currentSceneId);
+            }
+
             return;
         }
     }
@@ -355,9 +406,9 @@ export default class GameScene extends Phaser.Scene {
         // Determine which texture to use - must check if custom textures were loaded
         let initialTexture = 'player-walk-south-0';
 
-        // Verify texture exists, otherwise use fallback
-        if (!this.textures.exists(initialTexture)) {
-            console.warn(`Texture ${initialTexture} not found, using fallback`);
+        // Verify texture exists and is not __MISSING, otherwise use fallback
+        if (!this.textures.exists(initialTexture) || this.textures.get(initialTexture).key === '__MISSING') {
+            console.warn(`Texture ${initialTexture} not found or invalid, using fallback`);
             // Try to find any available player texture
             const textureManager = this.textures;
             if (textureManager.exists('__DEFAULT')) {
@@ -766,16 +817,27 @@ export default class GameScene extends Phaser.Scene {
             this._lastPositionLog = Date.now();
         }
 
+        // Get player bounds
+        const playerBounds = this.player.getBounds();
+
         for (let i = 0; i < this.transitionZones.length; i++) {
             const zone = this.transitionZones[i];
             if (!zone.body) continue;
 
-            // Check overlap using Phaser's built-in overlap detection
-            const overlapping = this.physics.overlap(this.player, zone);
+            // Get zone bounds - zone is centered, so calculate actual rect
+            const zoneBounds = new Phaser.Geom.Rectangle(
+                zone.x - zone.body.width / 2,
+                zone.y - zone.body.height / 2,
+                zone.body.width,
+                zone.body.height
+            );
+
+            // Check overlap using rectangle intersection
+            const overlapping = Phaser.Geom.Intersects.RectangleToRectangle(playerBounds, zoneBounds);
 
             // Log zone details periodically
             if (!this._lastZoneLog || Date.now() - this._lastZoneLog > 2000) {
-                console.log(`   Zone ${i + 1}: (${Math.round(zone.x)}, ${Math.round(zone.y)}) ${Math.round(zone.body.width)}×${Math.round(zone.body.height)} → ${zone.transitionData.targetSceneId || 'not configured'}`);
+                console.log(`   Zone ${i + 1}: (${Math.round(zoneBounds.x)}, ${Math.round(zoneBounds.y)}) ${Math.round(zoneBounds.width)}×${Math.round(zoneBounds.height)} → ${zone.transitionData.targetSceneId || 'not configured'}`);
             }
 
             if (overlapping) {
@@ -785,7 +847,8 @@ export default class GameScene extends Phaser.Scene {
 
                 console.log(`\n🚪 ========== TRANSITION TRIGGERED ==========`);
                 console.log(`   Player at: (${Math.round(this.player.x)}, ${Math.round(this.player.y)})`);
-                console.log(`   Zone ${i + 1} at: (${Math.round(zone.x)}, ${Math.round(zone.y)}) ${Math.round(zone.body.width)}×${Math.round(zone.body.height)}`);
+                console.log(`   Player bounds: (${Math.round(playerBounds.x)}, ${Math.round(playerBounds.y)}) ${Math.round(playerBounds.width)}×${Math.round(playerBounds.height)}`);
+                console.log(`   Zone ${i + 1} bounds: (${Math.round(zoneBounds.x)}, ${Math.round(zoneBounds.y)}) ${Math.round(zoneBounds.width)}×${Math.round(zoneBounds.height)}`);
                 console.log(`   Target Scene ID: ${targetSceneId}`);
                 console.log(`   Spawn Point: (${spawnPoint.x}, ${spawnPoint.y})`);
                 console.log(`==========================================\n`);
@@ -806,59 +869,64 @@ export default class GameScene extends Phaser.Scene {
         // Prevent multiple transitions
         this.isTransitioning = true;
 
-        // Find target scene in story
-        if (!this.storyManager || !this.storyManager.currentStory) {
-            console.error('❌ No story manager - cannot transition');
-            console.log('   this.storyManager:', this.storyManager);
-            console.log('   this.storyManager.currentStory:', this.storyManager?.currentStory);
-            this.isTransitioning = false;
-            return;
-        }
+        // Load target scene directly from scene library (no story required)
+        // Import storage service dynamically
+        import('../services/StorageService.js').then(async ({ storageService }) => {
+            const scenes = await storageService.getScenes();
+            console.log('📚 Scene library has', scenes.length, 'scenes');
 
-        const story = this.storyManager.currentStory;
-        console.log('✓ Found story:', story.name);
-        console.log('   Available scenes:', story.scenes?.map(s => `${s.name} (${s.id})`));
+            const targetScene = scenes.find(s => s.id === targetSceneId);
 
-        const targetScene = story.scenes?.find(s => s.id === targetSceneId);
+            if (!targetScene) {
+                console.error(`❌ Target scene ${targetSceneId} not found in scene library`);
+                console.log('   Available scene IDs:', scenes.map(s => s.id));
+                this.isTransitioning = false;
+                return;
+            }
 
-        if (!targetScene) {
-            console.error(`❌ Target scene ${targetSceneId} not found in story`);
-            console.log('   Available scene IDs:', story.scenes?.map(s => s.id));
-            this.isTransitioning = false;
-            return;
-        }
+            console.log('✓ Found target scene:', targetScene.name);
 
-        console.log('✓ Found target scene:', targetScene.name);
+            // Update current scene ID (store for reload)
+            localStorage.setItem('hacker-academy-current-scene', targetSceneId);
 
-        // Update current scene in story manager
-        this.storyManager.currentSceneId = targetSceneId;
-        console.log('✓ Updated story manager current scene to:', targetSceneId);
+            // Update story manager if it exists
+            if (this.storyManager) {
+                this.storyManager.currentSceneId = targetSceneId;
+                console.log('✓ Updated story manager current scene to:', targetSceneId);
+            }
 
-        // Store the spawn point for the next scene
-        if (spawnPoint) {
-            targetScene.spawnPoint = spawnPoint;
-            console.log('✓ Set spawn point on target scene:', spawnPoint);
-        }
+            // Use the target scene's spawn point (from scene data), not the exit's default
+            // The exit's spawnPoint is only used as a fallback
+            const targetSpawnPoint = targetScene.data.spawnPoint || spawnPoint || { x: 320, y: 240 };
+            console.log('✓ Target scene spawn point:', targetSpawnPoint);
 
-        // Show transition effect
-        console.log('🎬 Starting camera fade out...');
-        this.cameras.main.fadeOut(300, 0, 0, 0);
+            // Store the spawn point for the next scene (in localStorage to persist across restart)
+            localStorage.setItem('hacker-academy-transition-spawn', JSON.stringify(targetSpawnPoint));
+            console.log('✓ Stored spawn point for next scene:', targetSpawnPoint);
 
-        this.time.delayedCall(300, () => {
-            console.log('🔄 Restarting scene...');
-            // Reload the scene
-            this.scene.restart();
+            // Show transition effect
+            console.log('🎬 Starting camera fade out...');
+            this.cameras.main.fadeOut(300, 0, 0, 0);
+
+            this.time.delayedCall(300, () => {
+                console.log('🔄 Restarting scene...');
+                // Reload the scene
+                this.scene.restart();
+            });
         });
     }
 
     handlePlayerMovement() {
+        // Safety check - player must exist with physics body
+        if (!this.player || !this.player.body) return;
+
         // Don't process movement if in conversation
         if (this.conversationManager && this.conversationManager.isActive()) {
             this.player.setVelocity(0, 0);
             return;
         }
 
-        // Safety check
+        // Safety check for controls
         if (!this.cursors || !this.keys) return;
 
         let velocityX = 0;
@@ -927,11 +995,11 @@ export default class GameScene extends Phaser.Scene {
             const direction = this.getDirectionFromAngle(this.playerAngle);
             const idleTexture = `player-walk-${direction}-0`;
 
-            // Verify texture exists before setting
-            if (this.textures.exists(idleTexture)) {
+            // Verify texture exists and is not __MISSING before setting
+            if (this.textures.exists(idleTexture) && this.textures.get(idleTexture).key !== '__MISSING') {
                 this.player.setTexture(idleTexture);
             } else {
-                console.error(`Idle texture ${idleTexture} does not exist!`);
+                // Don't spam console, just skip setting invalid texture
             }
         }
     }
@@ -977,14 +1045,14 @@ export default class GameScene extends Phaser.Scene {
                     } else {
                         // Fallback to static texture for directions without animation
                         const textureKey = this.assetManager.getDirectionTexture(npc.characterKey, degrees);
-                        if (npc.texture.key !== textureKey) {
+                        if (npc.texture.key !== textureKey && this.textures.exists(textureKey) && this.textures.get(textureKey).key !== '__MISSING') {
                             npc.setTexture(textureKey);
                         }
                     }
                 } else {
                     // Other NPCs use static textures
                     const textureKey = this.assetManager.getDirectionTexture(npc.characterKey, degrees);
-                    if (npc.texture.key !== textureKey) {
+                    if (npc.texture.key !== textureKey && this.textures.exists(textureKey) && this.textures.get(textureKey).key !== '__MISSING') {
                         npc.setTexture(textureKey);
                     }
                 }

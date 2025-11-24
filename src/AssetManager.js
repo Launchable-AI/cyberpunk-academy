@@ -55,13 +55,16 @@ export default class AssetManager {
         load.json('tileset-metadata', this.assets.tileset.jsonPath);
 
         // Load character rotation images (8 directions each)
-        Object.values(this.assets.characters).forEach(char => {
-            this.directions.forEach(dir => {
-                const key = `${char.key}-${dir}`;
-                const path = `${char.basePath}${dir}.png`;
-                load.image(key, path);
+        // SKIP loading built-in NPCs - they don't exist, use custom characters instead
+        if (!options.skipBuiltInNPCs) {
+            Object.values(this.assets.characters).forEach(char => {
+                this.directions.forEach(dir => {
+                    const key = `${char.key}-${dir}`;
+                    const path = `${char.basePath}${dir}.png`;
+                    load.image(key, path);
+                });
             });
-        });
+        }
 
         // Load player walking animations (6 frames per direction)
         // SKIP if using custom player character

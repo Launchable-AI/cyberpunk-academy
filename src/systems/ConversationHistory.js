@@ -71,6 +71,8 @@ export default class ConversationHistory {
      */
     clearHistory(npcType) {
         this.conversations.delete(npcType);
+        this.save();
+        console.log(`🗑️ Cleared conversation history for ${npcType}`);
     }
 
     /**

@@ -157,19 +157,25 @@ document.addEventListener('DOMContentLoaded', () => {
             console.log('📸 Chat entry - ID:', npcKey, 'Name:', npcName, 'Portrait:', portraitUrl, 'Sprite:', npcSprite);
 
             html += `
-                <div style="margin-bottom: 15px; padding: 12px; background: rgba(26, 26, 46, 0.6); border: 2px solid #00ffff; border-radius: 4px; cursor: pointer; transition: all 0.2s;"
-                     onclick="showChatHistoryModal('${npcKey}', '${npcName.replace(/'/g, "\\'")}', '${portraitUrl || ''}')"
-                     onmouseover="this.style.borderColor='#00ff00'; this.style.background='rgba(42, 42, 62, 0.7)';"
-                     onmouseout="this.style.borderColor='#00ffff'; this.style.background='rgba(26, 26, 46, 0.6)';">
+                <div style="margin-bottom: 15px; padding: 12px; background: rgba(26, 26, 46, 0.6); border: 2px solid #00ffff; border-radius: 4px; transition: all 0.2s;">
                     <div style="display: flex; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0, 255, 255, 0.3);">
-                        <div style="width: 40px; height: 40px; background: rgba(0, 255, 255, 0.2); border: 2px solid #00ffff; border-radius: 4px; overflow: hidden; margin-right: 10px; flex-shrink: 0;">
+                        <div style="width: 40px; height: 40px; background: rgba(0, 255, 255, 0.2); border: 2px solid #00ffff; border-radius: 4px; overflow: hidden; margin-right: 10px; flex-shrink: 0; cursor: pointer;"
+                             onclick="showChatHistoryModal('${npcKey}', '${npcName.replace(/'/g, "\\'")}', '${portraitUrl || ''}')">
                             ${portraitUrl ? `<img src="${portraitUrl}" style="width: 100%; height: 100%; object-fit: cover;">` : '<div style="display: flex; align-items: center; justify-content: center; height: 100%; font-size: 24px;">👤</div>'}
                         </div>
-                        <div style="flex: 1;">
+                        <div style="flex: 1; cursor: pointer;"
+                             onclick="showChatHistoryModal('${npcKey}', '${npcName.replace(/'/g, "\\'")}', '${portraitUrl || ''}')">
                             <div style="color: #00ffff; font-weight: bold; font-size: 13px;">${npcName}</div>
                             <div style="color: #888; font-size: 10px;">${history.length} messages</div>
                         </div>
-                        <div style="color: #00ffff; font-size: 18px;">▶</div>
+                        <div style="color: #ff4444; font-size: 12px; padding: 5px 8px; cursor: pointer; margin-right: 10px; border: 1px solid #ff4444; border-radius: 3px; transition: all 0.2s;"
+                             onclick="event.stopPropagation(); deleteChatHistory('${npcKey}', '${npcName.replace(/'/g, "\\'")}')"
+                             onmouseover="this.style.background='#ff4444'; this.style.color='#fff';"
+                             onmouseout="this.style.background='transparent'; this.style.color='#ff4444';">
+                            🗑️
+                        </div>
+                        <div style="color: #00ffff; font-size: 18px; cursor: pointer;"
+                             onclick="showChatHistoryModal('${npcKey}', '${npcName.replace(/'/g, "\\'")}', '${portraitUrl || ''}')">▶</div>
                     </div>
             `;
 
@@ -364,6 +370,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     window.closeChatHistoryModal = function() {
         document.getElementById('chat-history-modal').style.display = 'none';
+    };
+
+    window.deleteChatHistory = function(npcKey, npcName) {
+        const confirmed = window.confirm(`Delete all chat history with ${npcName}?\n\nThis cannot be undone.`);
+        if (!confirmed) return;
+
+        const scene = game.scene.getScene('GameScene');
+        if (!scene?.conversationManager?.conversationHistory) return;
+
+        scene.conversationManager.conversationHistory.clearHistory(npcKey);
+
+        // Refresh the chat list
+        renderChatLog(scene);
+
+        console.log(`🗑️ Deleted chat history with ${npcName}`);
     };
 
     function escapeHtml(text) {
