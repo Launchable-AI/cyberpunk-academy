@@ -579,10 +579,15 @@ Return just the portrait prompt text.</textarea>
                         </div>
                         <div style="margin-left: 20px; display: flex; gap: 15px;">
                             <div>
-                                <button onclick="removeSelectedFramesBg()" style="padding: 15px 20px; background: #ff00ff; border-color: #ff00ff; font-size: 14px;">
-                                    🧹 Remove BG from Selected Frames
-                                </button>
-                                <div id="remove-bg-status" style="color: #888; font-size: 10px; margin-top: 5px; text-align: center;">Processes only the <span id="selected-frame-count">8</span> frames shown</div>
+                                <div style="display: flex; gap: 5px;">
+                                    <button onclick="removeAllFramesBg(false)" style="padding: 12px 15px; background: #ff00ff; border-color: #ff00ff; font-size: 12px;">
+                                        🎨 Color BG All
+                                    </button>
+                                    <button onclick="removeAllFramesBg(true)" style="padding: 12px 15px; background: #9900ff; border-color: #9900ff; font-size: 12px;">
+                                        🤖 AI BG All
+                                    </button>
+                                </div>
+                                <div id="remove-bg-status" style="color: #888; font-size: 10px; margin-top: 5px; text-align: center;">Processes <span id="selected-frame-count">8</span> frames × 4 directions</div>
                             </div>
                             <div>
                                 <button onclick="resetFrames()" style="padding: 15px 20px; background: #666; border-color: #888; font-size: 14px;">
@@ -608,21 +613,45 @@ Return just the portrait prompt text.</textarea>
                         <h4 style="color: #ffff00; margin-bottom: 10px;">Down</h4>
                         <canvas id="anim-down" style="width: 100%; height: 200px; background: #000; border: 2px solid #00ffff; image-rendering: pixelated;"></canvas>
                         <div id="frames-down" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px;"></div>
+                        <div style="display: flex; gap: 5px; margin-top: 10px;">
+                            <button onclick="removeBgForDirection('down', false)" style="flex: 1; padding: 6px; font-size: 11px; background: #ff00ff;">🎨 Color BG</button>
+                            <button onclick="removeBgForDirection('down', true)" style="flex: 1; padding: 6px; font-size: 11px; background: #9900ff;">🤖 AI BG</button>
+                        </div>
+                        <button onclick="toggleOriginalFrames('down')" id="btn-originals-down" style="width: 100%; padding: 6px; font-size: 11px; background: #444; margin-top: 5px;">👁 Show Originals</button>
+                        <div id="bg-status-down" style="color: #888; font-size: 10px; margin-top: 5px; text-align: center;"></div>
                     </div>
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
                         <h4 style="color: #ffff00; margin-bottom: 10px;">Right</h4>
                         <canvas id="anim-right" style="width: 100%; height: 200px; background: #000; border: 2px solid #00ffff; image-rendering: pixelated;"></canvas>
                         <div id="frames-right" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px;"></div>
+                        <div style="display: flex; gap: 5px; margin-top: 10px;">
+                            <button onclick="removeBgForDirection('right', false)" style="flex: 1; padding: 6px; font-size: 11px; background: #ff00ff;">🎨 Color BG</button>
+                            <button onclick="removeBgForDirection('right', true)" style="flex: 1; padding: 6px; font-size: 11px; background: #9900ff;">🤖 AI BG</button>
+                        </div>
+                        <button onclick="toggleOriginalFrames('right')" id="btn-originals-right" style="width: 100%; padding: 6px; font-size: 11px; background: #444; margin-top: 5px;">👁 Show Originals</button>
+                        <div id="bg-status-right" style="color: #888; font-size: 10px; margin-top: 5px; text-align: center;"></div>
                     </div>
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
                         <h4 style="color: #ffff00; margin-bottom: 10px;">Left</h4>
                         <canvas id="anim-left" style="width: 100%; height: 200px; background: #000; border: 2px solid #00ffff; image-rendering: pixelated;"></canvas>
                         <div id="frames-left" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px;"></div>
+                        <div style="display: flex; gap: 5px; margin-top: 10px;">
+                            <button onclick="removeBgForDirection('left', false)" style="flex: 1; padding: 6px; font-size: 11px; background: #ff00ff;">🎨 Color BG</button>
+                            <button onclick="removeBgForDirection('left', true)" style="flex: 1; padding: 6px; font-size: 11px; background: #9900ff;">🤖 AI BG</button>
+                        </div>
+                        <button onclick="toggleOriginalFrames('left')" id="btn-originals-left" style="width: 100%; padding: 6px; font-size: 11px; background: #444; margin-top: 5px;">👁 Show Originals</button>
+                        <div id="bg-status-left" style="color: #888; font-size: 10px; margin-top: 5px; text-align: center;"></div>
                     </div>
                     <div style="background: #222; padding: 15px; border: 2px solid #333;">
                         <h4 style="color: #ffff00; margin-bottom: 10px;">Up</h4>
                         <canvas id="anim-up" style="width: 100%; height: 200px; background: #000; border: 2px solid #00ffff; image-rendering: pixelated;"></canvas>
                         <div id="frames-up" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px;"></div>
+                        <div style="display: flex; gap: 5px; margin-top: 10px;">
+                            <button onclick="removeBgForDirection('up', false)" style="flex: 1; padding: 6px; font-size: 11px; background: #ff00ff;">🎨 Color BG</button>
+                            <button onclick="removeBgForDirection('up', true)" style="flex: 1; padding: 6px; font-size: 11px; background: #9900ff;">🤖 AI BG</button>
+                        </div>
+                        <button onclick="toggleOriginalFrames('up')" id="btn-originals-up" style="width: 100%; padding: 6px; font-size: 11px; background: #444; margin-top: 5px;">👁 Show Originals</button>
+                        <div id="bg-status-up" style="color: #888; font-size: 10px; margin-top: 5px; text-align: center;"></div>
                     </div>
                 </div>
             </div>
@@ -1318,6 +1347,8 @@ Return just the portrait prompt text.</textarea>
         let sampledFrames = {}; // Store currently sampled frames
         let deletedFrames = {}; // Track deleted frame srcs so they don't get re-added
         let currentUserPrompt = null; // Store user's character description
+        let showingOriginals = {}; // Track which directions are showing original (non-transparent) frames
+        let originalFrames = {}; // Store original (non-transparent) frame Image objects
 
         async function loadWalkPrompts() {
             try {
@@ -1582,40 +1613,203 @@ Return just the portrait prompt text.</textarea>
             }
         };
 
-        // Remove BG from only the selected/displayed frames (based on FPS slider)
-        window.removeSelectedFramesBg = async function() {
+        // Helper: Extract frame indices from sampledFrames Image URLs
+        function getFrameIndicesFromSampled(direction) {
+            if (!sampledFrames[direction]) return [];
+
+            const indices = [];
+            for (const img of sampledFrames[direction]) {
+                // URL format: .../frame_0001.png or .../frame_0001_transparent.png
+                const match = img.src.match(/frame_(\d{4})/);
+                if (match) {
+                    indices.push(parseInt(match[1], 10)); // 1-based index
+                }
+            }
+            return indices;
+        }
+
+        // Remove BG from a single direction's displayed frames
+        window.removeBgForDirection = async function(direction, useAI = false) {
             if (!currentCharacterId) {
                 showNotification('No character selected', 'warning');
                 return;
             }
 
-            const apiUrl = await findApiServer();
-            const frameCount = parseInt(document.getElementById('global-fps-slider').value) || 8;
+            const frameIndices = getFrameIndicesFromSampled(direction);
+            if (frameIndices.length === 0) {
+                showNotification(`No frames loaded for ${direction}`, 'warning');
+                return;
+            }
 
-            showNotification(`Removing background from ${frameCount} selected frames per direction...`, 'info', 10000);
+            const apiUrl = await findApiServer();
+            const status = document.getElementById(`bg-status-${direction}`);
+            const method = useAI ? 'AI' : 'Color';
+            status.textContent = `Removing BG (${method})...`;
+            status.style.color = '#ffff00';
+
+            showNotification(`Removing BG from ${frameIndices.length} ${direction} frames using ${method} method...`, 'info', 5000);
 
             try {
-                const response = await fetch(`${apiUrl}/api/reprocess-selected-frames`, {
+                const response = await fetch(`${apiUrl}/api/reprocess-specific-frames`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         characterId: currentCharacterId,
-                        frameCount: frameCount,
-                        useAI: true
+                        direction: direction,
+                        frameIndices: frameIndices,
+                        useAI: useAI
                     })
                 });
 
                 const data = await response.json();
                 if (data.success) {
-                    const totalFrames = Object.values(data.results).reduce((a, b) => a + b, 0);
-                    showNotification(`✓ Removed BG from ${totalFrames} frames! Reload game to see changes.`, 'success', 5000);
+                    status.textContent = `✓ ${data.processed} frames (${method})`;
+                    status.style.color = '#00ff00';
+                    showNotification(`✓ Removed BG from ${data.processed} ${direction} frames! Reloading...`, 'success', 3000);
+
+                    // Reload the transparent frames to show the results
+                    await reloadTransparentFrames(direction);
                 } else {
+                    status.textContent = `✗ Failed`;
+                    status.style.color = '#ff0000';
                     showNotification('Failed: ' + (data.error || 'Unknown error'), 'error');
                 }
             } catch (error) {
-                console.error('Remove selected frames BG error:', error);
+                console.error('Remove BG error:', error);
+                status.textContent = `✗ Error`;
+                status.style.color = '#ff0000';
                 showNotification('Error: ' + error.message, 'error');
             }
+        };
+
+        // Reload transparent frames for a direction after BG removal
+        async function reloadTransparentFrames(direction) {
+            const baseUrl = await findApiServer();
+            const status = document.getElementById(`bg-status-${direction}`);
+
+            try {
+                // Fetch updated transparent frame list
+                const response = await fetch(`${baseUrl}/api/character-frames/${currentCharacterId}/${direction}?type=transparent`);
+                const data = await response.json();
+
+                if (!data.frames || data.frames.length === 0) {
+                    console.warn(`No transparent frames found for ${direction}`);
+                    return;
+                }
+
+                // Load frame images with cache-busting
+                const timestamp = Date.now();
+                const frameImages = await Promise.all(
+                    data.frames.map(path => {
+                        return new Promise((resolve, reject) => {
+                            const img = new Image();
+                            img.onload = () => resolve(img);
+                            img.onerror = () => reject(new Error(`Failed to load ${path}`));
+                            img.src = `${baseUrl}${path}?t=${timestamp}`;
+                        });
+                    })
+                );
+
+                // Update allFrames with new transparent frames
+                allFrames[direction] = frameImages;
+
+                // Reset to transparent view
+                showingOriginals[direction] = false;
+                const btn = document.getElementById(`btn-originals-${direction}`);
+                if (btn) {
+                    btn.textContent = '👁 Show Originals';
+                    btn.style.background = '#444';
+                }
+
+                // Resample and display
+                const targetFrames = parseInt(document.getElementById('global-fps-slider').value) || 8;
+                sampledFrames[direction] = sampleFrames(frameImages, targetFrames);
+                rebuildThumbnails(direction);
+                startAnimation(direction, [...sampledFrames[direction]], targetFrames);
+
+                status.textContent = `✓ Loaded ${frameImages.length} transparent frames`;
+
+            } catch (error) {
+                console.error('Error reloading transparent frames:', error);
+            }
+        }
+
+        // Remove BG from all directions' displayed frames
+        window.removeAllFramesBg = async function(useAI = false) {
+            if (!currentCharacterId) {
+                showNotification('No character selected', 'warning');
+                return;
+            }
+
+            const directions = ['down', 'up', 'left', 'right'];
+            const allFrameData = {};
+            let totalFrames = 0;
+
+            // Collect frame indices for all directions
+            for (const dir of directions) {
+                const indices = getFrameIndicesFromSampled(dir);
+                if (indices.length > 0) {
+                    allFrameData[dir] = indices;
+                    totalFrames += indices.length;
+                }
+            }
+
+            if (totalFrames === 0) {
+                showNotification('No frames loaded', 'warning');
+                return;
+            }
+
+            const apiUrl = await findApiServer();
+            const method = useAI ? 'AI' : 'Color';
+            const statusDiv = document.getElementById('remove-bg-status');
+            statusDiv.textContent = `Removing BG (${method})...`;
+            statusDiv.style.color = '#ffff00';
+
+            showNotification(`Removing BG from ${totalFrames} frames using ${method} method...`, 'info', 10000);
+
+            try {
+                const response = await fetch(`${apiUrl}/api/reprocess-specific-frames`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        frameData: allFrameData,
+                        useAI: useAI
+                    })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    const processed = Object.values(data.results).reduce((a, b) => a + b, 0);
+                    statusDiv.innerHTML = `✓ ${processed} frames processed - reloading...`;
+                    statusDiv.style.color = '#00ff00';
+                    showNotification(`✓ Removed BG from ${processed} frames! Reloading...`, 'success', 5000);
+
+                    // Reload transparent frames for all directions that were processed
+                    for (const dir of directions) {
+                        if (data.results[dir]) {
+                            await reloadTransparentFrames(dir);
+                        }
+                    }
+
+                    statusDiv.innerHTML = `✓ ${processed} frames processed`;
+                } else {
+                    statusDiv.textContent = `✗ Failed`;
+                    statusDiv.style.color = '#ff0000';
+                    showNotification('Failed: ' + (data.error || 'Unknown error'), 'error');
+                }
+            } catch (error) {
+                console.error('Remove all BG error:', error);
+                statusDiv.textContent = `✗ Error`;
+                statusDiv.style.color = '#ff0000';
+                showNotification('Error: ' + error.message, 'error');
+            }
+        };
+
+        // Legacy: Remove BG from only the selected/displayed frames (based on FPS slider)
+        window.removeSelectedFramesBg = async function() {
+            // Now delegates to the new function with AI enabled
+            await removeAllFramesBg(true);
         };
 
         // Remove BG from frames for a single direction
@@ -2385,6 +2579,129 @@ Return just the portrait prompt text.</textarea>
             document.getElementById('selected-frame-count').textContent = targetFrames;
 
             showNotification('Frames reset - deleted list cleared', 'success', 2000);
+        }
+
+        // Toggle between showing original (with BG) and transparent frames
+        window.toggleOriginalFrames = async function(direction) {
+            if (!currentCharacterId) {
+                showNotification('No character loaded', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById(`btn-originals-${direction}`);
+            const isShowingOriginals = showingOriginals[direction];
+
+            if (isShowingOriginals) {
+                // Switch back to transparent frames
+                showingOriginals[direction] = false;
+                btn.textContent = '👁 Show Originals';
+                btn.style.background = '#444';
+
+                // Reload the transparent frames (allFrames already has them)
+                if (allFrames[direction] && allFrames[direction].length > 0) {
+                    const targetFrames = parseInt(document.getElementById('global-fps-slider').value) || 8;
+                    sampledFrames[direction] = sampleFrames(allFrames[direction], targetFrames);
+                    rebuildThumbnails(direction);
+                    startAnimation(direction, [...sampledFrames[direction]], targetFrames);
+                }
+            } else {
+                // Load and show original frames
+                showingOriginals[direction] = true;
+                btn.textContent = '👁 Show Transparent';
+                btn.style.background = '#ff6600';
+
+                // Load original frames if not already cached
+                if (!originalFrames[direction]) {
+                    const baseUrl = await findApiServer();
+                    const statusDiv = document.getElementById(`bg-status-${direction}`);
+                    statusDiv.textContent = 'Loading originals...';
+                    statusDiv.style.color = '#ffff00';
+
+                    try {
+                        // Fetch frame list for this direction (originals only)
+                        const response = await fetch(`${baseUrl}/api/character-frames/${currentCharacterId}/${direction}?type=original`);
+                        const data = await response.json();
+
+                        if (!data.frames || data.frames.length === 0) {
+                            showNotification(`No original frames found for ${direction}`, 'warning');
+                            showingOriginals[direction] = false;
+                            btn.textContent = '👁 Show Originals';
+                            btn.style.background = '#444';
+                            statusDiv.textContent = '';
+                            return;
+                        }
+
+                        // Load frame images
+                        const frameImages = await Promise.all(
+                            data.frames.map(path => {
+                                return new Promise((resolve, reject) => {
+                                    const img = new Image();
+                                    img.onload = () => resolve(img);
+                                    img.onerror = () => reject(new Error(`Failed to load ${path}`));
+                                    img.src = `${baseUrl}${path}?t=${Date.now()}`;
+                                });
+                            })
+                        );
+
+                        originalFrames[direction] = frameImages;
+                        statusDiv.textContent = `Loaded ${frameImages.length} originals`;
+                        statusDiv.style.color = '#00ff00';
+                    } catch (error) {
+                        console.error('Error loading original frames:', error);
+                        showNotification(`Error loading originals: ${error.message}`, 'error');
+                        showingOriginals[direction] = false;
+                        btn.textContent = '👁 Show Originals';
+                        btn.style.background = '#444';
+                        statusDiv.textContent = '';
+                        return;
+                    }
+                }
+
+                // Display original frames
+                const targetFrames = parseInt(document.getElementById('global-fps-slider').value) || 8;
+                sampledFrames[direction] = sampleFrames(originalFrames[direction], targetFrames);
+                rebuildThumbnails(direction);
+                startAnimation(direction, [...sampledFrames[direction]], targetFrames);
+            }
+        };
+
+        // Helper to rebuild thumbnails for a direction
+        function rebuildThumbnails(direction) {
+            const framesContainer = document.getElementById(`frames-${direction}`);
+            if (!framesContainer) return;
+
+            const canvas = document.getElementById(`anim-${direction}`);
+            const targetFrames = parseInt(document.getElementById('global-fps-slider').value) || 8;
+
+            framesContainer.innerHTML = '';
+            sampledFrames[direction].forEach((img, i) => {
+                const wrapper = document.createElement('div');
+                wrapper.style.cssText = 'position: relative; width: 100%;';
+
+                const thumb = document.createElement('img');
+                thumb.src = img.src;
+                thumb.style.cssText = 'width: 100%; border: 1px solid #00ffff; cursor: pointer; image-rendering: pixelated;';
+                thumb.title = `Frame ${i + 1}`;
+                thumb.onclick = () => {
+                    if (frameAnimations[direction]) {
+                        clearInterval(frameAnimations[direction]);
+                    }
+                    drawFrameOnCanvas(canvas, img);
+                };
+
+                const deleteBtn = document.createElement('button');
+                deleteBtn.innerHTML = '🗑';
+                deleteBtn.style.cssText = 'position: absolute; top: 2px; right: 2px; background: rgba(255,0,0,0.8); border: none; color: white; width: 18px; height: 18px; font-size: 10px; cursor: pointer; padding: 0; line-height: 18px; border-radius: 3px;';
+                deleteBtn.title = 'Remove frame';
+                deleteBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    removeFrame(direction, i);
+                };
+
+                wrapper.appendChild(thumb);
+                wrapper.appendChild(deleteBtn);
+                framesContainer.appendChild(wrapper);
+            });
         }
 
         function removeFrame(direction, index) {

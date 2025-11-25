@@ -726,7 +726,7 @@ Return ONLY valid JSON array:
         };
         console.log(`\n🎬 Stage 6: Generating ${direction} walk video`);
         console.log(`   Model: ${modelNames[videoModel] || videoModel}`);
-        console.log(`   Pose: ${poseUrl}`);
+        console.log(`   Pose: ${poseUrl.startsWith('data:') ? '[base64 data]' : poseUrl}`);
 
         const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
 

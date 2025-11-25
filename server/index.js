@@ -520,6 +520,55 @@ app.get("/api/characters", async (req, res) => {
 });
 
 /**
+ * Get frame list for a character direction
+ * Query params:
+ *   - type: "original" (without _transparent) or "transparent" (with _transparent)
+ */
+app.get("/api/character-frames/:characterId/:direction", async (req, res) => {
+  const { characterId, direction } = req.params;
+  const { type = "transparent" } = req.query;
+
+  if (!characterId || !direction) {
+    return res.status(400).json({ error: "characterId and direction required" });
+  }
+
+  try {
+    const framesDir = path.join(
+      process.cwd(),
+      "public/assets/characters",
+      characterId,
+      "frames",
+      direction,
+    );
+
+    if (!fs.existsSync(framesDir)) {
+      return res.json({ frames: [], error: "Frames directory not found" });
+    }
+
+    // List frames based on type
+    const allFiles = fs.readdirSync(framesDir).filter(f => f.endsWith('.png')).sort();
+
+    let frames;
+    if (type === "original") {
+      // Get original frames (without _transparent suffix)
+      frames = allFiles
+        .filter(f => !f.includes('_transparent'))
+        .map(f => `/assets/characters/${characterId}/frames/${direction}/${f}`);
+    } else {
+      // Get transparent frames
+      frames = allFiles
+        .filter(f => f.includes('_transparent'))
+        .map(f => `/assets/characters/${characterId}/frames/${direction}/${f}`);
+    }
+
+    return res.json({ frames, type, count: frames.length });
+  } catch (error) {
+    console.error("Get character frames error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
  * Transform character prompt
  */
 app.post("/api/character-transform", async (req, res) => {
@@ -1352,6 +1401,97 @@ app.post("/api/reprocess-selected-frames", async (req, res) => {
     });
   } catch (error) {
     console.error("Selected frame reprocessing error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Reprocess specific frames by index
+ * Accepts either:
+ *   - Single direction: { characterId, direction, frameIndices, useAI }
+ *   - Multiple directions: { characterId, frameData: { down: [1,2,3], up: [1,2,3], ... }, useAI }
+ */
+app.post("/api/reprocess-specific-frames", async (req, res) => {
+  const { characterId, direction, frameIndices, frameData, useAI = false } = req.body;
+
+  if (!characterId) {
+    return res.status(400).json({ error: "characterId required" });
+  }
+
+  // Build map of direction -> indices
+  let directionsToProcess = {};
+  if (frameData) {
+    // Multiple directions mode
+    directionsToProcess = frameData;
+  } else if (direction && frameIndices) {
+    // Single direction mode
+    directionsToProcess[direction] = frameIndices;
+  } else {
+    return res.status(400).json({ error: "Either (direction + frameIndices) or frameData required" });
+  }
+
+  try {
+    const { CharacterCreator } = await import(
+      "../scripts/CharacterCreator.js"
+    );
+    const creator = new CharacterCreator();
+
+    console.log(`\n🔄 Reprocessing specific frames for ${characterId}`);
+    console.log(`   Mode: ${useAI ? "AI (rembg)" : "Local (fast)"}`);
+
+    const results = {};
+    let totalProcessed = 0;
+
+    for (const [dir, indices] of Object.entries(directionsToProcess)) {
+      const framesDir = path.join(
+        process.cwd(),
+        "public/assets/characters",
+        characterId,
+        "frames",
+        dir,
+      );
+
+      if (!fs.existsSync(framesDir)) {
+        console.log(`   ⚠️ No frames directory for ${dir}`);
+        continue;
+      }
+
+      console.log(`   Processing ${indices.length} ${dir} frames (indices: ${indices.join(', ')})...`);
+
+      let processed = 0;
+      for (const idx of indices) {
+        // Frame files are 1-indexed with 4-digit padding
+        const frameNum = String(idx).padStart(4, '0');
+        const inputFile = `frame_${frameNum}.png`;
+        const inputPath = path.join(framesDir, inputFile);
+        const outputPath = path.join(framesDir, `frame_${frameNum}_transparent.png`);
+
+        if (!fs.existsSync(inputPath)) {
+          console.log(`      ⚠️ Frame not found: ${inputFile}`);
+          continue;
+        }
+
+        await creator.removeWhiteBackgroundFromFile(inputPath, outputPath, useAI);
+        processed++;
+        console.log(`      ✓ Frame ${idx}: ${inputFile}`);
+      }
+
+      console.log(`   ✓ ${dir}: ${processed} frames processed`);
+      results[dir] = processed;
+      totalProcessed += processed;
+    }
+
+    console.log(`\n✓ Specific frame reprocessing complete: ${totalProcessed} total`);
+
+    return res.json({
+      success: true,
+      characterId,
+      results,
+      processed: totalProcessed,
+      mode: useAI ? "ai" : "local",
+    });
+  } catch (error) {
+    console.error("Specific frame reprocessing error:", error);
     return res.status(500).json({ error: error.message });
   }
 });
