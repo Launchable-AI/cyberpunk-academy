@@ -935,6 +935,239 @@ app.post("/api/process-video-frames", async (req, res) => {
 });
 
 /**
+ * Reprocess base sprite with improved background removal
+ */
+app.post("/api/reprocess-base-sprite", async (req, res) => {
+  const { characterId, useAI = false } = req.body;
+
+  if (!characterId) {
+    return res.status(400).json({ error: "characterId required" });
+  }
+
+  try {
+    const { CharacterCreator } = await import(
+      "../scripts/CharacterCreator.js"
+    );
+    const creator = new CharacterCreator();
+
+    // Find the base sprite - could be in variants/ or as baseSprite.png
+    const charDir = path.join(
+      process.cwd(),
+      "public/assets/characters",
+      characterId,
+    );
+
+    // Check for variants
+    const variantsDir = path.join(charDir, "variants");
+    let spritePath = null;
+    let spriteUrl = null;
+
+    // First try to find the selected variant from metadata
+    const metadataPath = path.join(charDir, "metadata.json");
+    if (fs.existsSync(metadataPath)) {
+      const metadata = JSON.parse(fs.readFileSync(metadataPath, "utf-8"));
+      if (metadata.assets?.selectedVariant !== undefined) {
+        const variantFile = `variant_${metadata.assets.selectedVariant + 1}.png`;
+        const variantPath = path.join(variantsDir, variantFile);
+        if (fs.existsSync(variantPath)) {
+          spritePath = variantPath;
+          spriteUrl = `/assets/characters/${characterId}/variants/${variantFile}`;
+        }
+      }
+    }
+
+    // Fallback: find any variant
+    if (!spritePath && fs.existsSync(variantsDir)) {
+      const variants = fs.readdirSync(variantsDir).filter((f) => f.endsWith(".png"));
+      if (variants.length > 0) {
+        spritePath = path.join(variantsDir, variants[0]);
+        spriteUrl = `/assets/characters/${characterId}/variants/${variants[0]}`;
+      }
+    }
+
+    if (!spritePath) {
+      return res.json({ success: false, error: "No base sprite found" });
+    }
+
+    console.log(`\n🧹 Reprocessing base sprite for ${characterId}`);
+    console.log(`   File: ${spritePath}`);
+    console.log(`   Mode: ${useAI ? "AI (rembg)" : "Local (fast)"}`);
+
+    // Backup original if not already done
+    const originalPath = spritePath.replace(".png", "_original.png");
+    if (!fs.existsSync(originalPath)) {
+      fs.copyFileSync(spritePath, originalPath);
+      console.log(`   Backed up original`);
+    }
+
+    // Reprocess from original
+    await creator.removeWhiteBackgroundFromFile(originalPath, spritePath, useAI);
+    console.log(`   ✓ Reprocessed base sprite`);
+
+    return res.json({
+      success: true,
+      characterId,
+      spriteUrl,
+    });
+  } catch (error) {
+    console.error("Reprocess base sprite error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Reprocess static poses with improved background removal
+ */
+app.post("/api/reprocess-poses", async (req, res) => {
+  const { characterId, useAI = false } = req.body;
+
+  if (!characterId) {
+    return res.status(400).json({ error: "characterId required" });
+  }
+
+  try {
+    const { CharacterCreator } = await import(
+      "../scripts/CharacterCreator.js"
+    );
+    const creator = new CharacterCreator();
+
+    const posesDir = path.join(
+      process.cwd(),
+      "public/assets/characters",
+      characterId,
+      "poses",
+    );
+
+    if (!fs.existsSync(posesDir)) {
+      return res.json({ success: true, count: 0, message: "No poses directory" });
+    }
+
+    console.log(`\n🧹 Reprocessing poses for ${characterId}`);
+    console.log(`   Mode: ${useAI ? "AI (rembg)" : "Local (fast)"}`);
+
+    // Find pose files (down.png, up.png, left.png, right.png)
+    const poseFiles = fs
+      .readdirSync(posesDir)
+      .filter((f) => f.endsWith(".png") && !f.includes("_original"))
+      .sort();
+
+    let processed = 0;
+    for (const file of poseFiles) {
+      const posePath = path.join(posesDir, file);
+      const originalPath = path.join(posesDir, file.replace(".png", "_original.png"));
+
+      // Backup original if not already done
+      if (!fs.existsSync(originalPath)) {
+        fs.copyFileSync(posePath, originalPath);
+        console.log(`   Backed up: ${file} -> ${file.replace(".png", "_original.png")}`);
+      }
+
+      // Reprocess from original
+      await creator.removeWhiteBackgroundFromFile(originalPath, posePath, useAI);
+      processed++;
+      console.log(`   ✓ Reprocessed: ${file}`);
+    }
+
+    console.log(`\n✓ Reprocessed ${processed} poses for ${characterId}`);
+
+    return res.json({
+      success: true,
+      characterId,
+      count: processed,
+    });
+  } catch (error) {
+    console.error("Reprocess poses error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Reprocess existing frames with improved background removal
+ * Options:
+ *   - useAI: true = Use rembg AI model (higher quality, slower, costs API credits)
+ *   - useAI: false (default) = Use improved local algorithm (faster, free)
+ */
+app.post("/api/reprocess-frames", async (req, res) => {
+  const { characterId, directions, useAI = false } = req.body;
+
+  if (!characterId) {
+    return res.status(400).json({ error: "characterId required" });
+  }
+
+  const directionsToProcess = directions || ["down", "up", "left", "right"];
+
+  try {
+    const { CharacterCreator } = await import(
+      "../scripts/CharacterCreator.js"
+    );
+    const creator = new CharacterCreator();
+
+    console.log(`\n🔄 Reprocessing frames for ${characterId}`);
+    console.log(`   Directions: ${directionsToProcess.join(", ")}`);
+    console.log(`   Mode: ${useAI ? "AI (rembg)" : "Local (fast)"}`);
+
+    const results = {};
+
+    for (const direction of directionsToProcess) {
+      const framesDir = path.join(
+        process.cwd(),
+        "public/assets/characters",
+        characterId,
+        "frames",
+        direction,
+      );
+
+      if (!fs.existsSync(framesDir)) {
+        console.log(`   ⚠️ No frames directory for ${direction}`);
+        continue;
+      }
+
+      // Find original (non-transparent) frames
+      const originalFrames = fs
+        .readdirSync(framesDir)
+        .filter((f) => f.endsWith(".png") && !f.includes("transparent"))
+        .sort();
+
+      if (originalFrames.length === 0) {
+        console.log(`   ⚠️ No original frames found for ${direction}`);
+        continue;
+      }
+
+      console.log(`   Processing ${originalFrames.length} ${direction} frames...`);
+
+      let processed = 0;
+      for (const file of originalFrames) {
+        const inputPath = path.join(framesDir, file);
+        const outputPath = path.join(framesDir, file.replace(".png", "_transparent.png"));
+
+        await creator.removeWhiteBackgroundFromFile(inputPath, outputPath, useAI);
+        processed++;
+
+        // Log progress every 10 frames
+        if (processed % 10 === 0) {
+          console.log(`      ${processed}/${originalFrames.length} frames processed`);
+        }
+      }
+
+      console.log(`   ✓ ${direction}: ${processed} frames reprocessed`);
+      results[direction] = processed;
+    }
+
+    console.log(`\n✓ Reprocessing complete for ${characterId}`);
+
+    return res.json({
+      success: true,
+      characterId,
+      results,
+      mode: useAI ? "ai" : "local",
+    });
+  } catch (error) {
+    console.error("Reprocessing error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
  * Finalize character - prepare for use in game scenes
  */
 app.post("/api/finalize-character", async (req, res) => {

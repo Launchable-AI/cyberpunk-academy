@@ -482,9 +482,11 @@ Return ONLY valid JSON array:
 
     /**
      * Stage 5: Convert white background to transparent (image processing)
+     * Uses the improved algorithm with defringing
      */
-    async removeWhiteBackground(poses) {
+    async removeWhiteBackground(poses, useAI = false) {
         console.log('   Processing images to remove white background...');
+        console.log(`   Mode: ${useAI ? 'AI (rembg)' : 'Local (fast)'}`);
 
         const processedPoses = {};
         const tempDir = path.join(__dirname, '../temp/character-processing');
@@ -504,40 +506,9 @@ Return ONLY valid JSON array:
                 const inputPath = path.join(tempDir, `${dir}_input.png`);
                 await this.downloadImage(imageUrl, inputPath);
 
-                // Process with Sharp to remove white background
+                // Process with improved algorithm (with defringing)
                 const outputPath = path.join(tempDir, `${dir}_transparent.png`);
-
-                await sharp(inputPath)
-                    .ensureAlpha()  // Add alpha channel if not present
-                    .raw()
-                    .toBuffer({ resolveWithObject: true })
-                    .then(({ data, info }) => {
-                        // Process pixels: white → transparent
-                        const pixels = new Uint8Array(data);
-                        const threshold = 240;  // Pixels brighter than this = white
-
-                        for (let i = 0; i < pixels.length; i += 4) {
-                            const r = pixels[i];
-                            const g = pixels[i + 1];
-                            const b = pixels[i + 2];
-
-                            // If pixel is white or near-white, make transparent
-                            if (r > threshold && g > threshold && b > threshold) {
-                                pixels[i + 3] = 0;  // Set alpha to 0 (transparent)
-                            }
-                        }
-
-                        // Save processed image
-                        return sharp(pixels, {
-                            raw: {
-                                width: info.width,
-                                height: info.height,
-                                channels: 4
-                            }
-                        })
-                        .png()
-                        .toFile(outputPath);
-                    });
+                await this.removeWhiteBackgroundFromFile(inputPath, outputPath, useAI);
 
                 console.log(`         ✓ Saved: ${outputPath}`);
 
@@ -957,35 +928,222 @@ Return ONLY valid JSON array:
     }
 
     /**
-     * Remove white background from a single file
+     * Remove background from a single file
+     * @param {string} inputPath - Input image path
+     * @param {string} outputPath - Output image path
+     * @param {boolean} useAI - Use AI (rembg) for higher quality (slower, costs API credits)
      */
-    async removeWhiteBackgroundFromFile(inputPath, outputPath) {
-        // First, ensure the image has an alpha channel
+    async removeWhiteBackgroundFromFile(inputPath, outputPath, useAI = false) {
+        if (useAI) {
+            return this.removeBackgroundWithAI(inputPath, outputPath);
+        } else {
+            // Use improved local algorithm with defringing (faster, no API cost)
+            return this.removeWhiteBackgroundLocal(inputPath, outputPath);
+        }
+    }
+
+    /**
+     * Remove background using AI (rembg via Replicate) - higher quality but slower
+     */
+    async removeBackgroundWithAI(inputPath, outputPath) {
+        const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
+
+        try {
+            // Read image and convert to base64
+            const imageBuffer = fs.readFileSync(inputPath);
+            const base64 = imageBuffer.toString('base64');
+            const imageForApi = `data:image/png;base64,${base64}`;
+
+            // Use rembg model on Replicate for AI-powered background removal
+            const response = await fetch('https://api.replicate.com/v1/models/cjwbw/rembg/predictions', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${apiToken}`,
+                    'Content-Type': 'application/json',
+                    'Prefer': 'wait'
+                },
+                body: JSON.stringify({
+                    input: {
+                        image: imageForApi
+                    }
+                })
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                console.error(`      AI bg removal failed (${response.status}): ${errorText}`);
+                return this.removeWhiteBackgroundLocal(inputPath, outputPath);
+            }
+
+            const prediction = await response.json();
+            console.log(`      AI prediction status: ${prediction.status}`);
+
+            if (prediction.status === 'failed') {
+                console.error(`      AI bg removal failed: ${prediction.error}`);
+                return this.removeWhiteBackgroundLocal(inputPath, outputPath);
+            }
+
+            if (!prediction.output) {
+                console.warn(`      AI bg removal returned no output, status: ${prediction.status}`);
+                console.log(`      Full prediction:`, JSON.stringify(prediction, null, 2));
+                return this.removeWhiteBackgroundLocal(inputPath, outputPath);
+            }
+
+            // Download the result
+            const resultResponse = await fetch(prediction.output);
+            const resultBuffer = Buffer.from(await resultResponse.arrayBuffer());
+
+            // Apply edge defringing to clean up any remaining color spill
+            await this.defringeEdges(resultBuffer, outputPath);
+
+        } catch (error) {
+            console.warn(`      AI bg removal error: ${error.message}, falling back`);
+            return this.removeWhiteBackgroundLocal(inputPath, outputPath);
+        }
+    }
+
+    /**
+     * Remove white background locally with improved algorithm + defringing
+     */
+    async removeWhiteBackgroundLocal(inputPath, outputPath) {
         const image = sharp(inputPath).ensureAlpha();
 
-        // Get image info
-        const metadata = await image.metadata();
-
-        // Get raw pixel data with alpha channel
         const { data, info } = await image
             .raw()
             .toBuffer({ resolveWithObject: true });
 
-        // Process pixels
         const pixels = new Uint8Array(data.length);
         pixels.set(data);
 
-        const threshold = 240;
+        const width = info.width;
+        const height = info.height;
         const channels = info.channels;
 
+        // Pass 1: Remove white background with gradient threshold
         for (let i = 0; i < pixels.length; i += channels) {
             const r = pixels[i];
             const g = pixels[i + 1];
             const b = pixels[i + 2];
 
-            // Make white pixels transparent
-            if (r > threshold && g > threshold && b > threshold) {
-                pixels[i + 3] = 0; // Set alpha to 0
+            const brightness = (r + g + b) / 3;
+            const saturation = Math.max(r, g, b) - Math.min(r, g, b);
+
+            // Pure white = fully transparent
+            if (brightness > 250 && saturation < 15) {
+                pixels[i + 3] = 0;
+            }
+            // Near-white = gradient transparency
+            else if (brightness > 220 && saturation < 40) {
+                const alpha = Math.round(255 * (1 - (brightness - 220) / 35));
+                pixels[i + 3] = Math.min(pixels[i + 3], alpha);
+            }
+        }
+
+        // Pass 2: Defringe - fix edge color contamination
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const i = (y * width + x) * channels;
+                const a = pixels[i + 3];
+
+                // Only process semi-transparent pixels (edge pixels)
+                if (a > 10 && a < 245) {
+                    const r = pixels[i];
+                    const g = pixels[i + 1];
+                    const b = pixels[i + 2];
+
+                    const brightness = (r + g + b) / 3;
+                    const saturation = Math.max(r, g, b) - Math.min(r, g, b);
+
+                    // If the pixel is whitish (contaminated), fix it
+                    if (brightness > 180 && saturation < 50) {
+                        // Find nearest non-white opaque pixel
+                        const realColor = this.findNearestOpaqueColor(pixels, x, y, width, height, channels);
+
+                        if (realColor) {
+                            // Replace with the real color
+                            const whiteness = Math.min(1, (brightness - 128) / 127);
+                            pixels[i] = Math.round(r * (1 - whiteness) + realColor.r * whiteness);
+                            pixels[i + 1] = Math.round(g * (1 - whiteness) + realColor.g * whiteness);
+                            pixels[i + 2] = Math.round(b * (1 - whiteness) + realColor.b * whiteness);
+                        }
+
+                        // Reduce alpha on very light edge pixels
+                        if (brightness > 210) {
+                            pixels[i + 3] = Math.round(a * 0.6);
+                        }
+                    }
+                }
+
+                // Clean up nearly-transparent pixels
+                if (a > 0 && a < 15) {
+                    pixels[i + 3] = 0;
+                }
+            }
+        }
+
+        await sharp(Buffer.from(pixels.buffer), {
+            raw: { width, height, channels }
+        })
+            .png()
+            .toFile(outputPath);
+    }
+
+    /**
+     * Defringe edges - remove white/light color spill from semi-transparent edges
+     */
+    async defringeEdges(inputBuffer, outputPath) {
+        const { data, info } = await sharp(inputBuffer)
+            .ensureAlpha()
+            .raw()
+            .toBuffer({ resolveWithObject: true });
+
+        const pixels = new Uint8Array(data.length);
+        pixels.set(data);
+
+        const width = info.width;
+        const height = info.height;
+        const channels = info.channels;
+
+        // For each pixel with partial transparency, check if it's a "fringe" pixel
+        // and adjust its color to remove the white contamination
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const i = (y * width + x) * channels;
+                const r = pixels[i];
+                const g = pixels[i + 1];
+                const b = pixels[i + 2];
+                const a = pixels[i + 3];
+
+                // Only process semi-transparent pixels (edge pixels)
+                if (a > 0 && a < 255) {
+                    // Calculate how "white" this pixel is
+                    const brightness = (r + g + b) / 3;
+                    const saturation = Math.max(r, g, b) - Math.min(r, g, b);
+
+                    // If the pixel is bright and low saturation (whitish), it's fringe
+                    if (brightness > 180 && saturation < 40) {
+                        // Find nearest fully opaque pixel to get the "real" color
+                        const realColor = this.findNearestOpaqueColor(pixels, x, y, width, height, channels);
+
+                        if (realColor) {
+                            // Blend towards the real color based on how white this pixel is
+                            const whiteness = (brightness - 128) / 127; // 0-1 scale
+                            pixels[i] = Math.round(r * (1 - whiteness) + realColor.r * whiteness);
+                            pixels[i + 1] = Math.round(g * (1 - whiteness) + realColor.g * whiteness);
+                            pixels[i + 2] = Math.round(b * (1 - whiteness) + realColor.b * whiteness);
+                        }
+                    }
+
+                    // Also slightly reduce alpha on very light edge pixels to soften fringe
+                    if (brightness > 220) {
+                        pixels[i + 3] = Math.round(a * 0.7);
+                    }
+                }
+
+                // Clean up any nearly-transparent pixels (alpha < 10)
+                if (a > 0 && a < 10) {
+                    pixels[i + 3] = 0;
+                }
             }
         }
 
@@ -999,6 +1157,42 @@ Return ONLY valid JSON array:
         })
             .png()
             .toFile(outputPath);
+    }
+
+    /**
+     * Find the nearest fully opaque pixel's color (for defringing)
+     */
+    findNearestOpaqueColor(pixels, x, y, width, height, channels) {
+        const searchRadius = 5;
+
+        for (let r = 1; r <= searchRadius; r++) {
+            for (let dy = -r; dy <= r; dy++) {
+                for (let dx = -r; dx <= r; dx++) {
+                    const nx = x + dx;
+                    const ny = y + dy;
+
+                    if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+                        const ni = (ny * width + nx) * channels;
+                        const alpha = pixels[ni + 3];
+
+                        // Found a fully opaque pixel
+                        if (alpha === 255) {
+                            const brightness = (pixels[ni] + pixels[ni + 1] + pixels[ni + 2]) / 3;
+                            // Make sure it's not a white pixel
+                            if (brightness < 200) {
+                                return {
+                                    r: pixels[ni],
+                                    g: pixels[ni + 1],
+                                    b: pixels[ni + 2]
+                                };
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

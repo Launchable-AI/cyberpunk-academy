@@ -376,6 +376,9 @@ Return just the portrait prompt text.</textarea>
                         <button onclick="regenerateBaseSpriteWithPrompt()" style="padding: 8px 20px; font-size: 14px;">
                             🔄 Regenerate Sprite
                         </button>
+                        <button onclick="removeBaseBg()" style="padding: 8px 20px; font-size: 14px; margin-left: 10px; background: #ff00ff; border-color: #ff00ff;">
+                            🧹 Remove BG
+                        </button>
                     </div>
 
                     <!-- Portrait -->
@@ -456,6 +459,14 @@ Return just the portrait prompt text.</textarea>
                         </div>
                     </div>
                 </div>
+
+                <!-- Remove BG from all poses button -->
+                <div style="margin-top: 20px; text-align: center;">
+                    <button onclick="removePosesBg()" style="padding: 12px 30px; font-size: 14px; background: #ff00ff; border-color: #ff00ff;">
+                        🧹 Remove BG from All Poses
+                    </button>
+                    <div style="color: #888; font-size: 11px; margin-top: 5px;">Fixes white fringe on all 4 directional poses</div>
+                </div>
             </div>
 
             <!-- Frame Animation Preview -->
@@ -479,13 +490,21 @@ Return just the portrait prompt text.</textarea>
                                 Adjust to sample fewer frames from the original video. Lower = smoother but fewer unique poses.
                             </div>
                         </div>
-                        <div style="margin-left: 20px;">
-                            <button onclick="finalizeCharacter()" id="btn-finalize-character"
-                                    style="padding: 15px 30px; background: #00ff00; color: #000; font-size: 16px; font-weight: bold;">
-                                ✓ Finalize Character
-                            </button>
-                            <div id="finalize-status" style="color: #888; font-size: 12px; margin-top: 10px; text-align: center;">
-                                Make ready for game scenes
+                        <div style="margin-left: 20px; display: flex; gap: 15px;">
+                            <div>
+                                <button onclick="removeFramesBg()" style="padding: 15px 20px; background: #ff00ff; border-color: #ff00ff; font-size: 14px;">
+                                    🧹 Remove BG from Frames
+                                </button>
+                                <div style="color: #888; font-size: 10px; margin-top: 5px; text-align: center;">Fix white fringe</div>
+                            </div>
+                            <div>
+                                <button onclick="finalizeCharacter()" id="btn-finalize-character"
+                                        style="padding: 15px 30px; background: #00ff00; color: #000; font-size: 16px; font-weight: bold;">
+                                    ✓ Finalize Character
+                                </button>
+                                <div id="finalize-status" style="color: #888; font-size: 12px; margin-top: 5px; text-align: center;">
+                                    Make ready for game scenes
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1433,6 +1452,109 @@ Return just the portrait prompt text.</textarea>
             }
 
             await regeneratePortrait();
+        };
+
+        // Remove BG from base sprite only
+        window.removeBaseBg = async function() {
+            if (!currentCharacterId) {
+                showNotification('No character selected', 'warning');
+                return;
+            }
+
+            const apiUrl = await findApiServer();
+            showNotification('Removing background from base sprite...', 'info', 3000);
+
+            try {
+                const response = await fetch(`${apiUrl}/api/reprocess-base-sprite`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ characterId: currentCharacterId, useAI: true })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    showNotification('✓ Base sprite background removed!', 'success', 3000);
+                    // Refresh the displayed image
+                    const img = document.getElementById('base-sprite-img');
+                    if (img && data.spriteUrl) {
+                        img.src = data.spriteUrl + '?v=' + Date.now();
+                    }
+                } else {
+                    showNotification('Failed: ' + (data.error || 'Unknown error'), 'error');
+                }
+            } catch (error) {
+                console.error('Remove base BG error:', error);
+                showNotification('Error: ' + error.message, 'error');
+            }
+        };
+
+        // Remove BG from all 4 poses
+        window.removePosesBg = async function() {
+            if (!currentCharacterId) {
+                showNotification('No character selected', 'warning');
+                return;
+            }
+
+            const apiUrl = await findApiServer();
+            showNotification('Removing background from poses...', 'info', 5000);
+
+            try {
+                const response = await fetch(`${apiUrl}/api/reprocess-poses`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ characterId: currentCharacterId, useAI: true })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    showNotification(`✓ Removed BG from ${data.count} poses!`, 'success', 3000);
+                    // Refresh pose images
+                    ['down', 'up', 'left', 'right'].forEach(dir => {
+                        const img = document.getElementById(`pose-${dir}`);
+                        if (img && img.src) {
+                            img.src = img.src.split('?')[0] + '?v=' + Date.now();
+                        }
+                    });
+                } else {
+                    showNotification('Failed: ' + (data.error || 'Unknown error'), 'error');
+                }
+            } catch (error) {
+                console.error('Remove poses BG error:', error);
+                showNotification('Error: ' + error.message, 'error');
+            }
+        };
+
+        // Remove BG from all animation frames
+        window.removeFramesBg = async function() {
+            if (!currentCharacterId) {
+                showNotification('No character selected', 'warning');
+                return;
+            }
+
+            const apiUrl = await findApiServer();
+            showNotification('Removing background from frames (this may take a while)...', 'info', 10000);
+
+            try {
+                const response = await fetch(`${apiUrl}/api/reprocess-frames`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        useAI: true
+                    })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    const totalFrames = Object.values(data.results).reduce((a, b) => a + b, 0);
+                    showNotification(`✓ Removed BG from ${totalFrames} frames! Reload game to see changes.`, 'success', 5000);
+                } else {
+                    showNotification('Failed: ' + (data.error || 'Unknown error'), 'error');
+                }
+            } catch (error) {
+                console.error('Remove frames BG error:', error);
+                showNotification('Error: ' + error.message, 'error');
+            }
         };
 
         window.regenerateBaseSprite = async function(customPrompt = null) {
