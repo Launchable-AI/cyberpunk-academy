@@ -1123,8 +1123,29 @@ export default class GameScene extends Phaser.Scene {
 
     async loadCustomPlayerCharacter(playerCharConfig) {
         const characterId = playerCharConfig.characterId;
-        // Cap frameCount at reasonable max (most characters have 4-12 frames)
-        let frameCount = Math.min(playerCharConfig.frameCount || 8, 16);
+
+        // Fetch fresh metadata from server to get actual frame count and indices
+        let frameCount = playerCharConfig.frameCount || 8;
+        let frameIndices = null; // Will hold the actual sampled frame numbers per direction
+        try {
+            const metadataResponse = await fetch(`/assets/characters/${characterId}/game-ready.json?t=${Date.now()}`);
+            if (metadataResponse.ok) {
+                const metadata = await metadataResponse.json();
+                if (metadata.frameCount) {
+                    frameCount = metadata.frameCount;
+                    console.log(`   ✓ Loaded fresh frame count from metadata: ${frameCount}`);
+                }
+                if (metadata.frameIndices) {
+                    frameIndices = metadata.frameIndices;
+                    console.log(`   ✓ Loaded frame indices from metadata:`, frameIndices);
+                }
+            }
+        } catch (e) {
+            console.log(`   Using config frame count: ${frameCount} (couldn't fetch metadata)`);
+        }
+
+        // Cap at reasonable max
+        frameCount = Math.min(frameCount, 16);
 
         console.log(`🎭 Loading custom player character: ${characterId} (${frameCount} frames)`);
         console.log(`   Character config:`, playerCharConfig);
@@ -1133,30 +1154,32 @@ export default class GameScene extends Phaser.Scene {
         const directions = ['down', 'up', 'left', 'right'];
         let loadedCount = 0;
 
+        console.log(`   📂 Loading frames from disk:`);
         for (const dir of directions) {
-            // Load all frame images for this direction
-            for (let i = 1; i <= frameCount; i++) {
-                const frameKey = `player-walk-${this.mapDirection(dir)}-${i - 1}`;
-                const framePath = `/assets/characters/${characterId}/frames/${dir}/frame_${i.toString().padStart(4, '0')}_transparent.png`;
+            // Get actual frame numbers for this direction (sampled frames, not sequential)
+            const dirIndices = frameIndices?.[dir] || null;
+            const dirFrames = [];
 
-                // Check if texture exists and is valid (not a failed __MISSING placeholder)
-                let needsLoad = !this.textures.exists(frameKey);
-                if (!needsLoad) {
-                    const texture = this.textures.get(frameKey);
-                    if (texture.key === '__MISSING') {
-                        // Remove the failed placeholder so we can retry
-                        this.textures.remove(frameKey);
-                        needsLoad = true;
-                    }
+            for (let i = 0; i < frameCount; i++) {
+                // Use actual sampled frame number if available, otherwise fall back to sequential
+                const frameNum = dirIndices ? dirIndices[i] : (i + 1);
+                if (!frameNum) continue; // Skip if no frame at this index
+
+                const frameKey = `player-walk-${this.mapDirection(dir)}-${i}`;
+                const framePath = `/assets/characters/${characterId}/frames/${dir}/frame_${frameNum.toString().padStart(4, '0')}_transparent.png`;
+
+                // Always remove existing texture to force reload of potentially updated frames
+                if (this.textures.exists(frameKey)) {
+                    this.textures.remove(frameKey);
                 }
 
-                if (needsLoad) {
-                    // Add cache-busting to force reload
-                    const cacheBustedPath = `${framePath}?t=${Date.now()}`;
-                    this.load.image(frameKey, cacheBustedPath);
-                    loadedCount++;
-                }
+                // Add cache-busting to force reload from disk
+                const cacheBustedPath = `${framePath}?t=${Date.now()}`;
+                this.load.image(frameKey, cacheBustedPath);
+                dirFrames.push(`frame_${frameNum.toString().padStart(4, '0')}`);
+                loadedCount++;
             }
+            console.log(`      ${dir}: ${dirFrames.join(', ')}`);
         }
 
         console.log(`   Queued ${loadedCount} textures for loading`);

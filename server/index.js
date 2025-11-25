@@ -1457,8 +1457,6 @@ app.post("/api/reprocess-specific-frames", async (req, res) => {
         return { dir, processed: 0 };
       }
 
-      console.log(`   Processing ${indices.length} ${dir} frames in parallel...`);
-
       // Build list of valid frames to process
       const frameJobs = indices.map(idx => {
         const frameNum = String(idx).padStart(4, '0');
@@ -1474,13 +1472,22 @@ app.post("/api/reprocess-specific-frames", async (req, res) => {
         return true;
       });
 
-      // Process all frames in parallel
+      console.log(`   🚀 ${dir}: Dispatching ${frameJobs.length} frames in parallel [${frameJobs.map(j => j.idx).join(', ')}]`);
+      const startTime = Date.now();
+
+      // Process all frames in parallel - track completion
+      let completed = 0;
       await Promise.all(frameJobs.map(async (job) => {
         await creator.removeWhiteBackgroundFromFile(job.inputPath, job.outputPath, useAI);
-        console.log(`      ✓ ${dir} frame ${job.idx}`);
+        completed++;
+        // Only log progress at certain intervals to reduce noise
+        if (completed === frameJobs.length || completed % 4 === 0) {
+          console.log(`      ${dir}: ${completed}/${frameJobs.length} complete`);
+        }
       }));
 
-      console.log(`   ✓ ${dir}: ${frameJobs.length} frames processed`);
+      const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+      console.log(`   ✓ ${dir}: ${frameJobs.length} frames done in ${elapsed}s`);
       return { dir, processed: frameJobs.length };
     });
 
@@ -1512,7 +1519,7 @@ app.post("/api/reprocess-specific-frames", async (req, res) => {
  * Finalize character - prepare for use in game scenes
  */
 app.post("/api/finalize-character", async (req, res) => {
-  const { characterId, frameCount: requestedFrameCount } = req.body;
+  const { characterId, frameCount: requestedFrameCount, frameIndices } = req.body;
 
   if (!characterId) {
     return res.status(400).json({ error: "characterId required" });
@@ -1567,6 +1574,11 @@ app.post("/api/finalize-character", async (req, res) => {
 
     console.log(`   Using ${frameCount} frames (requested: ${requestedFrameCount}, actual min: ${actualFrameCount})`);
 
+    // Log frame indices if provided
+    if (frameIndices) {
+      console.log(`   Frame indices received:`, frameIndices);
+    }
+
     // Create game-ready metadata with all necessary fields for character library
     const gameMetadata = {
       id: characterId,
@@ -1577,6 +1589,9 @@ app.post("/api/finalize-character", async (req, res) => {
       createdAt: metadata.createdAt,
       updatedAt: metadata.updatedAt,
       frameCount: frameCount,
+      // Store the actual sampled frame indices (e.g., [1, 6, 11, 16, 21, 26, 31, 36])
+      // Game will load these specific frames instead of sequential 1,2,3,4...
+      frameIndices: frameIndices || null,
       directions: {
         down: `/assets/characters/${characterId}/frames/down/`,
         right: `/assets/characters/${characterId}/frames/right/`,

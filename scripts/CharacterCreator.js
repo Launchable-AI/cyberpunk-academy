@@ -970,16 +970,28 @@ Return ONLY valid JSON array:
     }
 
     /**
-     * Remove background using AI (rembg via Replicate) - higher quality but slower
+     * Remove background using AI (rembg via Replicate) - hybrid mode
+     * Step 1: Apply local color threshold to pre-clean obvious white
+     * Step 2: Send pre-cleaned image to AI for edge refinement
+     * Step 3: Final defringe pass
      */
     async removeBackgroundWithAI(inputPath, outputPath) {
         const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
 
         try {
-            // Read image and convert to base64
-            const imageBuffer = fs.readFileSync(inputPath);
-            const base64 = imageBuffer.toString('base64');
+            const frameName = path.basename(inputPath);
+            console.log(`      → Starting hybrid: ${frameName}`);
+
+            // Step 1: Pre-clean with local color threshold
+            const preCleanedBuffer = await this.applyColorThreshold(inputPath);
+            console.log(`        ✓ Pre-cleaned with color threshold`);
+
+            // Convert pre-cleaned image to base64 for AI
+            const base64 = preCleanedBuffer.toString('base64');
             const imageForApi = `data:image/png;base64,${base64}`;
+
+            // Step 2: Send to AI for edge refinement
+            console.log(`        → Sending to AI...`);
 
             // Use rembg model on Replicate for AI-powered background removal
             // Using the standard predictions endpoint with version
@@ -1005,7 +1017,7 @@ Return ONLY valid JSON array:
             }
 
             const prediction = await response.json();
-            console.log(`      AI prediction status: ${prediction.status}`);
+            console.log(`        AI status: ${prediction.status}`);
 
             if (prediction.status === 'failed') {
                 console.error(`      AI bg removal failed: ${prediction.error}`);
@@ -1018,15 +1030,16 @@ Return ONLY valid JSON array:
                 return this.removeWhiteBackgroundLocal(inputPath, outputPath);
             }
 
-            // Download the result
+            // Download the AI result
             const resultResponse = await fetch(prediction.output);
             const resultBuffer = Buffer.from(await resultResponse.arrayBuffer());
 
-            // Apply edge defringing to clean up any remaining color spill
+            // Step 3: Final defringe pass to clean up any remaining color spill
             await this.defringeEdges(resultBuffer, outputPath);
+            console.log(`        ✓ Hybrid complete: ${frameName}`);
 
         } catch (error) {
-            console.warn(`      AI bg removal error: ${error.message}, falling back`);
+            console.warn(`      Hybrid bg removal error: ${error.message}, falling back to local`);
             return this.removeWhiteBackgroundLocal(inputPath, outputPath);
         }
     }
@@ -1115,6 +1128,52 @@ Return ONLY valid JSON array:
         })
             .png()
             .toFile(outputPath);
+    }
+
+    /**
+     * Apply color threshold to remove white background - returns buffer (for hybrid pipeline)
+     * This is the first step in hybrid mode - removes obvious white before AI processing
+     */
+    async applyColorThreshold(inputPath) {
+        const image = sharp(inputPath).ensureAlpha();
+
+        const { data, info } = await image
+            .raw()
+            .toBuffer({ resolveWithObject: true });
+
+        const pixels = new Uint8Array(data.length);
+        pixels.set(data);
+
+        const width = info.width;
+        const height = info.height;
+        const channels = info.channels;
+
+        // Remove white background with gradient threshold (same as local method)
+        for (let i = 0; i < pixels.length; i += channels) {
+            const r = pixels[i];
+            const g = pixels[i + 1];
+            const b = pixels[i + 2];
+
+            const brightness = (r + g + b) / 3;
+            const saturation = Math.max(r, g, b) - Math.min(r, g, b);
+
+            // Pure white = fully transparent
+            if (brightness > 250 && saturation < 15) {
+                pixels[i + 3] = 0;
+            }
+            // Near-white = gradient transparency
+            else if (brightness > 220 && saturation < 40) {
+                const alpha = Math.round(255 * (1 - (brightness - 220) / 35));
+                pixels[i + 3] = Math.min(pixels[i + 3], alpha);
+            }
+        }
+
+        // Return as PNG buffer (not written to file - used as input for AI)
+        return sharp(Buffer.from(pixels.buffer), {
+            raw: { width, height, channels }
+        })
+            .png()
+            .toBuffer();
     }
 
     /**

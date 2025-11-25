@@ -2882,12 +2882,21 @@ Return just the portrait prompt text.</textarea>
                 // Get current frame count
                 const frameCount = parseInt(document.getElementById('global-frame-count').textContent);
 
+                // Collect the actual sampled frame indices for each direction
+                // These are the specific frames that were selected and processed
+                const frameIndices = {};
+                for (const dir of directions) {
+                    frameIndices[dir] = getFrameIndicesFromSampled(dir);
+                }
+                console.log('Finalizing with frame indices:', frameIndices);
+
                 const response = await fetch(`${baseUrl}/api/finalize-character`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         characterId: currentCharacterId,
-                        frameCount: frameCount
+                        frameCount: frameCount,
+                        frameIndices: frameIndices  // Send actual sampled frame numbers
                     })
                 });
 
