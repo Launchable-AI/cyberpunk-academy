@@ -794,7 +794,7 @@ app.post("/api/generate-scene", async (req, res) => {
  * Generate walk video for one direction (Stage 6)
  */
 app.post("/api/character-video", async (req, res) => {
-  const { characterId, direction, poseUrl, customPrompt } = req.body;
+  const { characterId, direction, poseUrl, customPrompt, videoModel } = req.body;
 
   if (!characterId || !direction || !poseUrl) {
     return res.status(400).json({ error: "Missing required parameters" });
@@ -809,6 +809,7 @@ app.post("/api/character-video", async (req, res) => {
       direction,
       poseUrl,
       customPrompt,
+      videoModel || 'seedance'
     );
 
     return res.json(result);
@@ -1039,6 +1040,73 @@ app.post("/api/reprocess-base-sprite", async (req, res) => {
 });
 
 /**
+ * Reprocess a single pose with improved background removal
+ */
+app.post("/api/reprocess-pose", async (req, res) => {
+  const { characterId, direction, useAI = false } = req.body;
+
+  if (!characterId || !direction) {
+    return res.status(400).json({ error: "characterId and direction required" });
+  }
+
+  try {
+    const { CharacterCreator } = await import(
+      "../scripts/CharacterCreator.js"
+    );
+    const creator = new CharacterCreator();
+
+    const posesDir = path.join(
+      process.cwd(),
+      "public/assets/characters",
+      characterId,
+      "poses",
+    );
+
+    const poseFile = `${direction}.png`;
+    const posePath = path.join(posesDir, poseFile);
+
+    if (!fs.existsSync(posePath)) {
+      return res.json({ success: false, error: `Pose ${direction}.png not found` });
+    }
+
+    console.log(`\n🧹 Reprocessing ${direction} pose for ${characterId}`);
+    console.log(`   Mode: ${useAI ? "AI (rembg)" : "Local (fast)"}`);
+
+    // Backup original if not already done, or if pose is newer
+    const originalPath = path.join(posesDir, `${direction}_original.png`);
+    let needsBackup = !fs.existsSync(originalPath);
+
+    if (!needsBackup) {
+      const poseStats = fs.statSync(posePath);
+      const backupStats = fs.statSync(originalPath);
+      if (poseStats.mtime > backupStats.mtime) {
+        needsBackup = true;
+        console.log(`   Pose is newer than backup, updating backup`);
+      }
+    }
+
+    if (needsBackup) {
+      fs.copyFileSync(posePath, originalPath);
+      console.log(`   Backed up: ${poseFile}`);
+    }
+
+    // Reprocess from original
+    await creator.removeWhiteBackgroundFromFile(originalPath, posePath, useAI);
+    console.log(`   ✓ Reprocessed: ${poseFile}`);
+
+    return res.json({
+      success: true,
+      characterId,
+      direction,
+      poseUrl: `/assets/characters/${characterId}/poses/${poseFile}`,
+    });
+  } catch (error) {
+    console.error("Reprocess pose error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
  * Reprocess static poses with improved background removal
  */
 app.post("/api/reprocess-poses", async (req, res) => {
@@ -1186,6 +1254,98 @@ app.post("/api/reprocess-frames", async (req, res) => {
     });
   } catch (error) {
     console.error("Reprocessing error:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Reprocess only selected frames (based on slider count) with improved background removal
+ * This only processes the frames that will actually be used in the walking animation
+ */
+app.post("/api/reprocess-selected-frames", async (req, res) => {
+  const { characterId, frameCount = 8, directions, useAI = false } = req.body;
+
+  if (!characterId) {
+    return res.status(400).json({ error: "characterId required" });
+  }
+
+  const directionsToProcess = directions || ["down", "up", "left", "right"];
+
+  try {
+    const { CharacterCreator } = await import(
+      "../scripts/CharacterCreator.js"
+    );
+    const creator = new CharacterCreator();
+
+    console.log(`\n🔄 Reprocessing ${frameCount} selected frames for ${characterId}`);
+    console.log(`   Directions: ${directionsToProcess.join(", ")}`);
+    console.log(`   Mode: ${useAI ? "AI (rembg)" : "Local (fast)"}`);
+
+    const results = {};
+
+    for (const direction of directionsToProcess) {
+      const framesDir = path.join(
+        process.cwd(),
+        "public/assets/characters",
+        characterId,
+        "frames",
+        direction,
+      );
+
+      if (!fs.existsSync(framesDir)) {
+        console.log(`   ⚠️ No frames directory for ${direction}`);
+        continue;
+      }
+
+      // Find original (non-transparent) frames
+      const originalFrames = fs
+        .readdirSync(framesDir)
+        .filter((f) => f.endsWith(".png") && !f.includes("transparent"))
+        .sort();
+
+      if (originalFrames.length === 0) {
+        console.log(`   ⚠️ No original frames found for ${direction}`);
+        continue;
+      }
+
+      // Sample frames evenly (same logic as frontend)
+      const totalFrames = originalFrames.length;
+      const targetCount = Math.min(frameCount, totalFrames);
+      const selectedIndices = [];
+
+      for (let i = 0; i < targetCount; i++) {
+        const index = Math.floor(i * totalFrames / targetCount);
+        selectedIndices.push(index);
+      }
+
+      console.log(`   Processing ${targetCount} of ${totalFrames} ${direction} frames (indices: ${selectedIndices.join(', ')})...`);
+
+      let processed = 0;
+      for (const idx of selectedIndices) {
+        const file = originalFrames[idx];
+        const inputPath = path.join(framesDir, file);
+        const outputPath = path.join(framesDir, file.replace(".png", "_transparent.png"));
+
+        await creator.removeWhiteBackgroundFromFile(inputPath, outputPath, useAI);
+        processed++;
+        console.log(`      ✓ Frame ${idx}: ${file}`);
+      }
+
+      console.log(`   ✓ ${direction}: ${processed} frames reprocessed`);
+      results[direction] = processed;
+    }
+
+    console.log(`\n✓ Selected frame reprocessing complete for ${characterId}`);
+
+    return res.json({
+      success: true,
+      characterId,
+      frameCount,
+      results,
+      mode: useAI ? "ai" : "local",
+    });
+  } catch (error) {
+    console.error("Selected frame reprocessing error:", error);
     return res.status(500).json({ error: error.message });
   }
 });

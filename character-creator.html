@@ -414,9 +414,10 @@ Return just the portrait prompt text.</textarea>
                             <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Prompt</summary>
                             <textarea id="prompt-walk-down" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
                         </details>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px;">
                             <button onclick="regeneratePose('down')" style="padding: 8px;">Regenerate</button>
                             <button onclick="flipPose('down')" style="padding: 8px; background: #ff00ff;">⇆ Flip</button>
+                            <button onclick="removePoseBg('down')" style="padding: 8px; background: #ff00ff;">🧹 BG</button>
                         </div>
                     </div>
 
@@ -427,9 +428,10 @@ Return just the portrait prompt text.</textarea>
                             <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Prompt</summary>
                             <textarea id="prompt-walk-right" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
                         </details>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px;">
                             <button onclick="regeneratePose('right')" style="padding: 8px;">Regenerate</button>
                             <button onclick="flipPose('right')" style="padding: 8px; background: #ff00ff;">⇆ Flip</button>
+                            <button onclick="removePoseBg('right')" style="padding: 8px; background: #ff00ff;">🧹 BG</button>
                         </div>
                     </div>
 
@@ -440,9 +442,10 @@ Return just the portrait prompt text.</textarea>
                             <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Prompt</summary>
                             <textarea id="prompt-walk-left" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
                         </details>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px;">
                             <button onclick="regeneratePose('left')" style="padding: 8px;">Regenerate</button>
                             <button onclick="flipPose('left')" style="padding: 8px; background: #ff00ff;">⇆ Flip</button>
+                            <button onclick="removePoseBg('left')" style="padding: 8px; background: #ff00ff;">🧹 BG</button>
                         </div>
                     </div>
 
@@ -453,9 +456,10 @@ Return just the portrait prompt text.</textarea>
                             <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Prompt</summary>
                             <textarea id="prompt-walk-up" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
                         </details>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px;">
                             <button onclick="regeneratePose('up')" style="padding: 8px;">Regenerate</button>
                             <button onclick="flipPose('up')" style="padding: 8px; background: #ff00ff;">⇆ Flip</button>
+                            <button onclick="removePoseBg('up')" style="padding: 8px; background: #ff00ff;">🧹 BG</button>
                         </div>
                     </div>
                 </div>
@@ -469,11 +473,94 @@ Return just the portrait prompt text.</textarea>
                 </div>
             </div>
 
-            <!-- Frame Animation Preview -->
+            <!-- Video Generation -->
+            <div id="video-controls" style="display: none; margin-top: 40px;">
+                <h3 style="color: #ff00ff; margin-bottom: 20px;">Manual Video Generation</h3>
+
+                <!-- Model Selection -->
+                <div style="margin-bottom: 20px; padding: 15px; background: #1a1a1a; border: 2px solid #ff00ff;">
+                    <label style="color: #ff00ff; font-size: 14px; display: block; margin-bottom: 10px;">Video Model:</label>
+                    <select id="video-model-select" style="width: 100%; padding: 10px; background: #000; color: #0ff; border: 2px solid #0ff; font-size: 14px; cursor: pointer;">
+                        <option value="seedance">Seedance 1 Lite (ByteDance) - Fast</option>
+                        <option value="wan2.5">Wan 2.5 (Alibaba) - Higher quality</option>
+                    </select>
+                    <div style="color: #888; font-size: 11px; margin-top: 8px;">
+                        <span id="model-info">Seedance: ~30s generation, good for pixel art. Wan 2.5: ~60s, better motion quality.</span>
+                    </div>
+                </div>
+
+                <!-- Generate All Button -->
+                <div style="margin-bottom: 20px; padding: 15px; background: #1a1a1a; border: 2px solid #00ff00;">
+                    <button onclick="generateAllVideos()" id="btn-generate-all" style="width: 100%; padding: 15px; background: #00ff00; color: #000; font-size: 16px; font-weight: bold; border: none; cursor: pointer;">
+                        🎬 Generate All Videos (4 Directions)
+                    </button>
+                    <div id="status-generate-all" style="color: #888; font-size: 12px; margin-top: 10px; text-align: center;"></div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px;">
+                    <!-- Down Direction -->
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00;">Down (Front Walk)</h4>
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Video Prompt</summary>
+                            <textarea id="prompt-video-down" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
+                        </details>
+                        <button onclick="generateVideo('down')" id="btn-video-down" style="width: 100%; margin: 5px 0;">Generate Video</button>
+                        <button onclick="checkVideo('down')" id="btn-check-down" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
+                        <button onclick="processFrames('down')" id="btn-process-down" style="width: 100%; margin: 5px 0; display: none;">Extract Frames</button>
+                        <div id="status-down" style="color: #888; font-size: 12px;">Not started</div>
+                        <video id="video-down" controls style="width: 100%; margin-top: 10px; display: none;"></video>
+                    </div>
+
+                    <!-- Right Direction -->
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00;">Right Walk</h4>
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Video Prompt</summary>
+                            <textarea id="prompt-video-right" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
+                        </details>
+                        <button onclick="generateVideo('right')" id="btn-video-right" style="width: 100%; margin: 5px 0;">Generate Video</button>
+                        <button onclick="checkVideo('right')" id="btn-check-right" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
+                        <button onclick="processFrames('right')" id="btn-process-right" style="width: 100%; margin: 5px 0; display: none;">Extract Frames</button>
+                        <div id="status-right" style="color: #888; font-size: 12px;">Not started</div>
+                        <video id="video-right" controls style="width: 100%; margin-top: 10px; display: none;"></video>
+                    </div>
+
+                    <!-- Left Direction -->
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00;">Left Walk</h4>
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Video Prompt</summary>
+                            <textarea id="prompt-video-left" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
+                        </details>
+                        <button onclick="generateVideo('left')" id="btn-video-left" style="width: 100%; margin: 5px 0;">Generate Video</button>
+                        <button onclick="checkVideo('left')" id="btn-check-left" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
+                        <button onclick="processFrames('left')" id="btn-process-left" style="width: 100%; margin: 5px 0; display: none;">Extract Frames</button>
+                        <div id="status-left" style="color: #888; font-size: 12px;">Not started</div>
+                        <video id="video-left" controls style="width: 100%; margin-top: 10px; display: none;"></video>
+                    </div>
+
+                    <!-- Up Direction -->
+                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
+                        <h4 style="color: #ffff00;">Up (Back Walk)</h4>
+                        <details style="margin: 10px 0;">
+                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Video Prompt</summary>
+                            <textarea id="prompt-video-up" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
+                        </details>
+                        <button onclick="generateVideo('up')" id="btn-video-up" style="width: 100%; margin: 5px 0;">Generate Video</button>
+                        <button onclick="checkVideo('up')" id="btn-check-up" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
+                        <button onclick="processFrames('up')" id="btn-process-up" style="width: 100%; margin: 5px 0; display: none;">Extract Frames</button>
+                        <div id="status-up" style="color: #888; font-size: 12px;">Not started</div>
+                        <video id="video-up" controls style="width: 100%; margin-top: 10px; display: none;"></video>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Frame Animation Preview (Selected Frames) -->
             <div id="frame-preview" style="margin-top: 40px;">
                 <h3 style="color: #ff00ff; margin-bottom: 20px;">🎞️ Walking Animation Frames</h3>
                 <div id="frame-placeholder" style="color: #888; margin-bottom: 20px; font-size: 14px; padding: 20px; background: #1a1a1a; border: 2px solid #333; text-align: center;">
-                    Click "Process Frames" on any video to see the extracted walk cycle animation here
+                    Click "Process Frames" on any video above to see the extracted walk cycle animation here
                 </div>
 
                 <!-- Global Frame Rate Control -->
@@ -492,10 +579,10 @@ Return just the portrait prompt text.</textarea>
                         </div>
                         <div style="margin-left: 20px; display: flex; gap: 15px;">
                             <div>
-                                <button onclick="removeFramesBg()" style="padding: 15px 20px; background: #ff00ff; border-color: #ff00ff; font-size: 14px;">
-                                    🧹 Remove BG from Frames
+                                <button onclick="removeSelectedFramesBg()" style="padding: 15px 20px; background: #ff00ff; border-color: #ff00ff; font-size: 14px;">
+                                    🧹 Remove BG from Selected Frames
                                 </button>
-                                <div style="color: #888; font-size: 10px; margin-top: 5px; text-align: center;">Fix white fringe</div>
+                                <div id="remove-bg-status" style="color: #888; font-size: 10px; margin-top: 5px; text-align: center;">Processes only the <span id="selected-frame-count">8</span> frames shown</div>
                             </div>
                             <div>
                                 <button onclick="finalizeCharacter()" id="btn-finalize-character"
@@ -530,81 +617,6 @@ Return just the portrait prompt text.</textarea>
                         <h4 style="color: #ffff00; margin-bottom: 10px;">Up</h4>
                         <canvas id="anim-up" style="width: 100%; height: 200px; background: #000; border: 2px solid #00ffff; image-rendering: pixelated;"></canvas>
                         <div id="frames-up" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 10px;"></div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Video Generation -->
-            <div id="video-controls" style="display: none; margin-top: 40px;">
-                <h3 style="color: #ff00ff; margin-bottom: 20px;">Manual Video Generation</h3>
-
-                <!-- Generate All Button -->
-                <div style="margin-bottom: 20px; padding: 15px; background: #1a1a1a; border: 2px solid #00ff00;">
-                    <button onclick="generateAllVideos()" id="btn-generate-all" style="width: 100%; padding: 15px; background: #00ff00; color: #000; font-size: 16px; font-weight: bold; border: none; cursor: pointer;">
-                        🎬 Generate All Videos (4 Directions)
-                    </button>
-                    <div id="status-generate-all" style="color: #888; font-size: 12px; margin-top: 10px; text-align: center;"></div>
-                </div>
-
-                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px;">
-                    <!-- Down Direction -->
-                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
-                        <h4 style="color: #ffff00;">Down (Front Walk)</h4>
-                        <details style="margin: 10px 0;">
-                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Video Prompt</summary>
-                            <textarea id="prompt-video-down" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
-                        </details>
-                        <button onclick="generateVideo('down')" id="btn-video-down" style="width: 100%; margin: 5px 0;">Start Generation</button>
-                        <button onclick="checkVideo('down')" id="btn-check-down" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
-                        <button onclick="processFrames('down')" id="btn-process-down" style="width: 100%; margin: 5px 0; display: none;">Process Frames</button>
-                        <button onclick="reprocessFrames('down')" id="btn-reprocess-down" style="width: 100%; margin: 5px 0; display: none; background: #ff00ff;">🔄 Reprocess Frames</button>
-                        <div id="status-down" style="color: #888; font-size: 12px;">Not started</div>
-                        <video id="video-down" controls style="width: 100%; margin-top: 10px; display: none;"></video>
-                    </div>
-
-                    <!-- Right Direction -->
-                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
-                        <h4 style="color: #ffff00;">Right Walk</h4>
-                        <details style="margin: 10px 0;">
-                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Video Prompt</summary>
-                            <textarea id="prompt-video-right" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
-                        </details>
-                        <button onclick="generateVideo('right')" id="btn-video-right" style="width: 100%; margin: 5px 0;">Start Generation</button>
-                        <button onclick="checkVideo('right')" id="btn-check-right" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
-                        <button onclick="processFrames('right')" id="btn-process-right" style="width: 100%; margin: 5px 0; display: none;">Process Frames</button>
-                        <button onclick="reprocessFrames('right')" id="btn-reprocess-right" style="width: 100%; margin: 5px 0; display: none; background: #ff00ff;">🔄 Reprocess Frames</button>
-                        <div id="status-right" style="color: #888; font-size: 12px;">Not started</div>
-                        <video id="video-right" controls style="width: 100%; margin-top: 10px; display: none;"></video>
-                    </div>
-
-                    <!-- Left Direction -->
-                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
-                        <h4 style="color: #ffff00;">Left Walk</h4>
-                        <details style="margin: 10px 0;">
-                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Video Prompt</summary>
-                            <textarea id="prompt-video-left" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
-                        </details>
-                        <button onclick="generateVideo('left')" id="btn-video-left" style="width: 100%; margin: 5px 0;">Start Generation</button>
-                        <button onclick="checkVideo('left')" id="btn-check-left" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
-                        <button onclick="processFrames('left')" id="btn-process-left" style="width: 100%; margin: 5px 0; display: none;">Process Frames</button>
-                        <button onclick="reprocessFrames('left')" id="btn-reprocess-left" style="width: 100%; margin: 5px 0; display: none; background: #ff00ff;">🔄 Reprocess Frames</button>
-                        <div id="status-left" style="color: #888; font-size: 12px;">Not started</div>
-                        <video id="video-left" controls style="width: 100%; margin-top: 10px; display: none;"></video>
-                    </div>
-
-                    <!-- Up Direction -->
-                    <div style="background: #222; padding: 15px; border: 2px solid #333;">
-                        <h4 style="color: #ffff00;">Up (Back Walk)</h4>
-                        <details style="margin: 10px 0;">
-                            <summary style="color: #00ffff; cursor: pointer; font-size: 12px;">Edit Video Prompt</summary>
-                            <textarea id="prompt-video-up" style="width: 100%; min-height: 80px; background: #000; color: #0ff; border: 1px solid #0ff; padding: 8px; font-family: monospace; font-size: 11px; margin-top: 10px;">Loading...</textarea>
-                        </details>
-                        <button onclick="generateVideo('up')" id="btn-video-up" style="width: 100%; margin: 5px 0;">Start Generation</button>
-                        <button onclick="checkVideo('up')" id="btn-check-up" style="width: 100%; margin: 5px 0; display: none;">Check Status</button>
-                        <button onclick="processFrames('up')" id="btn-process-up" style="width: 100%; margin: 5px 0; display: none;">Process Frames</button>
-                        <button onclick="reprocessFrames('up')" id="btn-reprocess-up" style="width: 100%; margin: 5px 0; display: none; background: #ff00ff;">🔄 Reprocess Frames</button>
-                        <div id="status-up" style="color: #888; font-size: 12px;">Not started</div>
-                        <video id="video-up" controls style="width: 100%; margin-top: 10px; display: none;"></video>
                     </div>
                 </div>
             </div>
@@ -877,22 +889,23 @@ Return just the portrait prompt text.</textarea>
                         // Check if frames already processed for this direction
                         const hasProcessedFrames = char.assets.frames && char.assets.frames[dir];
 
-                        const reprocessBtn = document.getElementById(`btn-reprocess-${dir}`);
-
                         if (hasProcessedFrames) {
-                            // Frames already processed - show ready state + reprocess option
+                            // Frames already processed - show ready state
                             status.textContent = `✓ Video & ${char.assets.frames[dir].count} frames ready!`;
                             status.style.color = '#00ff00';
                             btn.style.display = 'block';
-                            btn.textContent = 'Regenerate';
+                            btn.textContent = 'Regenerate Video';
                             btn.disabled = false;
-                            reprocessBtn.style.display = 'block';
+                            processBtn.style.display = 'block';
+                            processBtn.textContent = 'Re-extract Frames';
                         } else {
                             // Video saved but frames not processed yet
-                            status.textContent = '✓ Video saved! Ready to process frames.';
+                            status.textContent = '✓ Video saved! Ready to extract frames.';
                             status.style.color = '#00ff00';
+                            btn.style.display = 'block';
+                            btn.textContent = 'Regenerate Video';
+                            btn.disabled = false;
                             processBtn.style.display = 'block';
-                            reprocessBtn.style.display = 'block';
                         }
                     }
                 }
@@ -1488,6 +1501,44 @@ Return just the portrait prompt text.</textarea>
             }
         };
 
+        // Remove BG from a single pose
+        window.removePoseBg = async function(direction) {
+            if (!currentCharacterId) {
+                showNotification('No character selected', 'warning');
+                return;
+            }
+
+            const apiUrl = await findApiServer();
+            showNotification(`Removing background from ${direction} pose...`, 'info', 3000);
+
+            try {
+                const response = await fetch(`${apiUrl}/api/reprocess-pose`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        direction: direction,
+                        useAI: true
+                    })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    showNotification(`✓ Removed BG from ${direction} pose!`, 'success', 3000);
+                    // Refresh the pose image
+                    const img = document.getElementById(`pose-${direction}`);
+                    if (img && img.src) {
+                        img.src = img.src.split('?')[0] + '?v=' + Date.now();
+                    }
+                } else {
+                    showNotification('Failed: ' + (data.error || 'Unknown error'), 'error');
+                }
+            } catch (error) {
+                console.error('Remove pose BG error:', error);
+                showNotification('Error: ' + error.message, 'error');
+            }
+        };
+
         // Remove BG from all 4 poses
         window.removePosesBg = async function() {
             if (!currentCharacterId) {
@@ -1524,22 +1575,25 @@ Return just the portrait prompt text.</textarea>
             }
         };
 
-        // Remove BG from all animation frames
-        window.removeFramesBg = async function() {
+        // Remove BG from only the selected/displayed frames (based on FPS slider)
+        window.removeSelectedFramesBg = async function() {
             if (!currentCharacterId) {
                 showNotification('No character selected', 'warning');
                 return;
             }
 
             const apiUrl = await findApiServer();
-            showNotification('Removing background from frames (this may take a while)...', 'info', 10000);
+            const frameCount = parseInt(document.getElementById('global-fps-slider').value) || 8;
+
+            showNotification(`Removing background from ${frameCount} selected frames per direction...`, 'info', 10000);
 
             try {
-                const response = await fetch(`${apiUrl}/api/reprocess-frames`, {
+                const response = await fetch(`${apiUrl}/api/reprocess-selected-frames`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         characterId: currentCharacterId,
+                        frameCount: frameCount,
                         useAI: true
                     })
                 });
@@ -1552,7 +1606,49 @@ Return just the portrait prompt text.</textarea>
                     showNotification('Failed: ' + (data.error || 'Unknown error'), 'error');
                 }
             } catch (error) {
+                console.error('Remove selected frames BG error:', error);
+                showNotification('Error: ' + error.message, 'error');
+            }
+        };
+
+        // Remove BG from frames for a single direction
+        window.removeFramesBgForDirection = async function(direction) {
+            if (!currentCharacterId) {
+                showNotification('No character selected', 'warning');
+                return;
+            }
+
+            const apiUrl = await findApiServer();
+            const status = document.getElementById(`status-${direction}`);
+            status.textContent = `Removing BG from ${direction} frames...`;
+            status.style.color = '#ffff00';
+
+            try {
+                const response = await fetch(`${apiUrl}/api/reprocess-frames`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        characterId: currentCharacterId,
+                        directions: [direction],
+                        useAI: true
+                    })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    const count = data.results[direction] || 0;
+                    status.textContent = `✓ Removed BG from ${count} ${direction} frames`;
+                    status.style.color = '#00ff00';
+                    showNotification(`✓ Removed BG from ${count} ${direction} frames!`, 'success', 3000);
+                } else {
+                    status.textContent = `✗ Failed: ${data.error}`;
+                    status.style.color = '#ff0000';
+                    showNotification('Failed: ' + (data.error || 'Unknown error'), 'error');
+                }
+            } catch (error) {
                 console.error('Remove frames BG error:', error);
+                status.textContent = `✗ Error: ${error.message}`;
+                status.style.color = '#ff0000';
                 showNotification('Error: ' + error.message, 'error');
             }
         };
@@ -1813,6 +1909,7 @@ Return just the portrait prompt text.</textarea>
 
             const poseUrl = generatedPoses[direction];
             const customPrompt = document.getElementById(`prompt-video-${direction}`).value.trim();
+            const videoModel = document.getElementById('video-model-select').value;
             const btn = document.getElementById(`btn-video-${direction}`);
             const checkBtn = document.getElementById(`btn-check-${direction}`);
             const status = document.getElementById(`status-${direction}`);
@@ -1820,6 +1917,20 @@ Return just the portrait prompt text.</textarea>
             btn.disabled = true;
             status.textContent = 'Starting generation...';
             status.style.color = '#ffff00';
+
+            // Clear existing video
+            const video = document.getElementById(`video-${direction}`);
+            if (video) {
+                video.pause();
+                video.src = '';
+                video.style.display = 'none';
+            }
+
+            // Hide extract frames button until new video is ready
+            const processBtn = document.getElementById(`btn-process-${direction}`);
+            if (processBtn) {
+                processBtn.style.display = 'none';
+            }
 
             try {
                 const baseUrl = await findApiServer();
@@ -1830,7 +1941,8 @@ Return just the portrait prompt text.</textarea>
                         characterId: currentCharacterId,
                         direction: direction,
                         poseUrl: poseUrl,
-                        customPrompt: customPrompt || undefined
+                        customPrompt: customPrompt || undefined,
+                        videoModel: videoModel
                     })
                 });
 
@@ -1858,10 +1970,6 @@ Return just the portrait prompt text.</textarea>
             }
         };
 
-        window.reprocessFrames = async function(direction) {
-            // Same as processFrames but called from Reprocess button
-            await processFrames(direction);
-        };
 
         window.processFrames = async function(direction) {
             const status = document.getElementById(`status-${direction}`);
@@ -1893,13 +2001,11 @@ Return just the portrait prompt text.</textarea>
                 status.textContent = `✓ ${data.frameCount} frames extracted & processed!`;
                 status.style.color = '#00ff00';
 
-                // Show both regenerate and reprocess buttons
-                const reprocessBtn = document.getElementById(`btn-reprocess-${direction}`);
-                processBtn.style.display = 'none';
+                // Show regenerate video and re-extract buttons
+                processBtn.textContent = 'Re-extract Frames';
                 btn.style.display = 'block';
                 btn.disabled = false;
-                btn.textContent = 'Regenerate';
-                reprocessBtn.style.display = 'block';
+                btn.textContent = 'Regenerate Video';
 
                 // Display frames
                 if (data.frames && data.frames.length > 0) {
@@ -1973,15 +2079,15 @@ Return just the portrait prompt text.</textarea>
 
                     console.log(`Video loaded: ${direction}.mp4`);
 
-                    // Always show process frames button for new video
-                    // (Old frames are from old video and should be regenerated)
+                    // Show extract frames button for new video
                     const processBtn = document.getElementById(`btn-process-${direction}`);
-                    const reprocessBtn = document.getElementById(`btn-reprocess-${direction}`);
                     checkBtn.style.display = 'none';
-                    btn.style.display = 'none';
+                    btn.style.display = 'block';
+                    btn.textContent = 'Regenerate Video';
+                    btn.disabled = false;
                     processBtn.style.display = 'block';
+                    processBtn.textContent = 'Extract Frames';
                     processBtn.disabled = false;
-                    reprocessBtn.style.display = 'block';
 
                     showNotification(`${direction} video ready!`, 'success', 3000);
                 } else if (data.status === 'failed') {
@@ -2079,6 +2185,9 @@ Return just the portrait prompt text.</textarea>
 
             // Display thumbnails (of sampled frames)
             sampledFrames[direction].forEach((img, i) => {
+                const wrapper = document.createElement('div');
+                wrapper.style.cssText = 'position: relative; width: 100%;';
+
                 const thumb = document.createElement('img');
                 thumb.src = img.src;
                 thumb.style.cssText = 'width: 100%; border: 1px solid #00ffff; cursor: pointer; image-rendering: pixelated;';
@@ -2090,7 +2199,19 @@ Return just the portrait prompt text.</textarea>
                     }
                     drawFrameOnCanvas(canvas, img);
                 };
-                framesContainer.appendChild(thumb);
+
+                const deleteBtn = document.createElement('button');
+                deleteBtn.innerHTML = '🗑';
+                deleteBtn.style.cssText = 'position: absolute; top: 2px; right: 2px; background: rgba(255,0,0,0.8); border: none; color: white; width: 18px; height: 18px; font-size: 10px; cursor: pointer; padding: 0; line-height: 18px; border-radius: 3px;';
+                deleteBtn.title = 'Remove frame';
+                deleteBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    removeFrame(direction, i);
+                };
+
+                wrapper.appendChild(thumb);
+                wrapper.appendChild(deleteBtn);
+                framesContainer.appendChild(wrapper);
             });
 
             // Setup canvas and start animation
@@ -2150,6 +2271,7 @@ Return just the portrait prompt text.</textarea>
             // Update global display
             document.getElementById('global-frame-count').textContent = targetFrames;
             document.getElementById('global-fps-display').textContent = targetFrames;
+            document.getElementById('selected-frame-count').textContent = targetFrames;
 
             // Update all directions
             ['down', 'right', 'left', 'up'].forEach(direction => {
@@ -2164,6 +2286,9 @@ Return just the portrait prompt text.</textarea>
 
                 framesContainer.innerHTML = '';
                 sampledFrames[direction].forEach((img, i) => {
+                    const wrapper = document.createElement('div');
+                    wrapper.style.cssText = 'position: relative; width: 100%;';
+
                     const thumb = document.createElement('img');
                     thumb.src = img.src;
                     thumb.style.cssText = 'width: 100%; border: 1px solid #00ffff; cursor: pointer; image-rendering: pixelated;';
@@ -2175,13 +2300,97 @@ Return just the portrait prompt text.</textarea>
                         const canvas = document.getElementById(`anim-${direction}`);
                         drawFrameOnCanvas(canvas, img);
                     };
-                    framesContainer.appendChild(thumb);
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.innerHTML = '🗑';
+                    deleteBtn.style.cssText = 'position: absolute; top: 2px; right: 2px; background: rgba(255,0,0,0.8); border: none; color: white; width: 18px; height: 18px; font-size: 10px; cursor: pointer; padding: 0; line-height: 18px; border-radius: 3px;';
+                    deleteBtn.title = 'Remove frame';
+                    deleteBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        removeFrame(direction, i);
+                    };
+
+                    wrapper.appendChild(thumb);
+                    wrapper.appendChild(deleteBtn);
+                    framesContainer.appendChild(wrapper);
                 });
 
                 // Restart animation with new frame rate
                 startAnimation(direction, sampledFrames[direction], targetFrames);
             });
         };
+
+        function removeFrame(direction, index) {
+            if (!sampledFrames[direction] || sampledFrames[direction].length <= 1) {
+                showNotification('Cannot remove the last frame', 'warning');
+                return;
+            }
+
+            // Get the frame being removed so we can avoid re-adding it
+            const removedFrame = sampledFrames[direction][index];
+
+            // Remove the frame from sampled frames
+            sampledFrames[direction].splice(index, 1);
+
+            // Find a replacement frame from allFrames that isn't already in sampledFrames
+            if (allFrames[direction] && allFrames[direction].length > sampledFrames[direction].length) {
+                const currentSrcs = new Set(sampledFrames[direction].map(f => f.src));
+                const replacementFrame = allFrames[direction].find(f => !currentSrcs.has(f.src));
+                if (replacementFrame) {
+                    sampledFrames[direction].push(replacementFrame);
+                    showNotification(`Replaced frame in ${direction} walk cycle`, 'info', 2000);
+                } else {
+                    showNotification(`Removed frame from ${direction} (no replacement available)`, 'warning', 2000);
+                }
+            } else {
+                showNotification(`Removed frame from ${direction} (no more frames available)`, 'warning', 2000);
+            }
+
+            // Update the frame count display
+            const currentCount = sampledFrames[direction].length;
+            document.getElementById('global-frame-count').textContent = currentCount;
+            document.getElementById('selected-frame-count').textContent = currentCount;
+
+            // Rebuild thumbnails for this direction
+            const framesContainer = document.getElementById(`frames-${direction}`);
+            if (framesContainer) {
+                framesContainer.innerHTML = '';
+                sampledFrames[direction].forEach((img, i) => {
+                    const wrapper = document.createElement('div');
+                    wrapper.style.cssText = 'position: relative; width: 100%;';
+
+                    const thumb = document.createElement('img');
+                    thumb.src = img.src;
+                    thumb.style.cssText = 'width: 100%; border: 1px solid #00ffff; cursor: pointer; image-rendering: pixelated;';
+                    thumb.title = `Frame ${i + 1}`;
+                    thumb.onclick = () => {
+                        if (frameAnimations[direction]) {
+                            clearInterval(frameAnimations[direction]);
+                        }
+                        const canvas = document.getElementById(`anim-${direction}`);
+                        drawFrameOnCanvas(canvas, img);
+                    };
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.innerHTML = '🗑';
+                    deleteBtn.style.cssText = 'position: absolute; top: 2px; right: 2px; background: rgba(255,0,0,0.8); border: none; color: white; width: 18px; height: 18px; font-size: 10px; cursor: pointer; padding: 0; line-height: 18px; border-radius: 3px;';
+                    deleteBtn.title = 'Remove frame';
+                    deleteBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        removeFrame(direction, i);
+                    };
+
+                    wrapper.appendChild(thumb);
+                    wrapper.appendChild(deleteBtn);
+                    framesContainer.appendChild(wrapper);
+                });
+            }
+
+            // Restart animation with remaining frames
+            startAnimation(direction, sampledFrames[direction], currentCount);
+
+            showNotification(`Removed frame from ${direction} (${currentCount} remaining)`, 'info', 2000);
+        }
 
         function drawFrameOnCanvas(canvas, img) {
             const ctx = canvas.getContext('2d');

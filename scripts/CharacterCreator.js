@@ -717,10 +717,16 @@ Return ONLY valid JSON array:
 
     /**
      * Stage 6: Generate walking video for one direction
+     * @param {string} videoModel - 'seedance' or 'wan2.5'
      */
-    async generateWalkVideo(characterId, direction, poseUrl, customPrompt = null) {
+    async generateWalkVideo(characterId, direction, poseUrl, customPrompt = null, videoModel = 'seedance') {
+        const modelNames = {
+            'seedance': 'Seedance 1 Lite (ByteDance)',
+            'wan2.5': 'Wan 2.5 (Alibaba)'
+        };
         console.log(`\n🎬 Stage 6: Generating ${direction} walk video`);
-        console.log(`   Using SeeDance 1 Lite with pose: ${poseUrl}`);
+        console.log(`   Model: ${modelNames[videoModel] || videoModel}`);
+        console.log(`   Pose: ${poseUrl}`);
 
         const apiToken = process.env.REPLICATE_API_KEY || process.env.REPLICATE_API_TOKEN;
 
@@ -750,14 +756,25 @@ Return ONLY valid JSON array:
         }
 
         try {
-            const response = await fetch('https://api.replicate.com/v1/models/bytedance/seedance-1-lite/predictions', {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${apiToken}`,
-                    'Content-Type': 'application/json'
-                    // No Prefer header - async mode
-                },
-                body: JSON.stringify({
+            // Choose API endpoint and parameters based on model
+            let apiUrl, requestBody;
+
+            if (videoModel === 'wan2.5') {
+                // Wan 2.5 (Alibaba) - higher quality
+                apiUrl = 'https://api.replicate.com/v1/models/wan-video/wan-2.5-i2v/predictions';
+                requestBody = {
+                    input: {
+                        image: imageForApi,
+                        prompt: videoPrompt,
+                        duration: 5,
+                        resolution: "480p",
+                        enable_prompt_expansion: false
+                    }
+                };
+            } else {
+                // Seedance 1 Lite (ByteDance) - fast, 480p (default)
+                apiUrl = 'https://api.replicate.com/v1/models/bytedance/seedance-1-lite/predictions';
+                requestBody = {
                     input: {
                         image: imageForApi,
                         prompt: videoPrompt,
@@ -767,7 +784,17 @@ Return ONLY valid JSON array:
                         fps: 24,
                         camera_fixed: true
                     }
-                })
+                };
+            }
+
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${apiToken}`,
+                    'Content-Type': 'application/json'
+                    // No Prefer header - async mode
+                },
+                body: JSON.stringify(requestBody)
             });
 
             if (!response.ok) {
@@ -955,7 +982,8 @@ Return ONLY valid JSON array:
             const imageForApi = `data:image/png;base64,${base64}`;
 
             // Use rembg model on Replicate for AI-powered background removal
-            const response = await fetch('https://api.replicate.com/v1/models/cjwbw/rembg/predictions', {
+            // Using the standard predictions endpoint with version
+            const response = await fetch('https://api.replicate.com/v1/predictions', {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${apiToken}`,
@@ -963,6 +991,7 @@ Return ONLY valid JSON array:
                     'Prefer': 'wait'
                 },
                 body: JSON.stringify({
+                    version: "fb8af171cfa1616ddcf1242c093f9c46bcada5ad4cf6f2fbe8b81b330ec5c003",
                     input: {
                         image: imageForApi
                     }
