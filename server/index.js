@@ -1442,7 +1442,8 @@ app.post("/api/reprocess-specific-frames", async (req, res) => {
     const results = {};
     let totalProcessed = 0;
 
-    for (const [dir, indices] of Object.entries(directionsToProcess)) {
+    // Process all directions in parallel
+    const directionPromises = Object.entries(directionsToProcess).map(async ([dir, indices]) => {
       const framesDir = path.join(
         process.cwd(),
         "public/assets/characters",
@@ -1453,30 +1454,41 @@ app.post("/api/reprocess-specific-frames", async (req, res) => {
 
       if (!fs.existsSync(framesDir)) {
         console.log(`   ⚠️ No frames directory for ${dir}`);
-        continue;
+        return { dir, processed: 0 };
       }
 
-      console.log(`   Processing ${indices.length} ${dir} frames (indices: ${indices.join(', ')})...`);
+      console.log(`   Processing ${indices.length} ${dir} frames in parallel...`);
 
-      let processed = 0;
-      for (const idx of indices) {
-        // Frame files are 1-indexed with 4-digit padding
+      // Build list of valid frames to process
+      const frameJobs = indices.map(idx => {
         const frameNum = String(idx).padStart(4, '0');
         const inputFile = `frame_${frameNum}.png`;
         const inputPath = path.join(framesDir, inputFile);
         const outputPath = path.join(framesDir, `frame_${frameNum}_transparent.png`);
-
-        if (!fs.existsSync(inputPath)) {
-          console.log(`      ⚠️ Frame not found: ${inputFile}`);
-          continue;
+        return { idx, inputFile, inputPath, outputPath };
+      }).filter(job => {
+        if (!fs.existsSync(job.inputPath)) {
+          console.log(`      ⚠️ Frame not found: ${job.inputFile}`);
+          return false;
         }
+        return true;
+      });
 
-        await creator.removeWhiteBackgroundFromFile(inputPath, outputPath, useAI);
-        processed++;
-        console.log(`      ✓ Frame ${idx}: ${inputFile}`);
-      }
+      // Process all frames in parallel
+      await Promise.all(frameJobs.map(async (job) => {
+        await creator.removeWhiteBackgroundFromFile(job.inputPath, job.outputPath, useAI);
+        console.log(`      ✓ ${dir} frame ${job.idx}`);
+      }));
 
-      console.log(`   ✓ ${dir}: ${processed} frames processed`);
+      console.log(`   ✓ ${dir}: ${frameJobs.length} frames processed`);
+      return { dir, processed: frameJobs.length };
+    });
+
+    // Wait for all directions to complete
+    const directionResults = await Promise.all(directionPromises);
+
+    // Aggregate results
+    for (const { dir, processed } of directionResults) {
       results[dir] = processed;
       totalProcessed += processed;
     }
