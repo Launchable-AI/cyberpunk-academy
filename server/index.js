@@ -950,38 +950,48 @@ app.post("/api/reprocess-base-sprite", async (req, res) => {
     );
     const creator = new CharacterCreator();
 
-    // Find the base sprite - could be in variants/ or as baseSprite.png
+    // Find the base sprite - check base_sprite.png first (regenerated), then variants/
     const charDir = path.join(
       process.cwd(),
       "public/assets/characters",
       characterId,
     );
 
-    // Check for variants
-    const variantsDir = path.join(charDir, "variants");
     let spritePath = null;
     let spriteUrl = null;
 
-    // First try to find the selected variant from metadata
-    const metadataPath = path.join(charDir, "metadata.json");
-    if (fs.existsSync(metadataPath)) {
-      const metadata = JSON.parse(fs.readFileSync(metadataPath, "utf-8"));
-      if (metadata.assets?.selectedVariant !== undefined) {
-        const variantFile = `variant_${metadata.assets.selectedVariant + 1}.png`;
-        const variantPath = path.join(variantsDir, variantFile);
-        if (fs.existsSync(variantPath)) {
-          spritePath = variantPath;
-          spriteUrl = `/assets/characters/${characterId}/variants/${variantFile}`;
-        }
-      }
+    // First check for base_sprite.png (created by regenerate)
+    const baseSpriteFile = path.join(charDir, "base_sprite.png");
+    if (fs.existsSync(baseSpriteFile)) {
+      spritePath = baseSpriteFile;
+      spriteUrl = `/assets/characters/${characterId}/base_sprite.png`;
+      console.log(`   Found base_sprite.png`);
     }
 
-    // Fallback: find any variant
-    if (!spritePath && fs.existsSync(variantsDir)) {
-      const variants = fs.readdirSync(variantsDir).filter((f) => f.endsWith(".png"));
-      if (variants.length > 0) {
-        spritePath = path.join(variantsDir, variants[0]);
-        spriteUrl = `/assets/characters/${characterId}/variants/${variants[0]}`;
+    // If no base_sprite.png, check for selected variant
+    if (!spritePath) {
+      const variantsDir = path.join(charDir, "variants");
+      const metadataPath = path.join(charDir, "metadata.json");
+
+      if (fs.existsSync(metadataPath)) {
+        const metadata = JSON.parse(fs.readFileSync(metadataPath, "utf-8"));
+        if (metadata.assets?.selectedVariant !== undefined) {
+          const variantFile = `variant_${metadata.assets.selectedVariant + 1}.png`;
+          const variantPath = path.join(variantsDir, variantFile);
+          if (fs.existsSync(variantPath)) {
+            spritePath = variantPath;
+            spriteUrl = `/assets/characters/${characterId}/variants/${variantFile}`;
+          }
+        }
+      }
+
+      // Fallback: find any variant
+      if (!spritePath && fs.existsSync(variantsDir)) {
+        const variants = fs.readdirSync(variantsDir).filter((f) => f.endsWith(".png") && !f.includes("_original"));
+        if (variants.length > 0) {
+          spritePath = path.join(variantsDir, variants[0]);
+          spriteUrl = `/assets/characters/${characterId}/variants/${variants[0]}`;
+        }
       }
     }
 
@@ -993,14 +1003,27 @@ app.post("/api/reprocess-base-sprite", async (req, res) => {
     console.log(`   File: ${spritePath}`);
     console.log(`   Mode: ${useAI ? "AI (rembg)" : "Local (fast)"}`);
 
-    // Backup original if not already done
+    // Check if we need to update the backup
+    // (if sprite is newer than backup, or no backup exists)
     const originalPath = spritePath.replace(".png", "_original.png");
-    if (!fs.existsSync(originalPath)) {
+    let needsBackup = !fs.existsSync(originalPath);
+
+    if (!needsBackup && fs.existsSync(originalPath)) {
+      const spriteStats = fs.statSync(spritePath);
+      const backupStats = fs.statSync(originalPath);
+      // If sprite is newer than backup, update the backup
+      if (spriteStats.mtime > backupStats.mtime) {
+        needsBackup = true;
+        console.log(`   Sprite is newer than backup, updating backup`);
+      }
+    }
+
+    if (needsBackup) {
       fs.copyFileSync(spritePath, originalPath);
       console.log(`   Backed up original`);
     }
 
-    // Reprocess from original
+    // Reprocess from original (the backup is now current)
     await creator.removeWhiteBackgroundFromFile(originalPath, spritePath, useAI);
     console.log(`   ✓ Reprocessed base sprite`);
 
