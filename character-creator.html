@@ -585,6 +585,12 @@ Return just the portrait prompt text.</textarea>
                                 <div id="remove-bg-status" style="color: #888; font-size: 10px; margin-top: 5px; text-align: center;">Processes only the <span id="selected-frame-count">8</span> frames shown</div>
                             </div>
                             <div>
+                                <button onclick="resetFrames()" style="padding: 15px 20px; background: #666; border-color: #888; font-size: 14px;">
+                                    🔄 Reset Frames
+                                </button>
+                                <div style="color: #888; font-size: 10px; margin-top: 5px; text-align: center;">Clear deleted & resample</div>
+                            </div>
+                            <div>
                                 <button onclick="finalizeCharacter()" id="btn-finalize-character"
                                         style="padding: 15px 30px; background: #00ff00; color: #000; font-size: 16px; font-weight: bold;">
                                     ✓ Finalize Character
@@ -1310,6 +1316,7 @@ Return just the portrait prompt text.</textarea>
         let frameAnimations = {}; // Store animation intervals
         let allFrames = {}; // Store all original frames before sampling
         let sampledFrames = {}; // Store currently sampled frames
+        let deletedFrames = {}; // Track deleted frame srcs so they don't get re-added
         let currentUserPrompt = null; // Store user's character description
 
         async function loadWalkPrompts() {
@@ -2320,33 +2327,114 @@ Return just the portrait prompt text.</textarea>
             });
         };
 
+        function resetFrames() {
+            // Clear all deleted frames
+            deletedFrames = {};
+
+            // Get current target frame count from slider
+            const targetFrames = parseInt(document.getElementById('global-fps-slider').value) || 8;
+
+            // Resample all directions from allFrames
+            ['down', 'right', 'left', 'up'].forEach(direction => {
+                if (!allFrames[direction] || allFrames[direction].length === 0) return;
+
+                // Resample frames
+                sampledFrames[direction] = sampleFrames(allFrames[direction], targetFrames);
+
+                // Rebuild thumbnails
+                const framesContainer = document.getElementById(`frames-${direction}`);
+                if (!framesContainer) return;
+
+                framesContainer.innerHTML = '';
+                sampledFrames[direction].forEach((img, i) => {
+                    const wrapper = document.createElement('div');
+                    wrapper.style.cssText = 'position: relative; width: 100%;';
+
+                    const thumb = document.createElement('img');
+                    thumb.src = img.src;
+                    thumb.style.cssText = 'width: 100%; border: 1px solid #00ffff; cursor: pointer; image-rendering: pixelated;';
+                    thumb.title = `Frame ${i + 1}`;
+                    thumb.onclick = () => {
+                        if (frameAnimations[direction]) {
+                            clearInterval(frameAnimations[direction]);
+                        }
+                        const canvas = document.getElementById(`anim-${direction}`);
+                        drawFrameOnCanvas(canvas, img);
+                    };
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.innerHTML = '🗑';
+                    deleteBtn.style.cssText = 'position: absolute; top: 2px; right: 2px; background: rgba(255,0,0,0.8); border: none; color: white; width: 18px; height: 18px; font-size: 10px; cursor: pointer; padding: 0; line-height: 18px; border-radius: 3px;';
+                    deleteBtn.title = 'Remove frame';
+                    deleteBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        removeFrame(direction, i);
+                    };
+
+                    wrapper.appendChild(thumb);
+                    wrapper.appendChild(deleteBtn);
+                    framesContainer.appendChild(wrapper);
+                });
+
+                // Restart animation
+                startAnimation(direction, [...sampledFrames[direction]], targetFrames);
+            });
+
+            // Update display
+            document.getElementById('global-frame-count').textContent = targetFrames;
+            document.getElementById('selected-frame-count').textContent = targetFrames;
+
+            showNotification('Frames reset - deleted list cleared', 'success', 2000);
+        }
+
         function removeFrame(direction, index) {
             if (!sampledFrames[direction] || sampledFrames[direction].length <= 1) {
                 showNotification('Cannot remove the last frame', 'warning');
                 return;
             }
 
-            // Get the frame being removed so we can avoid re-adding it
+            const originalCount = sampledFrames[direction].length;
+            console.log(`Removing frame ${index} from ${direction}. Current count: ${originalCount}`);
+            console.log(`allFrames[${direction}] has ${allFrames[direction]?.length || 0} frames`);
+
+            // Initialize deleted frames tracking for this direction
+            if (!deletedFrames[direction]) {
+                deletedFrames[direction] = new Set();
+            }
+
+            // Get the frame being removed and mark it as deleted (so it won't be re-added)
             const removedFrame = sampledFrames[direction][index];
+            deletedFrames[direction].add(removedFrame.src);
+            console.log(`Marked as deleted: ${removedFrame.src}`);
 
             // Remove the frame from sampled frames
             sampledFrames[direction].splice(index, 1);
 
-            // Find a replacement frame from allFrames that isn't already in sampledFrames
-            if (allFrames[direction] && allFrames[direction].length > sampledFrames[direction].length) {
+            // Find a replacement frame from allFrames that isn't already in sampledFrames AND hasn't been deleted
+            let replacementAdded = false;
+            if (allFrames[direction] && allFrames[direction].length > 0) {
+                // Get set of current frame sources for comparison
                 const currentSrcs = new Set(sampledFrames[direction].map(f => f.src));
-                const replacementFrame = allFrames[direction].find(f => !currentSrcs.has(f.src));
-                if (replacementFrame) {
-                    sampledFrames[direction].push(replacementFrame);
-                    showNotification(`Replaced frame in ${direction} walk cycle`, 'info', 2000);
-                } else {
-                    showNotification(`Removed frame from ${direction} (no replacement available)`, 'warning', 2000);
+                console.log(`Looking for replacement. Current srcs: ${currentSrcs.size}, Deleted: ${deletedFrames[direction].size}`);
+
+                // Find any frame not currently in our selection AND not previously deleted
+                for (const frame of allFrames[direction]) {
+                    if (!currentSrcs.has(frame.src) && !deletedFrames[direction].has(frame.src)) {
+                        sampledFrames[direction].push(frame);
+                        replacementAdded = true;
+                        console.log(`Found replacement frame: ${frame.src}`);
+                        break;
+                    }
                 }
-            } else {
-                showNotification(`Removed frame from ${direction} (no more frames available)`, 'warning', 2000);
             }
 
-            // Update the frame count display
+            if (replacementAdded) {
+                showNotification(`Replaced frame in ${direction} walk cycle`, 'info', 2000);
+            } else {
+                showNotification(`Removed frame from ${direction} (no replacement available)`, 'warning', 2000);
+            }
+
+            // Keep the frame count display at original value if replacement was added
             const currentCount = sampledFrames[direction].length;
             document.getElementById('global-frame-count').textContent = currentCount;
             document.getElementById('selected-frame-count').textContent = currentCount;
@@ -2386,10 +2474,16 @@ Return just the portrait prompt text.</textarea>
                 });
             }
 
-            // Restart animation with remaining frames
-            startAnimation(direction, sampledFrames[direction], currentCount);
+            // Stop existing animation first
+            if (frameAnimations[direction]) {
+                clearInterval(frameAnimations[direction]);
+                frameAnimations[direction] = null;
+            }
 
-            showNotification(`Removed frame from ${direction} (${currentCount} remaining)`, 'info', 2000);
+            // Restart animation with updated frames (use current fps from slider)
+            const fps = parseInt(document.getElementById('global-fps-slider').value) || 8;
+            console.log(`Restarting animation for ${direction} with ${sampledFrames[direction].length} frames at ${fps} fps`);
+            startAnimation(direction, [...sampledFrames[direction]], fps);
         }
 
         function drawFrameOnCanvas(canvas, img) {
@@ -2440,24 +2534,31 @@ Return just the portrait prompt text.</textarea>
                     })
                 });
 
+                const data = await response.json();
+
                 if (!response.ok) {
-                    throw new Error(`Finalization failed: ${response.status}`);
+                    throw new Error(data.error || `Finalization failed: ${response.status}`);
                 }
 
-                const data = await response.json();
                 console.log('Character finalized:', data);
 
-                status.textContent = '✓ Ready for scenes!';
+                status.textContent = `✓ Ready! (${data.metadata?.frameCount || frameCount} frames)`;
                 status.style.color = '#00ff00';
                 btn.textContent = '✓ Character Ready';
 
-                showNotification('Character is ready to use in game!', 'success', 3000);
+                showNotification(`Character finalized with ${data.metadata?.frameCount || frameCount} frames per direction!`, 'success', 3000);
 
             } catch (error) {
                 console.error('Character finalization error:', error);
                 status.textContent = '✗ Finalization failed';
                 status.style.color = '#ff0000';
-                showNotification('Failed to finalize: ' + error.message, 'error');
+
+                // Show more helpful error message
+                if (error.message.includes('transparent frames')) {
+                    showNotification('Run "Remove BG from Selected Frames" first!', 'error', 5000);
+                } else {
+                    showNotification('Failed to finalize: ' + error.message, 'error');
+                }
             }
 
             btn.disabled = false;

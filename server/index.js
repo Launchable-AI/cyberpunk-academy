@@ -50,6 +50,12 @@ app.use(
   express.static(path.join(__dirname, "../public/assets/characters")),
 );
 
+// Serve character assets at /assets/characters/ path (for CharacterSelector)
+app.use(
+  "/assets/characters",
+  express.static(path.join(__dirname, "../public/assets/characters")),
+);
+
 // Health check
 app.get("/health", (req, res) => {
   res.json({ status: "ok", service: "hacker-academy-api" });
@@ -1354,7 +1360,7 @@ app.post("/api/reprocess-selected-frames", async (req, res) => {
  * Finalize character - prepare for use in game scenes
  */
 app.post("/api/finalize-character", async (req, res) => {
-  const { characterId, frameCount } = req.body;
+  const { characterId, frameCount: requestedFrameCount } = req.body;
 
   if (!characterId) {
     return res.status(400).json({ error: "characterId required" });
@@ -1372,6 +1378,42 @@ app.post("/api/finalize-character", async (req, res) => {
       characterId,
     );
     const metadata = persistence.loadMetadata(characterId);
+
+    // Count actual transparent frames in each direction
+    const directions = ['down', 'up', 'left', 'right'];
+    const frameCounts = {};
+    let minFrameCount = Infinity;
+
+    for (const dir of directions) {
+      const framesDir = path.join(characterDir, 'frames', dir);
+      if (fs.existsSync(framesDir)) {
+        const transparentFrames = fs.readdirSync(framesDir)
+          .filter(f => f.endsWith('_transparent.png'))
+          .sort();
+        frameCounts[dir] = transparentFrames.length;
+        if (transparentFrames.length > 0 && transparentFrames.length < minFrameCount) {
+          minFrameCount = transparentFrames.length;
+        }
+        console.log(`   ${dir}: ${transparentFrames.length} transparent frames`);
+      } else {
+        frameCounts[dir] = 0;
+        console.log(`   ${dir}: no frames directory`);
+      }
+    }
+
+    // Use the minimum frame count across all directions for consistency
+    // Or use requested if it's less than what we have
+    const actualFrameCount = minFrameCount === Infinity ? 0 : minFrameCount;
+    const frameCount = Math.min(requestedFrameCount || actualFrameCount, actualFrameCount);
+
+    if (frameCount === 0) {
+      return res.status(400).json({
+        error: "No transparent frames found. Run 'Remove BG from Selected Frames' first.",
+        frameCounts
+      });
+    }
+
+    console.log(`   Using ${frameCount} frames (requested: ${requestedFrameCount}, actual min: ${actualFrameCount})`);
 
     // Create game-ready metadata with all necessary fields for character library
     const gameMetadata = {

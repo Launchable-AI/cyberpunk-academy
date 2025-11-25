@@ -981,11 +981,12 @@ export default class GameScene extends Phaser.Scene {
 
             // Play walking animation if not already playing
             if (this.player.anims.currentAnim?.key !== animKey) {
-                // Verify animation exists before playing
+                // Verify animation exists and has frames before playing
                 if (this.anims.exists(animKey)) {
-                    this.player.play(animKey);
-                } else {
-                    console.error(`Animation ${animKey} does not exist!`);
+                    const anim = this.anims.get(animKey);
+                    if (anim && anim.frames && anim.frames.length > 0) {
+                        this.player.play(animKey);
+                    }
                 }
             }
         } else {
@@ -1123,7 +1124,7 @@ export default class GameScene extends Phaser.Scene {
     async loadCustomPlayerCharacter(playerCharConfig) {
         const characterId = playerCharConfig.characterId;
         // Cap frameCount at reasonable max (most characters have 4-12 frames)
-        const frameCount = Math.min(playerCharConfig.frameCount || 8, 16);
+        let frameCount = Math.min(playerCharConfig.frameCount || 8, 16);
 
         console.log(`🎭 Loading custom player character: ${characterId} (${frameCount} frames)`);
         console.log(`   Character config:`, playerCharConfig);
@@ -1138,7 +1139,18 @@ export default class GameScene extends Phaser.Scene {
                 const frameKey = `player-walk-${this.mapDirection(dir)}-${i - 1}`;
                 const framePath = `/assets/characters/${characterId}/frames/${dir}/frame_${i.toString().padStart(4, '0')}_transparent.png`;
 
-                if (!this.textures.exists(frameKey)) {
+                // Check if texture exists and is valid (not a failed __MISSING placeholder)
+                let needsLoad = !this.textures.exists(frameKey);
+                if (!needsLoad) {
+                    const texture = this.textures.get(frameKey);
+                    if (texture.key === '__MISSING') {
+                        // Remove the failed placeholder so we can retry
+                        this.textures.remove(frameKey);
+                        needsLoad = true;
+                    }
+                }
+
+                if (needsLoad) {
                     // Add cache-busting to force reload
                     const cacheBustedPath = `${framePath}?t=${Date.now()}`;
                     this.load.image(frameKey, cacheBustedPath);
@@ -1148,6 +1160,15 @@ export default class GameScene extends Phaser.Scene {
         }
 
         console.log(`   Queued ${loadedCount} textures for loading`);
+        console.log(`   Loader state: isLoading=${this.load.isLoading()}, totalToLoad=${this.load.totalToLoad}`);
+
+        // Track load errors
+        const loadErrors = [];
+        const errorHandler = (file) => {
+            loadErrors.push({ key: file.key, src: file.src });
+            console.error(`   ❌ Load error: ${file.key} from ${file.src}`);
+        };
+        this.load.on('loaderror', errorHandler);
 
         // ALWAYS wait for loader to complete, even if assets are already queued
         if (loadedCount > 0 || this.load.totalToLoad > 0) {
@@ -1157,18 +1178,26 @@ export default class GameScene extends Phaser.Scene {
                 await new Promise(resolve => {
                     this.load.once('complete', resolve);
                 });
+                console.log(`   Existing load completed. totalToLoad now: ${this.load.totalToLoad}`);
             }
 
             // Now start our load if we have assets to load
             if (this.load.totalToLoad > 0) {
-                console.log(`   Loading ${this.load.totalToLoad} assets...`);
+                console.log(`   Starting loader for ${this.load.totalToLoad} assets...`);
                 await new Promise(resolve => {
                     this.load.once('complete', resolve);
                     this.load.start();
                 });
-                console.log(`   ✓ Assets loaded successfully`);
+                console.log(`   ✓ Loader completed. Errors: ${loadErrors.length}`);
+            } else {
+                console.warn(`   ⚠️ No assets to load (totalToLoad is 0)`);
             }
+        } else {
+            console.warn(`   ⚠️ Nothing queued for loading (loadedCount=${loadedCount}, totalToLoad=${this.load.totalToLoad})`);
         }
+
+        // Clean up error handler
+        this.load.off('loaderror', errorHandler);
 
         // Verify all textures loaded successfully before creating animations
         console.log(`   Verifying textures...`);
@@ -1215,19 +1244,27 @@ export default class GameScene extends Phaser.Scene {
             const animKey = `player-walk-${gamedir}`;
 
             if (!this.anims.exists(animKey)) {
+                // Only include frames that have valid textures
                 const frames = [];
                 for (let i = 0; i < frameCount; i++) {
-                    frames.push({ key: `player-walk-${gamedir}-${i}` });
+                    const frameKey = `player-walk-${gamedir}-${i}`;
+                    if (this.textures.exists(frameKey) && this.textures.get(frameKey).key !== '__MISSING') {
+                        frames.push({ key: frameKey });
+                    }
                 }
 
-                this.anims.create({
-                    key: animKey,
-                    frames: frames,
-                    frameRate: 8,
-                    repeat: -1
-                });
-
-                console.log(`  ✓ Created player animation: ${animKey} (${frameCount} frames)`);
+                // Only create animation if we have at least one valid frame
+                if (frames.length > 0) {
+                    this.anims.create({
+                        key: animKey,
+                        frames: frames,
+                        frameRate: 8,
+                        repeat: -1
+                    });
+                    console.log(`  ✓ Created player animation: ${animKey} (${frames.length} frames)`);
+                } else {
+                    console.warn(`  ⚠️ No valid frames for animation: ${animKey}`);
+                }
             }
         }
 

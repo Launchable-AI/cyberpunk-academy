@@ -19,7 +19,18 @@ export default class CharacterSelector {
 
         // Get server URL from environment - supports deployment flexibility
         const apiUrl = import.meta.env?.VITE_API_URL || 'http://localhost:3001/api/chat';
-        this.serverUrl = apiUrl.replace('/api/chat', '');
+        // Extract base URL, removing API path suffixes
+        try {
+            const url = new URL(apiUrl);
+            this.serverUrl = `${url.protocol}//${url.host}`;
+        } catch (e) {
+            // Fallback if URL parsing fails
+            this.serverUrl = apiUrl.replace('/api/chat', '').replace('/api', '');
+        }
+        // Remove trailing slash if present
+        if (this.serverUrl.endsWith('/')) {
+            this.serverUrl = this.serverUrl.slice(0, -1);
+        }
 
         console.log('=== Character Selector ===');
         console.log(`Received ${characters.length} characters from API`);
