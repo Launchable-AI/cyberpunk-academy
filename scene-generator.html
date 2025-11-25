@@ -3205,7 +3205,8 @@
             <div id="lib-name-display-${scene.id}" style="color: #ff00ff; font-size: 18px; font-weight: bold; flex: 1;">${scene.name}</div>
             <input type="text" id="lib-name-edit-${scene.id}" value="${scene.name}"
                    style="display: none; flex: 1; padding: 5px; background: #000; color: #ff00ff; border: 1px solid #ff00ff; font-family: monospace; font-size: 16px; font-weight: bold;">
-            <span id="lib-edit-icon-${scene.id}" style="cursor: pointer; color: #ffff00; font-size: 16px;">✏️</span>
+            <span id="lib-edit-icon-${scene.id}" style="cursor: pointer; color: #ffff00; font-size: 16px;" title="Rename">✏️</span>
+            <span id="lib-delete-icon-${scene.id}" style="cursor: pointer; color: #ff0066; font-size: 16px;" title="Delete">🗑️</span>
             <span id="lib-save-icon-${scene.id}" style="display: none; cursor: pointer; color: #00ff00; font-size: 18px;">💾</span>
             <span id="lib-cancel-icon-${scene.id}" style="display: none; cursor: pointer; color: #ff0000; font-size: 18px;">✗</span>
           </div>
@@ -3219,6 +3220,15 @@
             <button onclick="deleteScene('${scene.id}'); this.closest('[style*=fixed]').remove(); showLibrary();" style="flex: 1; padding: 10px; font-size: 12px; background: #ff0000;">Delete</button>
           </div>
         `;
+
+        // Delete functionality
+        card.querySelector(`#lib-delete-icon-${scene.id}`).addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (deleteScene(scene.id)) {
+            modal.remove();
+            showLibrary(); // Refresh library
+          }
+        });
 
         // Edit functionality
         card.querySelector(`#lib-edit-icon-${scene.id}`).addEventListener('click', (e) => {
@@ -3370,15 +3380,23 @@
     };
 
     window.deleteScene = function(sceneId) {
-      if (!confirm('Delete this scene?')) return;
-
       const scenes = JSON.parse(localStorage.getItem('hacker-academy-scenes') || '[]');
+      const scene = scenes.find(s => s.id === sceneId);
+
+      if (!scene) {
+        showNotification('Scene not found', 'error');
+        return false;
+      }
+
+      if (!confirm(`Delete "${scene.name}"?\n\nThis cannot be undone.`)) return false;
+
       const filtered = scenes.filter(s => s.id !== sceneId);
       localStorage.setItem('hacker-academy-scenes', JSON.stringify(filtered));
 
       loadRecentScenes(); // Refresh recent scenes list
-      console.log('✓ Scene deleted');
-      return true; // For event propagation
+      showNotification(`"${scene.name}" deleted`, 'info', 2000);
+      console.log('✓ Scene deleted:', scene.name);
+      return true;
     };
 
     // Generate walkability mask with SAM
@@ -3974,7 +3992,8 @@
               <div id="name-display-${scene.id}" style="color: #00ffff; flex: 1;">${scene.name}</div>
               <input type="text" id="name-edit-${scene.id}" value="${scene.name}"
                      style="display: none; flex: 1; padding: 3px; background: #000; color: #00ffff; border: 1px solid #00ffff; font-family: monospace; font-size: 11px;">
-              <span id="edit-icon-${scene.id}" style="cursor: pointer; color: #ffff00; font-size: 12px;">✏️</span>
+              <span id="edit-icon-${scene.id}" style="cursor: pointer; color: #ffff00; font-size: 12px;" title="Rename">✏️</span>
+              <span id="delete-icon-${scene.id}" style="cursor: pointer; color: #ff0066; font-size: 12px;" title="Delete">🗑️</span>
               <span id="save-icon-${scene.id}" style="display: none; cursor: pointer; color: #00ff00; font-size: 14px;">💾</span>
               <span id="cancel-icon-${scene.id}" style="display: none; cursor: pointer; color: #ff0000; font-size: 14px;">✗</span>
             </div>
@@ -3985,6 +4004,7 @@
         // Load scene on image or name click
         const loadHandler = (e) => {
           if (!e.target.closest('span[id^="edit-icon"]') &&
+              !e.target.closest('span[id^="delete-icon"]') &&
               !e.target.closest('span[id^="save-icon"]') &&
               !e.target.closest('span[id^="cancel-icon"]') &&
               !e.target.closest('input')) {
@@ -3993,6 +4013,14 @@
         };
         item.querySelector('img').addEventListener('click', loadHandler);
         item.querySelector('[style*="flex: 1"]').addEventListener('click', loadHandler);
+
+        // Delete functionality
+        item.querySelector(`#delete-icon-${scene.id}`).addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (deleteScene(scene.id)) {
+            // Scene was deleted, list will refresh automatically
+          }
+        });
 
         // Edit functionality
         item.querySelector(`#edit-icon-${scene.id}`).addEventListener('click', (e) => {
