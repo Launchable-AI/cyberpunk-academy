@@ -99,10 +99,8 @@ export default class TextInput {
 
         // Click handlers for both background and text
         const closeHandler = () => {
+            // cancel() will call onCancel callback which handles endConversation
             this.cancel();
-            if (this.scene.conversationManager) {
-                this.scene.conversationManager.endConversation();
-            }
         };
 
         this.closeButtonBg.on('pointerdown', closeHandler);

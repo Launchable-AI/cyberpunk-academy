@@ -27,6 +27,9 @@ export default class DialogueBox {
     this.maxVisibleLines = 12; // Default to expanded (12 lines)
     this.autoScrolling = true; // Auto-scroll during streaming
 
+    // Streaming state - prevents closing during AI response
+    this.isStreaming = false;
+
     // Keyboard controls
     this.cursors = null;
 
@@ -193,7 +196,13 @@ export default class DialogueBox {
 
     // Click handlers for both background and text
     const closeHandler = () => {
-      this.hide();
+      // Don't allow closing during streaming - must wait for response
+      if (this.isStreaming) {
+        console.log('⏳ Cannot close during AI streaming');
+        return;
+      }
+      // Skip the onComplete callback - we're force-closing, not continuing conversation
+      this.hide(true);
       if (this.scene.conversationManager) {
         this.scene.conversationManager.endConversation();
       }
@@ -608,6 +617,7 @@ export default class DialogueBox {
       this.loadingSpinnerX,
       this.loadingSpinnerY,
     );
+    this.isStreaming = true; // Prevent speedUp() from closing during streaming
     this.loadingSpinner.setVisible(true);
     this.textObject.setVisible(false);
     this.loadingAngle = 0;
@@ -699,18 +709,27 @@ export default class DialogueBox {
    */
   hideLoading() {
     this.loadingSpinner.setVisible(false);
-    this.textObject.setVisible(true);
+    // Only show text if dialogue box is still visible (not closed mid-stream)
+    if (this.isVisible) {
+      this.textObject.setVisible(true);
+    }
 
     if (this.loadingTimer) {
       this.loadingTimer.remove();
       this.loadingTimer = null;
     }
+    // Note: isStreaming is cleared in finishTypewriter() when streaming is fully done
   }
 
   /**
    * Append text in real-time (for streaming)
    */
   appendText(text, fullMessage = null) {
+    // Ignore if dialogue was closed mid-stream
+    if (!this.isVisible) {
+      return;
+    }
+
     // If fullMessage provided (final cleanup), replace current text
     if (fullMessage !== null) {
       this.currentText = fullMessage;
@@ -738,8 +757,13 @@ export default class DialogueBox {
 
   finishTypewriter() {
     this.isTyping = false;
+    this.isStreaming = false; // Streaming complete, allow speedUp() to close
     this.hideLoading();
-    this.closeButton.setVisible(true);
+
+    // Only show close button if dialogue box is still visible
+    if (this.isVisible) {
+      this.closeButton.setVisible(true);
+    }
 
     if (this.typewriterTimer) {
       this.typewriterTimer.remove();
@@ -748,19 +772,27 @@ export default class DialogueBox {
     // Show full text immediately
     this.currentText = this.targetText;
 
-    // Use updateTextDisplay to properly handle scrolling/wrapping
-    this.updateTextDisplay();
+    // Use updateTextDisplay to properly handle scrolling/wrapping - only if visible
+    if (this.isVisible) {
+      this.updateTextDisplay();
+    }
   }
 
   /**
    * Speed up or skip typewriter effect
    */
   speedUp() {
+    // Don't close during AI streaming - wait for response to complete
+    if (this.isStreaming) {
+      console.log('⏳ Still streaming AI response, ignoring speedUp()');
+      return;
+    }
+
     if (this.isTyping) {
       // Complete text immediately
       this.finishTypewriter();
     } else if (this.isVisible) {
-      // Close dialogue
+      // Close dialogue - this triggers onComplete callback to continue conversation
       this.hide();
     }
   }
@@ -873,21 +905,28 @@ export default class DialogueBox {
     );
   }
 
-  hide() {
-    console.log("DialogueBox: hiding");
+  hide(skipCallback = false) {
+    console.log("DialogueBox: hiding, skipCallback:", skipCallback);
     this.elements.forEach((el) => el.setVisible(false));
     this.trustContainer.setVisible(false);
     // Don't reset isExpanded - keep user's preference across conversations
     this.isVisible = false;
+    this.isStreaming = false; // Reset streaming state
 
     if (this.typewriterTimer) {
       this.typewriterTimer.remove();
     }
 
+    if (this.loadingTimer) {
+      this.loadingTimer.remove();
+      this.loadingTimer = null;
+    }
+
     const callback = this.onComplete;
     this.onComplete = null; // Clear callback
 
-    if (callback) {
+    // Only call callback if not skipping (e.g., not force-closing via X button)
+    if (callback && !skipCallback) {
       callback();
     }
   }

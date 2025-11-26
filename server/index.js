@@ -307,11 +307,15 @@ app.post("/api/chat", async (req, res) => {
       // max_tokens: 500,  // Increased to give room for full responses
       temperature: 0.85,
       stream: true,
-      //reasoning: { effort: selectedReasoningEffort },
       provider: {
         sort: "latency", // Prioritize lowest latency providers
       },
     };
+
+    // Add reasoning parameter if not 'none'
+    if (selectedReasoningEffort && selectedReasoningEffort !== 'none') {
+      openRouterRequest.reasoning = { effort: selectedReasoningEffort };
+    }
 
     console.log("   📤 OpenRouter API request:");
     console.log(JSON.stringify(openRouterRequest, null, 2));
@@ -1751,7 +1755,7 @@ app.post("/api/inpaint-scene", async (req, res) => {
     console.log("   User Prompt:", prompt);
     console.log(`   Image size: ${Math.round(imageBase64.length / 1024)}kb`);
     console.log(`   Mask size: ${Math.round(maskBase64.length / 1024)}kb`);
-    console.log(`   Guidance: ${guidance || 30}`);
+    console.log(`   Guidance: ${guidance || 60}`);
     console.log(`   Steps: ${numInferenceSteps || 28}`);
 
     const Replicate = (await import("replicate")).default;
@@ -1764,7 +1768,7 @@ app.post("/api/inpaint-scene", async (req, res) => {
       prompt: prompt,
       num_outputs: 1,
       num_inference_steps: numInferenceSteps || 28,
-      guidance: guidance || 30,
+      guidance: guidance || 60,
       output_format: "png",
       output_quality: 100,
     };
@@ -1772,7 +1776,7 @@ app.post("/api/inpaint-scene", async (req, res) => {
     console.log("   Full API input (excluding image/mask data):");
     console.log("   ", JSON.stringify({ ...input, image: "[base64]", mask: "[base64]" }, null, 2));
 
-    const output = await replicate.run("black-forest-labs/flux-fill-dev", { input });
+    const output = await replicate.run("black-forest-labs/flux-fill-pro", { input });
 
     // Output is an array of URLs
     const inpaintedUrl = Array.isArray(output) ? output[0] : output;

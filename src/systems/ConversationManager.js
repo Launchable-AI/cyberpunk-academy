@@ -26,6 +26,7 @@ export default class ConversationManager {
         this.conversationActive = false;
         this.turnCount = 0;
         this.aiMode = true; // Default to AI mode ON
+        this.isProcessingAI = false; // Flag to prevent clearing currentNPC during async AI calls
 
         // Conversation persistence
         this.conversationHistory = new ConversationHistory();
@@ -238,6 +239,13 @@ export default class ConversationManager {
         console.log('Player said:', userInput);
         console.log('Turn count before:', this.turnCount);
 
+        // Guard: ensure we have an active conversation
+        if (!this.currentNPC) {
+            console.error('handlePlayerInput called but no currentNPC set!');
+            this.endConversation();
+            return;
+        }
+
         // Check victory condition
         if (this.checkVictoryCondition(userInput)) {
             console.log('Victory condition met!');
@@ -298,8 +306,15 @@ export default class ConversationManager {
 
             // Get AI response (streams in real-time via callback)
             console.log('  🤖 Calling generateAIResponse...');
-            response = await this.generateAIResponse(userInput);
+            console.log('  currentNPC before generateAIResponse:', this.currentNPC?.npcId || this.currentNPC?.characterId || 'null');
+            this.isProcessingAI = true; // Prevent endConversation from clearing currentNPC
+            try {
+                response = await this.generateAIResponse(userInput);
+            } finally {
+                this.isProcessingAI = false;
+            }
             console.log('✓ Streaming complete');
+            console.log('  currentNPC after generateAIResponse:', this.currentNPC?.npcId || this.currentNPC?.characterId || 'null');
             console.log('  Response length:', response.length);
             console.log('  Chunks received:', chunkCount);
             console.log('  Turn count:', this.turnCount);
@@ -310,11 +325,16 @@ export default class ConversationManager {
             this.openRouter.setChunkCallback(null);
 
             // Save conversation turn (use npcId for persistence)
-            const npcKey = this.currentNPC.npcId || this.currentNPC.npcType || this.currentNPC.characterId;
-            this.conversationHistory.addTurn(npcKey, userInput, response);
-            this.conversationHistory.autoCompact(npcKey);
+            if (this.currentNPC) {
+                const npcKey = this.currentNPC.npcId || this.currentNPC.npcType || this.currentNPC.characterId || 'unknown';
+                this.conversationHistory.addTurn(npcKey, userInput, response);
+                this.conversationHistory.autoCompact(npcKey);
+            } else {
+                console.warn('No currentNPC set, skipping conversation history save');
+            }
 
             // Don't hide/re-show - streaming already displayed it
+            // Note: finishTypewriter() will clear isStreaming, allowing user to proceed
             this.dialogueBox.finishTypewriter();
 
             console.log('  Setting up onComplete callback to continue conversation');
@@ -404,14 +424,20 @@ export default class ConversationManager {
             // Get current trust level
             const currentTrust = trustManager.getTrust(npcId, this.currentCharacterData.initialRelationship || 30);
 
-            // Evaluate trust change asynchronously (separate LLM call)
-            console.log('🤝 Evaluating trust change...');
-            const trustDelta = await this.openRouter.evaluateTrustChange(
+            // Evaluate trust change in background (fire-and-forget, don't block conversation)
+            console.log('🤝 Evaluating trust change (background)...');
+            this.openRouter.evaluateTrustChange(
                 characterData,
                 userInput,
                 response,
                 currentTrust
-            );
+            ).then(trustDelta => {
+                if (trustDelta !== 0) {
+                    this.applyTrustChange(trustDelta);
+                }
+            }).catch(err => {
+                console.warn('Trust evaluation failed:', err);
+            });
 
             const cleanResponse = response;
 
@@ -427,11 +453,6 @@ export default class ConversationManager {
 
                 // End conversation after showing this message
                 return cleanResponse;
-            }
-
-            // Apply trust change
-            if (trustDelta !== 0) {
-                this.applyTrustChange(trustDelta);
             }
 
             // Check if response contains a codeword reveal
@@ -549,6 +570,14 @@ export default class ConversationManager {
      */
     endConversation() {
         console.log('ConversationManager: Ending conversation (history preserved)');
+
+        // Guard: Don't end conversation during AI processing
+        if (this.isProcessingAI) {
+            console.warn('⚠️ endConversation called during AI processing - ignoring');
+            return;
+        }
+
+        console.log('  Called from:', new Error().stack);
         this.conversationActive = false;
 
         // Log conversation summary
@@ -564,7 +593,7 @@ export default class ConversationManager {
 
         this.currentNPC = null;
         this.turnCount = 0;
-        this.dialogueBox.hide();
+        this.dialogueBox.hide(true); // Skip callback - we're ending, not continuing
         this.textInput.hide();
 
         if (this.openRouter) {

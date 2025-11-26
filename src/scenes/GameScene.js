@@ -761,6 +761,15 @@ export default class GameScene extends Phaser.Scene {
         // If already showing terminal prompt, don't override it
         if (this.nearbyTerminal) return;
 
+        // Don't show interaction bubble during active conversations
+        if (this.conversationManager && this.conversationManager.isActive()) {
+            this.interactionBubble.hide();
+            if (this.interactionPrompt) {
+                this.interactionPrompt.setVisible(false);
+            }
+            return;
+        }
+
         const interactionDistance = 80;
         this.nearbyNPC = null;
 
