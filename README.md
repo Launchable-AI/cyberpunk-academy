@@ -2,6 +2,8 @@
 
 A cyberpunk-themed 2D top-down RPG built with Phaser.js that combines game development with cybersecurity education. Players take on the role of a hacktavist learning to fight corporate surveillance in a dystopian future.
 
+![Screenshot](public/assets/screenshot.png)
+
 ## Features
 
 - **Dialogue System** - Dynamic NPC conversations powered by LLM (OpenRouter)
